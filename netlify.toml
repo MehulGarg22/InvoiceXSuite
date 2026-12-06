@@ -1,0 +1,9 @@
+# Keep this file at the GitHub repository root, alongside frontend/ and backend/.
+[build]
+  base = "frontend"
+  command = "npm run build"
+  # Relative to base: deploy frontend/build, containing the generated index.html.
+  publish = "build"
+
+[build.environment]
+  NODE_VERSION = "22"
