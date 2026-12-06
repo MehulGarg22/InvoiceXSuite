@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { id, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
+import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
+import { useBranding } from './branding';
+import { Dialog, formatDate } from './Controls';
+import { PdfViewer, usePreview } from './preview';
+
+const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design', 'template', 'columns', 'fields'] as const;
+
+export function HistoryDialog({ owner, record, current, close, restored }: {
+  owner: string; record: Invoice; current: Snapshot; close: () => void; restored: (invoice: Invoice) => void;
+}) {
+  const [items, setItems] = useState<Revision[]>();
+  const [exports, setExports] = useState<Export[]>([]);
+  const [sources, setSources] = useState<Original[]>([]);
+  const [selected, setSelected] = useState<Revision>();
+  const [showPreview, setShowPreview] = useState(false);
+  const [removing, setRemoving] = useState<{ type: 'export' | 'source'; id: string; name: string }>();
+  const [renaming, setRenaming] = useState<{ id: string; label: string }>();
+  const [failure, setFailure] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const navigate = useNavigate();
+  useEffect(() => {
+    let active = true;
+    Promise.all([revisions.list(record.id), exportsApi.list(record.id), originals.list(record.id)]).then(([history, pdfs, attached]) => {
+      if (!active) return;
+      const sorted = [...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      setItems(sorted); setSelected(sorted[0]);
+      setExports(pdfs.filter(file => file.status === 'complete')); setSources(attached.filter(file => file.status === 'complete'));
+    }).catch(error => { if (active) setFailure(errorText(error)); });
+    return () => { active = false; };
+  }, [record.id]);
+  const branding = useBranding(owner, showPreview ? selected?.snapshot : undefined);
+  const preview = usePreview(showPreview ? selected?.snapshot : undefined, branding.images, branding.ready);
+  const changed = selected ? compareFields.filter(field => JSON.stringify(selected.snapshot[field]) !== JSON.stringify(current[field])) : [];
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setFailure(''); setNotice('');
+    try { await action(); } catch (error) { setFailure(errorText(error)); } finally { setBusy(false); }
+  }
+  return <Dialog title="Document history" close={close} busy={busy}>
+    <div className="stack">
+      <section className="stack"><h3>Immutable revisions</h3>
+        {!items ? <p role="status">Loading history…</p> : items.length === 0 ? <p>No revisions yet.</p> :
+          <label>Revision<select value={selected?.id ?? ''} onChange={event => {
+            setSelected(items.find(item => item.id === event.target.value)); setConfirmRestore(false);
+          }}>{items.map(item => <option key={item.id} value={item.id}>{item.name} • {formatDate(item.createdAt)}</option>)}</select></label>}
+        {selected && <>
+          <p>Compared with the current draft: {changed.length ? changed.map(field => field.replace(/([a-z])([A-Z])/g, '$1 $2')).join(', ') + ' changed.' : 'No changes in document content.'}</p>
+          {changed.length > 0 && <details><summary>View changed values</summary>
+            {changed.map(field => <div key={field} className="compare-row">
+              <h4>{field}</h4>
+              <div><strong>Revision</strong><pre>{JSON.stringify(selected.snapshot[field], null, 2)}</pre></div>
+              <div><strong>Current draft</strong><pre>{JSON.stringify(current[field], null, 2)}</pre></div>
+            </div>)}
+          </details>}
+          <div className="actions">
+            <button onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Hide revision preview' : 'Preview revision'}</button>
+            <button disabled={busy} onClick={() => setConfirmRestore(true)}>Restore revision</button>
+            <button disabled={busy} onClick={() => void run(async () => {
+              const snapshot = { ...selected.snapshot, metadata: { ...selected.snapshot.metadata, number: '', invoiceNumber: '', status: 'draft' as const } };
+              const copy = await invoices.create({ schemaVersion: 1, archived: false, name: record.name.slice(0, 143) + ' branch', snapshot }, id());
+              navigate('/invoices/' + copy.id);
+            })}>Branch as new draft</button>
+          </div>
+          {confirmRestore && <div className="notice stack">
+            <p>Restore the selected revision over the current draft?</p>
+            <button className="primary" disabled={busy} onClick={() => void run(async () => {
+              restored(await revisions.restore(record.id, selected.id, record.version)); close();
+            })}>Confirm revision restore</button>
+          </div>}
+          {showPreview && <PdfViewer blob={preview.shown?.snapshot === selected.snapshot ? preview.shown.blob : undefined}
+            pending={preview.pending} error={branding.error || preview.error} />}
+        </>}
+      </section>
+      <section className="stack"><h3>Archived PDFs</h3>
+        {exports.length === 0 && <p>No archived PDFs.</p>}
+        {exports.map(file => <div className="attachment" key={file.id}><div><strong>{file.label || file.filename}</strong>
+          <p className="muted numeric">{file.filename} · {file.pageCount} pages</p></div>
+          <div className="actions">
+            <button disabled={busy} onClick={() => void run(async () =>
+              downloadBlob(await exportsApi.download(record.id, file.id), file.filename))}>Download PDF</button>
+            <button disabled={busy} onClick={() => setRenaming({ id: file.id, label: file.label })}>Rename</button>
+            <button disabled={busy} onClick={() => setRemoving({ type: 'export', id: file.id, name: file.filename })}>Delete PDF</button>
+          </div>
+        </div>)}
+      </section>
+      <section className="stack"><h3>Original attachments</h3>
+        {sources.length === 0 && <p>No original attachments.</p>}
+        {sources.map(file => <div className="attachment" key={file.id}><strong>{file.filename}</strong>
+          <div className="actions">
+            <button disabled={busy} onClick={() => void run(async () =>
+              downloadBlob(await originals.download(record.id, file.id), file.filename))}>Download original</button>
+            <button disabled={busy} onClick={() => setRemoving({ type: 'source', id: file.id, name: file.filename })}>Delete original</button>
+          </div>
+        </div>)}
+      </section>
+      {renaming && <form className="notice stack" onSubmit={event => {
+        event.preventDefault();
+        void run(async () => {
+          const updated = await exportsApi.rename(record.id, renaming.id, renaming.label);
+          setExports(items => items.map(item => item.id === updated.id ? updated : item));
+          setRenaming(undefined); setNotice('PDF archive label updated.');
+        });
+      }}>
+        <label>New archive label<input value={renaming.label} maxLength={300}
+          onChange={event => setRenaming({ ...renaming, label: event.target.value })} /></label>
+        <div className="actions"><button type="button" onClick={() => setRenaming(undefined)}>Cancel rename</button>
+          <button disabled={busy}>Save label</button></div>
+      </form>}
+      {removing && <div className="notice stack">
+        <p>Delete {removing.name}?</p>
+        <div className="actions"><button onClick={() => setRemoving(undefined)}>Cancel deletion</button>
+          <button className="danger" disabled={busy} onClick={() => void run(async () => {
+            if (removing.type === 'export') {
+              await exportsApi.delete(record.id, removing.id);
+              setExports(items => items.filter(item => item.id !== removing.id));
+            } else {
+              await originals.delete(record.id, removing.id);
+              setSources(items => items.filter(item => item.id !== removing.id));
+            }
+            setRemoving(undefined); setNotice('File deleted.');
+          })}>Confirm delete</button></div>
+      </div>}
+      {failure && <p className="notice error" role="alert">{failure}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+    </div>
+  </Dialog>;
+}

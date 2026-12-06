@@ -1,0 +1,625 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: InvoiceLedger regional REST API and private application origins
+
+Parameters:
+  InvoiceLedgerSuffix:
+    Type: String
+    Default: app
+    AllowedPattern: '^[a-z0-9]{3,10}$'
+  ExternalCognitoPoolId:
+    Type: String
+    AllowedPattern: '^us-east-1_[A-Za-z0-9]+$'
+    Description: CloudX Suite user pool ID in us-east-1
+  ExternalCognitoClientId:
+    Type: String
+    AllowedPattern: '^[a-z0-9]{8,128}$'
+    Description: Existing public app client with USER_SRP_AUTH enabled
+
+Mappings:
+  InvoiceLedgerRegions:
+    us-east-1:
+      Region: us-east-1
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [x86_64]
+    Handler: lambda_function.lambda_handler
+    Timeout: 12
+    MemorySize: 384
+    Layers: [!Ref InvoiceLedgerCommon]
+    Environment:
+      Variables:
+        INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+        INVOICE_LEDGER_ORIGIN: !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
+        INVOICE_LEDGER_TABLE: !Ref InvoiceLedgerTable
+        INVOICE_LEDGER_BUCKET: !Ref InvoiceLedgerDataBucket
+    Tags:
+      Project: invoice-ledger
+
+Resources:
+  InvoiceLedgerFrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub
+        - 'invoice-ledger-frontend-${AWS::AccountId}-${DeploymentRegion}-${InvoiceLedgerSuffix}'
+        - DeploymentRegion: !FindInMap [InvoiceLedgerRegions, !Ref 'AWS::Region', Region]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  InvoiceLedgerOriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'invoice-ledger-oac-${InvoiceLedgerSuffix}'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  InvoiceLedgerResponseHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub 'invoice-ledger-headers-${InvoiceLedgerSuffix}'
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: no-referrer
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            Override: true
+            IncludeSubdomains: false
+            Preload: false
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: >-
+              default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+              font-src 'self' data: blob:; img-src 'self' data: blob: https://*.s3.us-east-1.amazonaws.com;
+              connect-src 'self' https://*.execute-api.us-east-1.amazonaws.com
+              https://cognito-idp.us-east-1.amazonaws.com https://*.s3.us-east-1.amazonaws.com;
+              worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';
+
+  InvoiceLedgerDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'invoice-ledger-frontend-${InvoiceLedgerSuffix}'
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: invoice-ledger-frontend
+            DomainName: !GetAtt InvoiceLedgerFrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt InvoiceLedgerOriginAccess.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: invoice-ledger-frontend
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: !Ref InvoiceLedgerCachePolicy
+          Compress: true
+          ResponseHeadersPolicyId: !Ref InvoiceLedgerResponseHeaders
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+      Tags:
+        - Key: Project
+          Value: invoice-ledger
+
+  InvoiceLedgerCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub 'invoice-ledger-cache-${InvoiceLedgerSuffix}'
+        DefaultTTL: 0
+        MinTTL: 0
+        MaxTTL: 31536000
+        ParametersInCacheKeyAndForwardedToOrigin:
+          CookiesConfig:
+            CookieBehavior: none
+          HeadersConfig:
+            HeaderBehavior: none
+          QueryStringsConfig:
+            QueryStringBehavior: none
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+
+  InvoiceLedgerFrontendPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref InvoiceLedgerFrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${InvoiceLedgerFrontendBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${InvoiceLedgerDistribution}'
+
+  InvoiceLedgerDataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'invoice-ledger-data-${AWS::AccountId}-us-east-1-${InvoiceLedgerSuffix}'
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
+            AllowedMethods: [GET, HEAD, PUT]
+            AllowedHeaders: [Content-Type, If-None-Match, x-amz-checksum-sha256]
+            ExposedHeaders: [Content-Disposition, ETag]
+            MaxAge: 300
+
+  InvoiceLedgerTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub 'invoice-ledger-table-${InvoiceLedgerSuffix}'
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+  InvoiceLedgerLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'invoice-ledger-lambda-${InvoiceLedgerSuffix}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoice-ledger-runtime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt InvoiceLedgerTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['USER#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${InvoiceLedgerDataBucket.Arn}/users/*'
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:logs:us-east-1:${AWS::AccountId}:log-group:/aws/lambda/invoice-ledger-*'
+
+  InvoiceLedgerCommon:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub 'invoice-ledger-common-${InvoiceLedgerSuffix}'
+      ContentUri: ../.invoice-ledger-artifacts/layer/
+      CompatibleRuntimes: [python3.13]
+      CompatibleArchitectures: [x86_64]
+
+  InvoiceLedgerApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub 'invoice-ledger-api-${InvoiceLedgerSuffix}'
+      StageName: prod
+      EndpointConfiguration: REGIONAL
+      BinaryMediaTypes: [multipart/form-data]
+      Auth:
+        DefaultAuthorizer: CognitoUserPools
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoUserPools:
+            UserPoolArn: !Sub 'arn:${AWS::Partition}:cognito-idp:us-east-1:${AWS::AccountId}:userpool/${ExternalCognitoPoolId}'
+      Cors:
+        AllowOrigin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
+        AllowMethods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+        AllowHeaders: "'Authorization,Content-Type'"
+        MaxAge: "'300'"
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+
+  InvoiceLedgerSessionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-session-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-session/
+      Events:
+        GetSession:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/session'
+
+  InvoiceLedgerInvoicesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-invoices-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-invoices/
+      Events:
+        GetInvoices:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices'
+        PostInvoices:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices'
+        GetInvoicesInvoiceId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}'
+        PutInvoicesInvoiceId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: PUT
+            Path: '/api/invoices/{invoice_id}'
+        DeleteInvoicesInvoiceId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: DELETE
+            Path: '/api/invoices/{invoice_id}'
+        PostInvoicesInvoiceIdDuplicate:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/duplicate'
+        PostInvoicesInvoiceIdCopySections:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/copy-sections'
+
+  InvoiceLedgerRevisionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-revisions-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-revisions/
+      Events:
+        GetInvoicesInvoiceIdRevisions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/revisions'
+        PostInvoicesInvoiceIdRevisions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/revisions'
+        GetInvoicesInvoiceIdRevisionsRevisionId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
+        PostInvoicesInvoiceIdRevisionsRevisionIdRestore:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
+
+  InvoiceLedgerAssetsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-assets-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-assets/
+      Events:
+        GetAssets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/assets'
+        PostAssets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/assets'
+        PostAssetsAssetIdComplete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/assets/{asset_id}/complete'
+        GetAssetsAssetIdDownload:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/assets/{asset_id}/download'
+        DeleteAssetsAssetId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: DELETE
+            Path: '/api/assets/{asset_id}'
+
+  InvoiceLedgerPresetsSettingsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-presets-settings-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-presets-settings/
+      Events:
+        GetPresets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/presets'
+        PostPresets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/presets'
+        DeletePresetsPresetId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: DELETE
+            Path: '/api/presets/{preset_id}'
+        GetSettings:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/settings'
+        PutSettings:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: PUT
+            Path: '/api/settings'
+
+  InvoiceLedgerExportsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-exports-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-exports/
+      Events:
+        GetInvoicesInvoiceIdExports:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/exports'
+        PostInvoicesInvoiceIdExports:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/exports'
+        PostInvoicesInvoiceIdExportsExportIdComplete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/complete'
+        GetInvoicesInvoiceIdExportsExportIdDownload:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/download'
+        PatchInvoicesInvoiceIdExportsExportId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: PATCH
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
+        DeleteInvoicesInvoiceIdExportsExportId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: DELETE
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
+
+  InvoiceLedgerOriginalsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-originals-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-originals/
+      Events:
+        GetInvoicesInvoiceIdOriginals:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/originals'
+        PostInvoicesInvoiceIdOriginals:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/originals'
+        PostInvoicesInvoiceIdOriginalsOriginalIdComplete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/complete'
+        GetInvoicesInvoiceIdOriginalsOriginalIdDownload:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/download'
+        DeleteInvoicesInvoiceIdOriginalsOriginalId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: DELETE
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}'
+
+  InvoiceLedgerImportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-import-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-import/
+      Timeout: 20
+      MemorySize: 768
+      Events:
+        PostImportText:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/import/text'
+        PostImportFile:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/import/file'
+        PostInvoicesInvoiceIdImportOriginalId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/invoices/{invoice_id}/import/{original_id}'
+
+  InvoiceLedgerBackupMaintenanceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      FunctionName: !Sub 'invoice-ledger-backup-maintenance-${InvoiceLedgerSuffix}'
+      CodeUri: ../backend/lambdas/invoice-ledger-backup-maintenance/
+      Timeout: 28
+      Events:
+        GetBackupManifest:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/backup/manifest'
+        GetBackupCollection:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: GET
+            Path: '/api/backup/{collection}'
+        PostBackupStage:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/backup/stage'
+        PostBackupRestore:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/backup/restore'
+        PostMaintenanceAbandonedUploads:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/maintenance/abandoned-uploads'
+        PostMaintenanceInvoicesInvoiceId:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: POST
+            Path: '/api/maintenance/invoices/{invoice_id}'
+
+Outputs:
+  InvoiceLedgerApiId:
+    Value: !Ref InvoiceLedgerApi
+  InvoiceLedgerApiUrl:
+    Value: !Sub 'https://${InvoiceLedgerApi}.execute-api.us-east-1.${AWS::URLSuffix}/prod'
+  InvoiceLedgerFrontendUrl:
+    Value: !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
+  InvoiceLedgerFrontendBucketName:
+    Value: !Ref InvoiceLedgerFrontendBucket
+  InvoiceLedgerDistributionId:
+    Value: !Ref InvoiceLedgerDistribution
+  InvoiceLedgerUserPoolId:
+    Value: !Ref ExternalCognitoPoolId
+  InvoiceLedgerClientId:
+    Value: !Ref ExternalCognitoClientId
+  InvoiceLedgerDataBucketName:
+    Value: !Ref InvoiceLedgerDataBucket
+  InvoiceLedgerTableName:
+    Value: !Ref InvoiceLedgerTable

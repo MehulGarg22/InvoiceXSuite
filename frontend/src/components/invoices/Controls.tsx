@@ -1,0 +1,72 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import type { Invoice } from '../../models/invoice';
+import { asScaled } from '../../models/invoice';
+import { totals } from '../../models/amounts';
+
+export function Dialog({ title, children, close, busy = false }: {
+  title: string; children: ReactNode; close: () => void; busy?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const label = useId();
+  useEffect(() => {
+    const element = ref.current;
+    const trigger = document.activeElement;
+    element?.showModal();
+    return () => {
+      element?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
+  return <dialog ref={ref} className="dialog" aria-labelledby={label} onKeyDown={event => {
+    if (event.key !== 'Tab') return;
+    const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, summary, [tabindex]'
+    )].filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && !!element.getClientRects().length);
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
+    if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
+  }} onCancel={event => {
+    event.preventDefault();
+    if (!busy) close();
+  }}>
+    <header className="dialog-heading"><h2 id={label}>{title}</h2>
+      <button className="icon" aria-label="Close dialog" disabled={busy} onClick={close}><X size={18} /></button>
+    </header>
+    <div className="dialog-body">{children}</div>
+  </dialog>;
+}
+
+export function Tabs<T extends string>({ label, items, value, select, scope }: {
+  label: string; items: readonly { value: T; label: string }[]; value: T; select: (value: T) => void; scope: string;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  return <div className="tabs" ref={group} role="tablist" aria-label={label} onKeyDown={event => {
+    const index = items.findIndex(item => item.value === value);
+    const count = items.length;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+      : event.key === 'ArrowRight' ? (index + 1) % count : event.key === 'ArrowLeft' ? (index + count - 1) % count : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    select(items[next].value);
+    group.current?.querySelectorAll('button')[next]?.focus();
+  }}>
+    {items.map(item => <button key={item.value} id={scope + '-tab-' + item.value} type="button" role="tab"
+      aria-selected={value === item.value} tabIndex={value === item.value ? 0 : -1}
+      aria-controls={item.value === value ? scope + '-panel-' + item.value : undefined} onClick={() => select(item.value)}>{item.label}</button>)}
+  </div>;
+}
+
+export function Status({ value }: { value: Invoice['snapshot']['metadata']['status'] }) {
+  return <span className={'status status-' + value}>{value[0].toUpperCase() + value.slice(1)}</span>;
+}
+
+export const invoiceDraft = ({ schemaVersion, name, snapshot, archived }: Invoice) => ({ schemaVersion, name, snapshot, archived });
+export const amountFor = (invoice: Invoice) => {
+  const { total, lineItems } = invoice.snapshot;
+  const sum = totals(lineItems);
+  return total === null ? (lineItems.length && !sum.missing ? sum.total : null) : asScaled(total, 2);
+};
+export const formatDate = (value?: string | null) => value
+  ? new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
+  : '—';

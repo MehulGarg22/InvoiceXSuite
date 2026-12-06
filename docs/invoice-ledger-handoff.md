@@ -1,0 +1,158 @@
+# InvoiceLedger implementation handoff
+
+## Phase 1 complete
+
+Implemented and verified the shared Python package and five Lambda groups. The owner approved Phases 2, 3, and 4. The four implementation phases are complete. The owner runs the production frontend build and approves AWS work separately. Run commands in this handoff from the inner project root at D:\project\InvoiceLedger\backend.
+
+## Phase 2 implementation plan
+
+The completed work and verification are recorded at the end of this handoff. The original Phase 2 work items were:
+
+1. Read `backend/tests/test_invoice_phase1.py`, the models and operations in `backend/invoice_ledger_common`, and the routes in the five `backend/lambdas/invoice-ledger-*` folders. Run the focused suite below before modifying integration code.
+2. Add `invoice-ledger-exports`, `invoice-ledger-originals`, `invoice-ledger-import`, and `invoice-ledger-backup-maintenance`. Reuse `file_record_key`, `file_key`, `pending`, `complete`, `download`, `remove_file`, and the conditional `S3Files.write`. Keep original bytes associated with an `ORIGINAL#<invoiceId>#<id>` record. Unclassified import text belongs in the import review.
+3. For backup, model and validate proposed changes before publishing metadata. Resolve all three asset references against complete, correctly typed assets in the resulting tenant state, including assets archived from the picker. Stage and verify any missing immutable objects first, then use one conditional metadata transaction. Reject an oversized restore before metadata changes. The current storage method caps each transaction at 100 distinct keys and checks the aggregate size. Preserve conditions on unchanged referenced records where needed, and design cleanup for staged uploads that cannot be published.
+4. Handle invoice and file tombstones in maintenance. Deleted invoices and their revisions are hidden through every Phase 1 invoice/revision route. Archived completed assets are hidden from the catalogue and still resolve in saved documents. For pending upload retirement, wait for signed URL expiry before sweeping bytes again. Preserve tombstone IDs so stale requests cannot revive deleted data.
+5. Wire the loopback local server, SAM template, packaging, scripts, and smoke tests to the new Lambda groups. The copied app's local server, SAM configuration, scripts, frontend, and legacy tests still target the prior app. Retire the old backend entry points and deployment naming when the new integration is ready. The frontend migration belongs to Phase 3. Keep the copied deployment scripts out of the InvoiceLedger release workflow.
+6. Verify the REST v1 route and Cognito paths, all AWS names and region, IAM and CORS, Linux artifacts, and the full backend suite. Run smoke operations only in an environment authorized by the owner. Request approval before Phase 3.
+
+## Phase 3
+
+Implement the React and TypeScript workspace on CRA 5.0.1 with Axios, amazon-cognito-identity-js, HashRouter, and port 3000. Use React PDF, pdfjs-dist, Zod, React Hook Form, dnd-kit, and fflate. Implement document editing, reuse of branding assets, and the advocate-expense-bill, classic-tax, modern-saas, minimalist, compact-freelance, and detailed-ledger templates. Verify Pydantic and Zod parity, then request Phase 4 approval.
+
+The advocate template uses generic placeholders for a centered logo, issuer and designation, a mobile/email strip, office and residence addresses, recipient, enclosure text and date, centered underlined Expenses, a bordered S.No / Party Name / Particular / Amount table, a total row with amount in words, a bottom-left thank-you, and signature and stamp.
+
+## Phase 4
+
+Complete frontend integration, production readiness checks, and release handoff. The owner runs the frontend production build. Any AWS mutation requires explicit owner approval and a Free-plan check.
+
+## Contracts
+
+- Use InvoiceLedger naming, invoice-ledger physical resource prefixes, INVOICE_LEDGER environment variables, and us-east-1 exclusively. Target Python 3.13 x86_64 with domain Lambda handlers and a shared package. Production excludes FastAPI, Mangum, Starlette, and Uvicorn.
+- Use AWS::Serverless::Api, prod stage, and REST v1 proxy events. Apply configured-origin CORS to success, preflight, and default gateway error responses. Reference the external Cognito user pool and client through parameters. Use aws apigateway for smoke checks.
+- Authenticate with Cognito USER_SRP_AUTH and send the ID token. Validate verified gateway claims for token_use, audience, expiry, and subject. DynamoDB partition is USER#<sub>. S3 begins users/<sub>/. Use Query and tenant-scoped IAM permissions. Keep credentials and real personal data out of source.
+- Use versioned documents, conditional writes, immutable revisions, and atomic restore. Enforce a 320 KiB record cap. Verify object bytes with SHA-256 and use conditional creation. Import PDF, DOCX, and text in a bounded subprocess. Preserve originals and keep unknown fields absent or unclassified.
+- Require complete same-owner logo, signature, and stamp assets. Preserve all three references in invoices, revisions, presets, and backup restore. Support asset sizing and validation.
+
+## Module checkpoints
+
+- Models use schemaVersion 1, bounded fields, decimal strings for money, visibility toggles, and three independently sized branding slots.
+- Storage uses DynamoDB Query, tenant partitions, conditional writes, bounded atomic transactions, SHA-256 verification, and conditional S3 file creation. Memory adapters cover local use.
+- The bounded PDF, DOCX, and UTF-8 worker returns extracted fields and review text. Explicitly headed PDF tables support wrapped party and particular cells. The reference bill supplied with the task was used for local verification and no personal values were embedded in the source or fixtures.
+- Auth validates verified REST authorizer claims for the Cognito ID token and derives the tenant from the subject.
+- HTTP implements REST v1 dispatch with configured-origin CORS, no-store and nosniff headers, and structured validation errors.
+- Operations validate all three branding asset kinds, generate tenant file and record keys, sanitize download filenames, and support conditional uploads and safe retirement.
+- Session returns the verified subject.
+- Invoices support CRUD, draft duplication, and copying selected sections with a same-currency check for line items. The copy payload includes version, sourceId, sourceVersion, and sections. DELETE tombstones the invoice.
+- Revisions are immutable with a conditional parent check on creation. Restore takes the current invoice version in a JSON body and revalidates all branding assets.
+- Assets support pending upload, completion, listing, download, and safe retirement. Completed asset deletion archives the asset from the picker so existing invoices and revisions can still resolve it.
+- Presets validate branding. Settings reads return a version of zero for new users. Updates require the current version and return the next one.
+- The Phase 1 tests cover shared modules, HTTP behavior, tenant isolation, and all five Lambda entry points.
+
+## Phase 1 verification
+
+`$env:PYTHONPATH = (Resolve-Path -LiteralPath backend).Path; backend\.venv\Scripts\python.exe -m pytest backend/tests/test_invoice_phase1.py -q`
+
+- Focused Phase 1 suite passed all 12 tests.
+- The full backend suite passed all 58 tests. It reported one deprecation warning from the copied legacy test client.
+- A read-only import of the sample bill recovered issuer and designation, recipient, date, both line items with party and particulars, and the total.
+- No AWS deployment or frontend production build was run. The new Lambda responses and storage calls were verified locally.
+
+
+## Phase 2 checkpoints
+
+- Phase 1 prerequisite verified after owner approval. All 12 focused tests passed.
+- Implemented exports, originals, and multipart import Lambdas. Imports can preserve exact bytes as an original, and exports validate the saved revision and all branding references.
+- Implemented backup manifest, paged backup data, checksum-bound staging, atomic restore, and paged retirement. Restore checks all three branding references and publishes staged objects only with their backup metadata.
+- Rewired the loopback server to all nine REST v1 groups and moved the previous backend runtime to test fixtures. The new loopback server uses in-memory stores, signed local file URLs, and the localhost:3000 origin.
+- Added the us-east-1 SAM REST v1 stack with external Cognito, explicit routes and CORS, tenant-scoped IAM, private storage, and CloudFront with OAC. Updated the SAM config example.
+- Added local startup and Python 3.13 cross-platform packaging and artifact verification scripts for the nine functions and shared layer.
+- Added the guarded deploy, frontend upload, REST API smoke, and teardown scripts. Deploy and teardown reject stack names outside the invoice-ledger namespace.
+- Added release and license tooling under InvoiceLedger names, removed retired ddg-* scripts from the active script directory, and documented the active backend and AWS environment.
+- Added Phase 2 tests for attachment lifecycles, multipart byte fidelity, atomic restore, staged-file cleanup, tenant isolation over loopback HTTP, and parity across all 42 SAM API routes.
+- Confirmed deploy and teardown reject unrelated stack names before any AWS command. Found and corrected the SDK's default global S3 endpoint so browser upload and download URLs use the regional hostname required by the frontend policy.
+
+## Phase 2 API handoff for Phase 3
+
+- Use the REST routes in the nine Lambda `ROUTES` maps as the canonical API surface. The local server starts with `./scripts/invoice-ledger-local-backend.ps1`. Use `http://localhost:8000` for API requests from `http://localhost:3000`. Loopback may select a development tenant with `X-Invoice-Ledger-Dev-User`. Production sends the Cognito ID token as the Authorization header.
+- Files use a request, upload, completion, and download lifecycle. Create metadata with an ID, MIME type, byte length, and lowercase SHA-256 hex. PUT every signed header returned in `upload.headers`. Complete with the attachment's `/complete` endpoint. Downloads have short-lived URLs. Resolve relative development file URLs against the API origin.
+- Render and save a revision before exporting. Export metadata adds the revision ID, sanitized filename, page count, template version, renderer version, and optional label. Exports and originals live under `/api/invoices/{invoice_id}/exports` and `/api/invoices/{invoice_id}/originals`.
+- `POST /api/import/text` accepts a JSON `text` field. `POST /api/import/file` and `POST /api/invoices/{invoice_id}/import/{original_id}` accept exactly one multipart field named `document`. The latter returns both the review and a complete original with exact source bytes. Display unclassified text and let users review extracted values.
+- Build backup downloads from `GET /api/backup/manifest` and paged `GET /api/backup/{collection}`. Follow the cursor even if a filtered page is empty. Include file bytes separately using the normal download URLs. To restore, send one of `asset`, `original`, or `export` to `POST /api/backup/stage`. Include `invoiceId` for an original or export. Follow the returned signed upload, then submit the backup with `mode`, `confirmed: true`, and `backup` to `POST /api/backup/restore`. Merge keeps matching stored IDs. Replace updates matching mutable IDs atomically and retains records absent from the archive. The transaction includes metadata and reference checks. File bytes are uploaded and verified before it commits. The API caps the JSON body and the transaction at 100 combined record writes and checks.
+- Maintenance endpoints are `POST /api/maintenance/abandoned-uploads` with collection assets, originals or exports, and `POST /api/maintenance/invoices/{invoice_id}` with collection revisions, originals or exports. Both accept a cursor. File cleanup waits out active signed upload reservations. Tombstones prevent late reuse.
+- Billing amounts serialize as decimal strings. Settings writes require the current version. Invoices start at version 1 and updates and revision restores require the current version.
+
+## Phase 3 starting steps
+
+1. Wait for owner approval. Read the API handoff and Phase 1 model contracts, then inspect the existing CRA entry points and auth client.
+2. Switch the frontend configuration to the InvoiceLedger API and implement a strict REST client and Zod contracts. Wire Cognito USER_SRP_AUTH and ID-token auth, with an isolated loopback development mode.
+3. Build invoice and expense-bill workflows and the six templates listed above. Use only generic example data in the advocate layout.
+4. Verify frontend typecheck, tests, and browser workflows. The owner runs the production build. AWS publication and deployed smoke checks remain subject to separate approval.
+
+
+## Phase 2 verification and status
+
+Phase 2 is complete. Phase 3 was approved and its final status appears below.
+
+- Before implementation, the required Phase 1 pytest suite passed 12 tests.
+- Final `backend/.venv/Scripts/python.exe -m pytest -q` passed 67 tests, including 9 Phase 2 tests. The only warning came from the frozen pre-conversion Starlette test client.
+- `sam validate --lint --template-file infrastructure/template.yaml --region us-east-1` passed.
+- `scripts/invoice-ledger-build-lambda.ps1` produced ten ZIPs in `.invoice-ledger-artifacts`. The standalone `scripts/invoice-ledger-verify-lambda.py` verified the nine functions, one Linux x86-64 Python 3.13 layer, and all 42 REST routes.
+- All PowerShell scripts parsed. Both deployment and teardown rejected an unrelated stack name before an AWS command.
+- The template expects the existing CloudX Suite user pool in the deployment account. Live Cognito/API Gateway/S3/CloudFront behavior requires a separately approved AWS deployment. Phase 2 made no AWS mutations and did not run the frontend build.
+
+
+## Phase 3 checkpoints
+
+- Phase 2 prerequisite passed after approval. The backend suite passed 67 tests with one frozen-fixture warning. SAM lint passed in us-east-1.
+- Updated Pydantic document contracts for financial editor fields and defaulted new snapshots and presets to advocate-expense-bill. Phase 1/2 keys remain compatible. Issuer and snapshot branding references are validated together.
+- Added strict Zod wire contracts and deterministic decimal arithmetic and amount-in-words helpers. New frontend drafts select the advocate expense bill by default.
+- Added Cognito ID-token session refresh, password recovery, and the typed Axios REST client for all Phase 2 domains. Checksummed file requests carry only their signed storage headers.
+- Implemented all six searchable PDF layouts and PDF.js preview. The advocate layout follows the redacted reference, including the four-column grid, continuation pages, and signature and stamp placement.
+- Wired authenticated document routes with the default-first create dialog, editor, draft recovery, asset picker, imports, revisions, exports, presets, and PDF preview.
+- Switched the CRA entry points, public manifest, and loopback proxy to InvoiceLedger. Archived the copied resume frontend outside active source and test paths.
+- Added tests for the Pydantic fixtures, deterministic calculations, multi-user authentication, password reset, API errors and paging, and all three branded asset uploads.
+- Rendered generic documents in all six templates and checked A4 and Letter sizing, searchable text, link annotations, and branding. Adjusted heading spacing after reviewing the renders.
+- Added a backend test against the shared parity fixture and checked that copying sections preserves their active values when earlier and newer schema fields coexist.
+- The localhost:3000 Playwright workflow passed for default-template creation, editing, manual pagination, PDF.js preview, save, and browser PDF download.
+
+## Phase 3 complete
+
+- Template IDs in selector order are `advocate-expense-bill`, `classic-tax`, `modern-saas`, `minimalist`, `compact-freelance`, and `detailed-ledger`. The default for new drafts, the create dialog, Pydantic snapshots, and presets is `advocate-expense-bill`. Existing documents retain their saved template.
+- The Pydantic and Zod contracts use `schemaVersion: 1`. New fields include fiscal and contact fields on the issuer and recipient, document and cover details, discount and page-break controls on individual rows, and a Design object for A4/Letter, typeface, coloring, page numbers, continuation headers, and amount-in-words system. Legacy party names, document type and number, and snapshot text fields remain readable. Branding references can be supplied on the issuer or the snapshot. Conflicting values are rejected.
+- Money uses decimal strings on the wire. The editor calculates in minor units with half-up rounding. A line with neither an explicit amount nor both quantity and unit price stays unresolved. A supplied line amount is the base for any explicit discount and tax. The optional document total and amount-in-words overrides preserve typed or reviewed values.
+- Production auth uses the Cognito ID token and the verified `/api/session` owner. It supports SRP, new password, SMS/TOTP, and password reset. Sign-out clears only that tenant's local draft keys. The CRA development proxy accepts the configured loopback origin. Signed uploads carry their S3 headers and exclude the API auth header.
+- The active editor supports versioned saving, draft recovery, three branded assets, import review, originals, revisions, exports, presets, and PDF preview and download. The typed client covers backup and maintenance endpoints for Phase 4's workspace controls.
+- Verified `npm.cmd run typecheck`, all 14 CRA Jest tests, and all 69 backend tests. The backend reported the existing legacy-fixture warning. SAM lint passed at the Phase 2 prerequisite gate. The refreshed layer and nine Linux Lambda ZIPs passed the artifact verifier.
+- Playwright verified the default create dialog, edit and save, and a two-page PDF.js preview and download on localhost:3000. All six layouts rendered with generic data. PDF checks covered A4/Letter sizing, text extraction, links, three branding images, continuation tables, and totals. Only layout characteristics were taken from the reference bill.
+- No frontend production build or AWS mutation was performed. Live Cognito and AWS smoke checks require a separately approved deployment.
+
+## Phase 4 approved starting steps
+
+1. After owner approval, read the Phase 3 notes here and review `frontend/src/components/invoices`, `frontend/src/models/invoice.ts`, and `frontend/src/services/api.ts`.
+2. Polish the document workspace, responsive and accessible interactions, loading and failure states, and navigation. Wire remaining workspace controls for backup and maintenance to the typed client.
+3. Check the production configuration and local flows. Run typecheck, Jest, Playwright, backend pytest, and SAM lint as applicable. Preserve the owner-run frontend build gate and the separate AWS approval gate.
+
+
+## Phase 4 checkpoints
+
+- Verified Phases 1–3 before changes. Backend 69 passed with the frozen-fixture warning, CRA Jest 14 passed, and TypeScript passed. The advocate template remained the Pydantic and Zod default.
+- Added backwards-compatible archive, page design and branding preset fields to the shared schema. The four-column advocate template remains the default.
+- Built the final document dashboard with status and archive filters, search, sorting, persistent view and theme preferences, keyboard-operable dialogs, and dashboard actions.
+- Implemented private fflate ZIP export, checksum and inventory preview, and server-atomic merge/replace restore with resumable conditional file transfers.
+- Added the import review, immutable history/branching, exact PDF archive with retry, and original-file management dialogs.
+- Added the split-pane editor with mobile pane tabs, Content/Design/Checks, dnd-kit and keyboard row movement, local draft recovery, undo/redo, conflict recovery, and reusable branding presets.
+- Applied responsive light, dark and system styling, semantic document status, focus and numeric treatments, and the third-party notices footer.
+- Connected palette, margins, typography scale, spacing and individual branding placement to all PDF layouts.
+- Added six browser regressions for the advocate PDF and all template choices, branding reuse, exact imports/exports with retry, revisions/conflicts and offline edits, ZIP restore modes, and mobile keyboard and axe checks.
+- Updated the README, contributor guidance, architecture, deployment, checklist and user guide. Archived the old deployment instructions away from the active docs.
+- Added ZIP regression checks for transfer ordering, unsafe entries, checksums, and restore limits.
+- Backend verification passed with 69 tests and the existing frozen-fixture warning. SAM lint and both Linux packaging and standalone verification passed for all ten Python 3.13 x86-64 ZIPs and 42 routes. Reviewed the dashboard and split-pane editor in a local Chromium capture using synthetic records.
+
+## Phase 4 Complete
+
+- The default remains `advocate-expense-bill` in Pydantic, Zod, the create dialog, and the first position in the selector. The five other template IDs and existing saved selections are preserved.
+- The workspace now has light, dark, and system themes, document filtering and archiving, a split-pane and mobile editor, undo/redo, save status and offline/conflict recovery, line-item sorting, design controls, checks, and brand presets. Import, History, Export, and Backup & Restore are keyboard-accessible dialogs.
+- The browser tests verified searchable A4 PDFs with vector table borders and links, all six template selections, Letter output, three branding assets and preset reuse, byte-for-byte originals and exports, immutable revisions, offline draft recovery and 409 resolution, ZIP merge and replace, archive filtering, and mobile axe and keyboard checks. Sample records and generated files contain generic values only.
+- Final results were 69 passing backend tests, 17 passing Jest tests, a clean TypeScript check, and 6 passing Playwright scenarios on localhost:3000 and localhost:8000. SAM lint passed in us-east-1. The build script and standalone verifier passed for ten Linux x86-64 Python 3.13 ZIPs and 42 REST API routes.
+- The owner runs `npm run build` manually from `frontend`. No production frontend build or AWS mutation took place. Deployed Cognito and AWS smoke checks remain for a separately approved Free-plan deployment. See [Deployment](invoice-ledger-deployment.md) and the [release checklist](invoice-ledger-checklist.md).
+

@@ -1,0 +1,3 @@
+/build/
+/public/pdf.worker.min.mjs
+.env.*.local

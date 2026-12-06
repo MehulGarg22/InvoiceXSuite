@@ -1,0 +1,352 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-01-01T00:00:00Z",
+  "invoices": [
+    {
+      "schemaVersion": 1,
+      "name": "Sample",
+      "archived": false,
+      "snapshot": {
+        "logoAssetId": null,
+        "signatureAssetId": null,
+        "stampAssetId": null,
+        "logoSize": null,
+        "signatureSize": null,
+        "stampSize": null,
+        "schemaVersion": 1,
+        "template": "advocate-expense-bill",
+        "templateVersion": 1,
+        "rendererVersion": 1,
+        "issuer": {
+          "name": "",
+          "email": "",
+          "mobile": "",
+          "address": "",
+          "taxId": "",
+          "businessName": "",
+          "designation": "",
+          "registrationNo": "",
+          "officeAddress": "",
+          "residenceAddress": "",
+          "website": "",
+          "bankDetails": "",
+          "logoAssetId": null,
+          "signatureAssetId": null,
+          "stampAssetId": null,
+          "signOffText": "Thank you.",
+          "stampLines": []
+        },
+        "recipient": {
+          "name": "",
+          "email": "",
+          "mobile": "",
+          "address": "",
+          "taxId": "",
+          "clientName": "",
+          "organization": "",
+          "addressLines": [],
+          "referenceCode": ""
+        },
+        "metadata": {
+          "documentType": "expense-bill",
+          "documentKind": "expense-bill",
+          "number": "",
+          "invoiceNumber": "",
+          "issueDate": null,
+          "dueDate": null,
+          "reference": "",
+          "currency": "INR",
+          "status": "draft",
+          "coverNote": "",
+          "sectionHeading": "Expenses",
+          "notes": "",
+          "terms": "",
+          "amountInWords": ""
+        },
+        "lineItems": [],
+        "design": {
+          "pageSize": "A4",
+          "font": "Noto Serif",
+          "accent": "#18344c",
+          "ink": "#191919",
+          "margins": {
+            "top": 33,
+            "right": 36,
+            "bottom": 31,
+            "left": 36
+          },
+          "fontScale": 100,
+          "rowPadding": 5,
+          "sectionGap": 10,
+          "logoPlacement": "auto",
+          "signaturePlacement": "auto",
+          "stampPlacement": "auto",
+          "pageNumbers": true,
+          "repeatTableHeader": true,
+          "numbering": "indian"
+        },
+        "columns": {
+          "serialNumber": true,
+          "partyName": true,
+          "particular": true,
+          "quantity": true,
+          "unitPrice": true,
+          "taxRate": true,
+          "amount": true
+        },
+        "fields": {
+          "issuerContact": true,
+          "issuerAddress": true,
+          "recipientContact": true,
+          "taxIds": true,
+          "dueDate": true,
+          "amountInWords": true,
+          "notes": true,
+          "terms": true,
+          "logo": true,
+          "signature": true,
+          "stamp": true
+        },
+        "total": null,
+        "amountInWords": "",
+        "notes": "",
+        "terms": ""
+      },
+      "id": "invoice-demo",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 1
+    }
+  ],
+  "revisions": [
+    {
+      "schemaVersion": 1,
+      "id": "revision",
+      "name": "Sample revision",
+      "notes": "",
+      "snapshot": {
+        "logoAssetId": null,
+        "signatureAssetId": null,
+        "stampAssetId": null,
+        "logoSize": null,
+        "signatureSize": null,
+        "stampSize": null,
+        "schemaVersion": 1,
+        "template": "advocate-expense-bill",
+        "templateVersion": 1,
+        "rendererVersion": 1,
+        "issuer": {
+          "name": "",
+          "email": "",
+          "mobile": "",
+          "address": "",
+          "taxId": "",
+          "businessName": "",
+          "designation": "",
+          "registrationNo": "",
+          "officeAddress": "",
+          "residenceAddress": "",
+          "website": "",
+          "bankDetails": "",
+          "logoAssetId": null,
+          "signatureAssetId": null,
+          "stampAssetId": null,
+          "signOffText": "Thank you.",
+          "stampLines": []
+        },
+        "recipient": {
+          "name": "",
+          "email": "",
+          "mobile": "",
+          "address": "",
+          "taxId": "",
+          "clientName": "",
+          "organization": "",
+          "addressLines": [],
+          "referenceCode": ""
+        },
+        "metadata": {
+          "documentType": "expense-bill",
+          "documentKind": "expense-bill",
+          "number": "",
+          "invoiceNumber": "",
+          "issueDate": null,
+          "dueDate": null,
+          "reference": "",
+          "currency": "INR",
+          "status": "draft",
+          "coverNote": "",
+          "sectionHeading": "Expenses",
+          "notes": "",
+          "terms": "",
+          "amountInWords": ""
+        },
+        "lineItems": [],
+        "design": {
+          "pageSize": "A4",
+          "font": "Noto Serif",
+          "accent": "#18344c",
+          "ink": "#191919",
+          "margins": {
+            "top": 33,
+            "right": 36,
+            "bottom": 31,
+            "left": 36
+          },
+          "fontScale": 100,
+          "rowPadding": 5,
+          "sectionGap": 10,
+          "logoPlacement": "auto",
+          "signaturePlacement": "auto",
+          "stampPlacement": "auto",
+          "pageNumbers": true,
+          "repeatTableHeader": true,
+          "numbering": "indian"
+        },
+        "columns": {
+          "serialNumber": true,
+          "partyName": true,
+          "particular": true,
+          "quantity": true,
+          "unitPrice": true,
+          "taxRate": true,
+          "amount": true
+        },
+        "fields": {
+          "issuerContact": true,
+          "issuerAddress": true,
+          "recipientContact": true,
+          "taxIds": true,
+          "dueDate": true,
+          "amountInWords": true,
+          "notes": true,
+          "terms": true,
+          "logo": true,
+          "signature": true,
+          "stamp": true
+        },
+        "total": null,
+        "amountInWords": "",
+        "notes": "",
+        "terms": ""
+      },
+      "invoiceId": "invoice-demo",
+      "createdAt": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "exports": [
+    {
+      "status": "complete",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "storageKey": "fixture",
+      "schemaVersion": 1,
+      "id": "sample",
+      "size": 6,
+      "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "invoiceId": "invoice-demo",
+      "revisionId": "revision",
+      "filename": "sample.pdf",
+      "mime": "application/pdf",
+      "pageCount": 1,
+      "label": "",
+      "templateVersion": 1,
+      "rendererVersion": 1
+    }
+  ],
+  "originals": [
+    {
+      "status": "complete",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "storageKey": "fixture",
+      "schemaVersion": 1,
+      "id": "sample",
+      "size": 6,
+      "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "invoiceId": "invoice-demo",
+      "kind": "original",
+      "filename": "sample.txt",
+      "mime": "text/plain"
+    }
+  ],
+  "assets": [
+    {
+      "status": "complete",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "storageKey": "fixture",
+      "schemaVersion": 1,
+      "id": "sample",
+      "size": 6,
+      "checksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mime": "image/png",
+      "kind": "logo",
+      "name": "",
+      "archived": false
+    }
+  ],
+  "presets": [
+    {
+      "logoAssetId": null,
+      "signatureAssetId": null,
+      "stampAssetId": null,
+      "logoSize": null,
+      "signatureSize": null,
+      "stampSize": null,
+      "schemaVersion": 1,
+      "name": "Sample preset",
+      "template": "advocate-expense-bill",
+      "design": {
+        "pageSize": "A4",
+        "font": "Noto Serif",
+        "accent": "#18344c",
+        "ink": "#191919",
+        "margins": {
+          "top": 33,
+          "right": 36,
+          "bottom": 31,
+          "left": 36
+        },
+        "fontScale": 100,
+        "rowPadding": 5,
+        "sectionGap": 10,
+        "logoPlacement": "auto",
+        "signaturePlacement": "auto",
+        "stampPlacement": "auto",
+        "pageNumbers": true,
+        "repeatTableHeader": true,
+        "numbering": "indian"
+      },
+      "issuer": null,
+      "columns": {
+        "serialNumber": true,
+        "partyName": true,
+        "particular": true,
+        "quantity": true,
+        "unitPrice": true,
+        "taxRate": true,
+        "amount": true
+      },
+      "fields": {
+        "issuerContact": true,
+        "issuerAddress": true,
+        "recipientContact": true,
+        "taxIds": true,
+        "dueDate": true,
+        "amountInWords": true,
+        "notes": true,
+        "terms": true,
+        "logo": true,
+        "signature": true,
+        "stamp": true
+      },
+      "id": "preset",
+      "createdAt": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "settings": {
+    "schemaVersion": 1,
+    "theme": "system",
+    "layout": "grid",
+    "defaultCurrency": "INR",
+    "version": 0
+  }
+}

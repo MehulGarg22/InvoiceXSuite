@@ -1,0 +1,1 @@
+"""Shared InvoiceLedger Lambda contracts."""

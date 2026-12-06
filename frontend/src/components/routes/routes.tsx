@@ -1,0 +1,18 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '../loginAuth/authContext';
+import RouteGuard from '../loginAuth/RouteGuard';
+import LandingPage from '../landingpage';
+import { Workspace } from '../invoices/Workspace';
+import { Dashboard } from '../invoices/Dashboard';
+import { InvoiceEditor } from '../invoices/Editor';
+
+export default function InvoiceLedgerRoutes() {
+  return <AuthProvider><Routes>
+    <Route path="/" element={<LandingPage />} />
+    <Route element={<RouteGuard />}><Route element={<Workspace />}>
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/invoices/:invoiceId" element={<InvoiceEditor />} />
+    </Route></Route>
+    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+  </Routes></AuthProvider>;
+}

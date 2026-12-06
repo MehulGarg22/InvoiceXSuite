@@ -1,0 +1,76 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, Outlet, useOutletContext } from 'react-router-dom';
+import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import type { Settings, TemplateId } from '../../models/invoice';
+import { development, errorText, settings } from '../../services/api';
+import { useAuth } from '../loginAuth/authContext';
+
+export const templateNames: Record<TemplateId, string> = {
+  'advocate-expense-bill': 'Advocate expense bill', 'classic-tax': 'Classic tax invoice',
+  'modern-saas': 'Modern service invoice', minimalist: 'Minimalist invoice',
+  'compact-freelance': 'Compact freelance invoice', 'detailed-ledger': 'Detailed ledger',
+};
+
+export function Footer() {
+  return <footer className="site-footer">
+    <span>InvoiceLedger</span><a href={(process.env.PUBLIC_URL || '') + '/invoice-ledger-third-party-notices.txt'}>Third-party notices</a>
+  </footer>;
+}
+
+export function Screen({ title, children }: { title: string; children?: ReactNode }) {
+  return <div className="entry"><main className="shell" id="main">
+    <Link className="brand" to="/"><FileText size={21} />InvoiceLedger</Link><h1>{title}</h1>{children}
+  </main><Footer /></div>;
+}
+
+type WorkspaceState = { owner: string; config: Settings; setConfig: (value: Settings) => Promise<void>; refreshConfig: () => Promise<void> };
+export const useWorkspace = () => useOutletContext<WorkspaceState>();
+
+export function Workspace() {
+  const auth = useAuth();
+  const owner = auth.owner;
+  const [result, setResult] = useState<{ owner: string; value: Settings }>();
+  const [failure, setFailure] = useState('');
+  const [themeFailure, setThemeFailure] = useState('');
+  useEffect(() => {
+    if (!owner) return;
+    let active = true;
+    setFailure('');
+    settings.get().then(value => { if (active) setResult({ owner, value }); })
+      .catch(error => { if (active) setFailure(errorText(error)); });
+    return () => { active = false; };
+  }, [owner]);
+  if (failure) return <Screen title="Workspace unavailable"><p role="alert">{failure}</p><button onClick={() => location.reload()}>Retry</button></Screen>;
+  if (!owner || result?.owner !== owner) return <Screen title="Opening your workspace…" />;
+  const config = result.value;
+  const setConfig = async (value: Settings) => {
+    try { setResult({ owner, value: await settings.update(value) }); }
+    catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 409) {
+        setResult({ owner, value: await settings.get() });
+      }
+      throw error;
+    }
+  };
+  const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
+  return <div className="workspace" data-theme={config.theme}>
+    <a className="skip-link" href="#main" onClick={event => {
+      const main = document.getElementById('main');
+      if (main) { event.preventDefault(); main.focus(); main.scrollIntoView(); }
+    }}>Skip to content</a>
+    <header className="app-bar">
+      <Link className="brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
+      <nav aria-label="Main"><Link to="/dashboard"><FolderOpen size={16} />Documents</Link></nav>
+      <div className="app-tools"><label className="theme-select"><ThemeIcon size={17} />
+        <span className="sr-only">Theme</span><select value={config.theme} onChange={event => {
+          setThemeFailure('');
+          void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
+        }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+      {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
+    </header>
+    {themeFailure && <p className="page notice error" role="alert">{themeFailure}</p>}
+    <Outlet context={{ owner, config, setConfig, refreshConfig: async () => setResult({ owner, value: await settings.get() }) } satisfies WorkspaceState} />
+    <Footer />
+  </div>;
+}

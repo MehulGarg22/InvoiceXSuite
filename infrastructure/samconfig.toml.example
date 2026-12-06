@@ -1,0 +1,12 @@
+version = 0.1
+
+[default.global.parameters]
+region = "us-east-1"
+
+[default.deploy.parameters]
+stack_name = "invoice-ledger-stack"
+capabilities = "CAPABILITY_NAMED_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false
+# Supply an existing invoice-ledger-* artifact bucket plus the external Cognito
+# parameter values through invoice-ledger-deploy.ps1.
