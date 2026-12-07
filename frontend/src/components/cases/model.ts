@@ -39,11 +39,13 @@ export function inr(value: bigint) {
 export const activeCase = (row: CaseRecord) => !['settled', 'closed'].includes(row.stage);
 export function hearingSummary(row: CaseRecord) { return row.hearings.map(h => h.date + ' ' + h.note).join(' '); }
 export type CaseFilters = { query: string; client: string; court: string; district: string; stage: string; priority: boolean; sort: string };
+export const allClients = '__ALL__';
 export function filterCases(rows: CaseRecord[], filters: CaseFilters) {
+  if (!filters.client) return [];
   const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
   const query = normalize(filters.query);
   return rows.filter(row => (!query || [row.clientName, row.oppositeParty, row.district, row.courtName, row.noticeNumber, row.notes, row.arbitrationNotes, hearingSummary(row)]
-    .join(' ').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').includes(query)) && (!filters.client || row.clientName === filters.client) && (!filters.court || row.courtName === filters.court)
+    .join(' ').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').includes(query)) && (filters.client === allClients || row.clientName === filters.client) && (!filters.court || row.courtName === filters.court)
     && (!filters.district || row.district === filters.district) && (!filters.stage || row.stage === filters.stage) && (!filters.priority || row.highlighted))
     .sort((a, b) => filters.sort === 'client' ? a.clientName.localeCompare(b.clientName) || a.serialNo - b.serialNo
       : filters.sort === 'updated' ? b.updatedAt.localeCompare(a.updatedAt) : a.serialNo - b.serialNo || a.id.localeCompare(b.id));

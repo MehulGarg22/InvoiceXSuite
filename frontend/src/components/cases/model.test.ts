@@ -1,7 +1,7 @@
 import sample from './case-parity.json';
 import { caseInputSchema, caseSchema, csvFor, filterCases, inr, totalFor, type CaseFilters } from './model';
 const row = caseSchema.parse(sample);
-const filters: CaseFilters = { query: '', client: '', court: '', district: '', stage: '', priority: false, sort: 'serial' };
+const filters: CaseFilters = { query: '', client: '__ALL__', court: '', district: '', stage: '', priority: false, sort: 'serial' };
 test('strict case contract preserves backend fixture and computes Indian money exactly', () => {
   expect(row).toEqual(sample); expect(totalFor(row)).toBe(129975n); expect(inr(123456789n)).toBe('12,34,567.89');
   expect(totalFor({ ...row, totalOverride: '1500.00' })).toBe(150000n);
@@ -19,4 +19,9 @@ test('CSV quotes fields, preserves amounts and neutralizes spreadsheet formulas'
   const csv = csvFor([{ ...row, oppositeParty: '=SYNTHETIC()', notes: 'Example,"quoted"\nremark' }]);
   expect(csv).toContain('Client'); expect(csv).toContain('"1234.50"');
   expect(csv).toContain('"\'=SYNTHETIC()"'); expect(csv).toContain('"Example,""quoted""\nremark"');
+});
+
+test('an empty Client is a deliberate no-selection state and All Clients is explicit', () => {
+  expect(filterCases([row], { ...filters, client: '' })).toEqual([]);
+  expect(filterCases([row], { ...filters, client: '__ALL__' })).toEqual([row]);
 });

@@ -633,7 +633,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .case-table thead th { position: static; }
   .case-table tr { break-inside: avoid; }
   .case-upcoming, .case-stage { background: white; color: black; }
-  .case-kpis { grid-template-columns: repeat(7, 1fr); }
+  .case-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .case-kpis .panel { padding: 4px; border-color: #999; background: white; }
   .case-kpis strong { font-size: 9pt; }
 }
@@ -641,4 +641,63 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 @media print {
   body:has(.case-register) .workspace[data-theme] { --text: #000; --muted: #333; --surface: #fff; --subtle: #fff;
     --line: #999; --border-strong: #777; --chip: #fff; --info: #000; --info-bg: #fff; }
+}
+
+/* Mobile navigation shares the native dialog's focus and dismissal behavior. */
+.navigation-toggle { display: none; }
+.navigation-drawer-layer { display: contents; }
+.dialog.navigation-drawer { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(21rem, calc(100vw - 48px));
+  max-width: calc(100vw - 48px); height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0 18px 18px 0;
+  background: var(--surface); color: var(--text); overflow-y: auto; overscroll-behavior: contain; }
+.navigation-drawer .dialog-heading { padding: 1rem; }
+.navigation-drawer .dialog-body { padding: .75rem; }
+.navigation-drawer-links { display: grid; gap: 1rem; min-width: 0; }
+.navigation-drawer-links .sidebar-brand { color: var(--text); font-size: 1.1rem; padding: .5rem; }
+.navigation-drawer-links nav { display: grid; gap: .5rem; }
+.navigation-drawer-links nav a, .navigation-drawer-links .sidebar-bottom a { display: flex; align-items: center; gap: .65rem;
+  min-height: 48px; padding: .7rem; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; }
+.navigation-drawer-links nav a[aria-current='page'] { color: var(--info); background: var(--info-bg); border-color: var(--info); }
+.navigation-drawer-links .sidebar-profile { color: var(--text); background: var(--subtle); border-color: var(--border-strong); }
+.navigation-drawer-links .sidebar-bottom { border-color: var(--line); margin-top: .25rem; padding-top: .75rem; }
+.navigation-drawer-links .sidebar-bottom p { color: var(--muted); font-size: .85rem; }
+.navigation-drawer button, .navigation-drawer a { min-height: 44px; }
+.navigation-drawer :where(a, button):focus-visible, .navigation-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.case-client-prompt { margin-top: 1rem; }
+.case-client-prompt p { max-width: 34rem; margin-inline: auto; }
+.workspace-content, .page, .panel, .heading > *, .dialog-body, .dialog-heading > h2 { min-width: 0; }
+.dialog-heading > h2, .dialog-body p, .sidebar-create, .sidebar-profile { overflow-wrap: anywhere; }
+.dialog-body .actions { flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .app-bar .navigation-toggle { display: inline-flex; flex: 0 0 44px; min-width: 44px; width: 44px; min-height: 44px; }
+  .app-bar > nav[aria-label='Main'] { display: flex; flex-wrap: wrap; min-width: 0; }
+  .page .heading > .actions { flex-wrap: wrap; }
+  .editor-heading > .actions > button, .dialog button { min-height: 44px; }
+  .editor-heading > .actions > button.icon { min-width: 44px; }
+  .editor-fields { min-width: 0; }
+  .case-toolbar > .actions > button { white-space: normal; }
+}
+@media (max-width: 600px) {
+  .app-bar { column-gap: .5rem; }
+  .app-bar .mobile-brand { flex: 1 1 0; font-size: 1.1rem; }
+  .app-bar > nav[aria-label='Main'] { flex-basis: 100%; }
+  .app-tools { min-width: 0; max-width: 100%; }
+  .dashboard .heading > .actions { grid-template-columns: minmax(0, 1fr); }
+  .heading > .actions > button, .card-actions a, .card-actions button { white-space: normal; overflow-wrap: anywhere; }
+  .editor-heading > .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .editor-heading > .actions > button { min-width: 0; width: 100%; min-height: 44px; padding: .55rem; }
+  .editor-heading > .actions > button.icon { width: 100%; }
+  .dialog-actions > button { min-width: 0; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+  .dialog .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .site-footer { gap: .5rem; flex-wrap: wrap; }
+  .editor-fields .reorder { flex-wrap: wrap; }
+  .floating-editor-actions { max-width: calc(100vw - 1rem); right: .5rem; }
+}
+@media print {
+  .case-kpis .case-kpi-interest { display: none !important; }
+  .navigation-toggle, .navigation-drawer-layer, .dialog.navigation-drawer { display: none !important; }
+}
+
+@media (max-width: 900px) {
+  .workspace button, .workspace .card-actions a, .workspace .check { min-height: 44px; }
+  .workspace button.icon { min-width: 44px; width: 44px; }
 }

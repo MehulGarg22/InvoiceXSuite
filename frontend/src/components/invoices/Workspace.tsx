@@ -1,13 +1,13 @@
 import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Scale, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
+import { Menu, Scale, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
-import { Notice } from './Controls';
+import { Dialog, Notice } from './Controls';
 
 export const templateNames: Record<TemplateId, string> = {
   'advocate-expense-bill': 'Advocate expense bill', 'classic-tax': 'Classic tax invoice',
@@ -86,31 +86,69 @@ export function Workspace() {
   const isDashboard = route.pathname === '/dashboard';
   const { owner, config, setConfig } = useWorkspace();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileFromMenu, setProfileFromMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setMenuOpen(false); }, [route.key]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [menuOpen]);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(max-width: 900px)');
+    const changed = () => { if (!media.matches) setMenuOpen(false); };
+    media.addEventListener('change', changed);
+    return () => media.removeEventListener('change', changed);
+  }, []);
+  useEffect(() => {
+    if (profileFromMenu && !menuOpen) { setProfileOpen(true); setProfileFromMenu(false); }
+  }, [profileFromMenu, menuOpen]);
+  const openProfile = () => {
+    if (menuOpen) { setProfileFromMenu(true); setMenuOpen(false); }
+    else setProfileOpen(true);
+  };
   const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
-  return <div className="workspace" data-theme={config.theme}>
-    <a className="skip-link" href="#main" onClick={event => {
-      const main = document.getElementById('main');
-      if (main) { event.preventDefault(); main.focus(); main.scrollIntoView(); }
-    }}>Skip to content</a>
-    <aside className="app-sidebar" aria-label="Workspace navigation">
+  const navigation = <>
       <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
       <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
       <nav aria-label="Document navigation">
         <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
       </nav>
-      <button type="button" className="sidebar-profile" onClick={() => setProfileOpen(true)}><UserRound size={19} />My Default Profile</button>
+      <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">
         <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
         <p>Use Save in the editor to keep your latest changes.</p>
       </div>
-    </aside>
+  </>;
+  return <div className="workspace" data-theme={config.theme}>
+    <a className="skip-link" href="#main" onClick={event => {
+      const main = document.getElementById('main');
+      if (main) { event.preventDefault(); main.focus(); main.scrollIntoView(); }
+    }}>Skip to content</a>
+    <aside className="app-sidebar" aria-label="Workspace navigation">{navigation}</aside>
+    <div id="mobile-workspace-navigation" className="navigation-drawer-layer" onClick={event => {
+      if (!(event.target instanceof HTMLDialogElement)) return;
+      const bounds = event.target.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setMenuOpen(false);
+    }}>
+      {menuOpen && <Dialog title="Navigation menu" className="navigation-drawer" close={() => setMenuOpen(false)}>
+        <div className="navigation-drawer-links" onClick={event => {
+          if (event.target instanceof Element && event.target.closest('a')) setMenuOpen(false);
+        }}>{navigation}</div>
+      </Dialog>}
+    </div>
     <div className="workspace-content">
       <header className="app-bar">
+        <button ref={menuButton} type="button" className="navigation-toggle icon" aria-label="Open navigation menu"
+          aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard"><Home size={17} />Home</Link><Link className="mobile-cases" to="/cases"><Scale size={17} />MSME Petitions</Link></nav>
-        <div className="app-tools"><button type="button" className="mobile-profile" onClick={() => setProfileOpen(true)}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
+        <div className="app-tools"><button type="button" className="mobile-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
           <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
             setThemeFailure('');
             void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));

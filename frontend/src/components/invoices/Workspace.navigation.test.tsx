@@ -1,0 +1,55 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { settingsSchema } from '../../models/invoice';
+import { settings } from '../../services/api';
+import { Workspace, WorkspaceBootstrap } from './Workspace';
+jest.mock('../loginAuth/authContext', () => ({ useAuth: () => ({ owner: 'synthetic-owner', isLoading: false, signOut: jest.fn() }) }));
+jest.mock('../../services/api', () => ({ settings: { get: jest.fn() }, errorText: String }));
+jest.mock('./DefaultProfileDialog', () => ({ DefaultProfileDialog: ({ close }: { close: () => void }) => <div role="dialog" aria-label="My Default Profile"><button onClick={close}>Close profile</button></div> }));
+let media: { matches: boolean; addEventListener: jest.Mock; removeEventListener: jest.Mock };
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+beforeEach(() => {
+  media = { matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() };
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: jest.fn(() => media) });
+  (settings.get as jest.Mock).mockResolvedValue(settingsSchema.parse({}));
+  document.body.style.overflow = 'auto';
+});
+function Destination() { const route = useLocation(); return <main id="main" tabIndex={-1}><h1>Example page</h1><output data-testid="location">{route.pathname + route.search}</output></main>; }
+async function open() {
+  render(<MemoryRouter initialEntries={['/dashboard']}><WorkspaceBootstrap><Routes><Route element={<Workspace />}><Route path="*" element={<Destination />} /></Route></Routes></WorkspaceBootstrap></MemoryRouter>);
+  const button = await screen.findByRole('button', { name: 'Open navigation menu' });
+  button.focus(); fireEvent.click(button);
+  return { button, drawer: screen.getByRole('dialog', { name: 'Navigation menu' }) };
+}
+test('drawer exposes every sidebar action, traps a native modal, and dismisses on Escape with focus restored', async () => {
+  const { button, drawer } = await open();
+  expect(button.getAttribute('aria-expanded')).toBe('true'); expect(drawer.getAttribute('aria-modal')).toBe('true');
+  for (const name of ['Create a document', 'All documents', 'MSME Petitions', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
+  expect(within(drawer).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
+  expect(document.body.style.overflow).toBe('hidden');
+  fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(button); expect(document.body.style.overflow).toBe('auto');
+});
+test.each([['Create a document', '/dashboard?action=new'], ['All documents', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
+  const { drawer } = await open();
+  fireEvent.click(within(drawer).getByRole('link', { name }));
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByTestId('location').textContent).toBe(expected);
+});
+test('opens My Default Profile from the drawer after closing navigation', async () => {
+  const { drawer } = await open(); fireEvent.click(within(drawer).getByRole('button', { name: 'My Default Profile' }));
+  expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'My Default Profile' })).toBeTruthy();
+});
+test('backdrop taps dismiss the drawer', async () => {
+  const { drawer } = await open(); fireEvent.click(drawer, { clientX: 100, clientY: 100 });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+test('returning to desktop closes the mobile drawer and restores scrolling', async () => {
+  await open(); media.matches = false;
+  act(() => media.addEventListener.mock.calls[0][1]());
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(document.body.style.overflow).toBe('auto');
+});
