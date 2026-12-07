@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { id, snapshotSchema, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
 import { useBranding } from './branding';
-import { Dialog, formatDate, Notice } from './Controls';
+import { DeleteDialog, Dialog, formatDate, Notice } from './Controls';
 import { PdfViewer, usePreview } from './preview';
 
 const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design', 'template', 'columns', 'customColumns', 'fields'] as const;
@@ -134,21 +134,20 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
         <div className="actions"><button type="button" onClick={() => setRenaming(undefined)}>Cancel rename</button>
           <button disabled={busy}>Save label</button></div>
       </form>}
-      {removing && <div className="notice stack">
-        <p>Delete {removing.name}?</p>
-        <div className="actions"><button onClick={() => setRemoving(undefined)}>Cancel deletion</button>
-          <button className="danger" disabled={busy} onClick={() => void run(async () => {
-            if (removing.type === 'export') {
-              await exportsApi.delete(record.id, removing.id);
-              setExports(items => items.filter(item => item.id !== removing.id));
-            } else {
-              await originals.delete(record.id, removing.id);
-              setSources(items => items.filter(item => item.id !== removing.id));
-            }
-            setRemoving(undefined); setNotice('File deleted.');
-          })}>Confirm delete</button></div>
-      </div>}
-      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+      {removing && <DeleteDialog title={removing.type === 'export' ? 'Delete archived PDF' : 'Delete original attachment'}
+        name={removing.name} confirmLabel="Delete file" description="The selected file will be permanently deleted."
+        close={() => setRemoving(undefined)} busy={busy} error={failure} clearError={() => setFailure('')}
+        onConfirm={() => run(async () => {
+          if (removing.type === 'export') {
+            await exportsApi.delete(record.id, removing.id);
+            setExports(items => items.filter(item => item.id !== removing.id));
+          } else {
+            await originals.delete(record.id, removing.id);
+            setSources(items => items.filter(item => item.id !== removing.id));
+          }
+          setRemoving(undefined); setNotice('File deleted.');
+        })} />}
+      <Notice message={removing ? '' : failure} kind="error" onDismiss={() => setFailure('')} />
       <Notice message={notice} onDismiss={() => setNotice('')} />
     </div>
   </Dialog>;

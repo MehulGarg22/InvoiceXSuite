@@ -58,10 +58,10 @@ test('card Delete requires confirmation and shortcuts do not fire while typing',
   expect(invoices.duplicate).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('listitem', { name: 'early' }), { key: 'Delete' });
   expect(invoices.delete).not.toHaveBeenCalled();
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Delete early' }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete document' }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete document' }));
   await waitFor(() => expect(screen.queryByRole('listitem', { name: 'early' })).toBeNull());
   expect(invoices.delete).toHaveBeenCalledTimes(1);
   expect(invoices.delete).toHaveBeenCalledWith('early');
@@ -70,7 +70,7 @@ test('failed deletion keeps the document and explains the error in the dialog', 
   (invoices.delete as jest.Mock).mockRejectedValue(new Error('Retry this request.'));
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'Delete early' }));
-  const dialog = screen.getByRole('dialog');
+  const dialog = screen.getByRole('alertdialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete document' }));
   await within(dialog).findByRole('alert');
   expect(screen.getByRole('listitem', { name: 'early' })).toBeTruthy();

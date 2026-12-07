@@ -267,3 +267,15 @@ Phase 2 is complete. Phase 3 was approved and its final status appears below.
 - Recipient headers now show matching client/organization names once in both advocate and modern PDF layouts. Equality ignores capitalization, repeated whitespace, and Unicode compatibility variants. Organization alone is used when client and legacy names are blank; distinct contact and company names remain separate.
 - Stored recipient details, address-book entries, strict schemas, and backend/infrastructure remain unchanged. Shared rendering covers preview and export.
 - Regression tests cover all six templates: exact/normalized duplicate names, organization-only recipients, legacy names, and distinct contacts with address/email. Typecheck passed. Jest passed 124 tests across 20 suites with --watchAll=false --runInBand. No build, Playwright, or AWS checks were run.
+
+## Remove client name action (7 December 2026)
+
+- Added an explicit Remove client name button beneath Recipient > Client name. Clears both clientName and its legacy name alias, retaining organization and other contact fields. A blank client name uses the organization in preview/export; users can type a contact name again. Button is disabled when already empty or busy.
+- Typecheck passed. Focused Fields and PDF Jest suites passed: 41 tests across 2 suites. No build, Playwright, backend, infrastructure, schema, or AWS changes/checks were run.
+
+## Irreversible deletion confirmations (7 December 2026)
+
+- Added a shared compact DeleteDialog for dashboard/editor documents, brand presets, archived PDFs, and original attachments. Each names its target, explains the effect, warns that deletion cannot be undone, and requires an explicit destructive button click. Existing delete API operations and document attachment-hiding behavior are preserved.
+- Confirmation uses a native modal alertdialog with labelled title and description, Cancel-first focus, Escape/cancel dismissal, focus restoration, busy dismissal lock, and duplicate-click protection. Corrected shared dialog trigger capture before autofocus and isolated nested-dialog cancellation/Tab handling. Failures retain the target and support retry.
+- Added theme-variable styling, visible focus rings, 46px action targets, wrapping long names, and a compact responsive width. Accessibility reference: https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/ . No browser/Playwright visual verification was run under the current task restrictions.
+- Final verification: npm.cmd run typecheck passed. npm.cmd test -- --watchAll=false --runInBand passed 132 tests across 22 suites, including cancel, confirm, pending lock, focus restoration, preset retry, and original/PDF deletion tests. An initial focus-restoration regression test failed; the implementation was corrected and the complete suite rerun successfully. No build, backend, infrastructure, schema, or AWS changes/checks were performed.

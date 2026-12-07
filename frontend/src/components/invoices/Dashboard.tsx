@@ -10,7 +10,7 @@ import { decimalAmount } from '../../models/amounts';
 import { errorText, invoices } from '../../services/api';
 import { draftKey } from './useDraftWorkspace';
 import { BackupDialog } from './BackupDialog';
-import { amountFor, Dialog, formatDate, invoiceDraft, Notice, Status, StatusDialog, Tabs } from './Controls';
+import { amountFor, DeleteDialog, Dialog, formatDate, invoiceDraft, Notice, Status, StatusDialog, Tabs } from './Controls';
 import { templateNames, useWorkspace } from './Workspace';
 
 const filters = [
@@ -265,19 +265,15 @@ export function Dashboard() {
         }
       })}
     />}
-    {deleteTarget && <Dialog title="Delete document" close={() => setDeleteTarget(undefined)} busy={busy}>
-      <p>Delete {deleteTarget.name} and hide its attachments from the workspace? This action cannot be undone.</p>
-      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
-      <div className="actions dialog-actions">
-        <button autoFocus disabled={busy} onClick={() => setDeleteTarget(undefined)}>Cancel</button>
-        <button className="danger" disabled={busy} onClick={() => void run(async () => {
-          await invoices.delete(deleteTarget.id);
-          try { localStorage.removeItem(draftKey(owner, deleteTarget.id)); } catch { /* Browser storage is optional. */ }
-          setDocuments(rows => rows?.filter(row => row.id !== deleteTarget.id));
-          setDeleteTarget(undefined); setNotice('Document deleted.'); searchInput.current?.focus();
-        })}>{busy ? 'Deleting...' : 'Delete document'}</button>
-      </div>
-    </Dialog>}
+    {deleteTarget && <DeleteDialog name={deleteTarget.name}
+      description="The document will be deleted and its attachments hidden from the workspace."
+      close={() => setDeleteTarget(undefined)} busy={busy} error={failure} clearError={() => setFailure('')}
+      onConfirm={() => run(async () => {
+        await invoices.delete(deleteTarget.id);
+        try { localStorage.removeItem(draftKey(owner, deleteTarget.id)); } catch { /* Browser storage is optional. */ }
+        setDocuments(rows => rows?.filter(row => row.id !== deleteTarget.id));
+        setDeleteTarget(undefined); setNotice('Document deleted.'); searchInput.current?.focus();
+      })} />}
     {dialog === 'clients' && <Dialog title="Saved Company Clients" close={() => setDialog(undefined)}>
       <div className="stack"><p className="muted">Contacts are combined from your bills and the client entries saved on this device.</p>
         <label>Search saved clients<input type="search" value={clientQuery} onChange={event => setClientQuery(event.target.value)} /></label>

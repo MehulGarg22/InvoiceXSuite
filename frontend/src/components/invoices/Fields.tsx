@@ -91,7 +91,11 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
       {([
         ['Client name', 'clientName'], ['Organization', 'organization'], ['Email', 'email'],
         ['Mobile', 'mobile'], ['Tax ID', 'taxId'], ['Reference code', 'referenceCode'],
-      ] as const).map(([label, key]) => text(label, s.recipient[key] || (key === 'clientName' ? s.recipient.name : ''), value => updateRecipient(key, value)))}
+      ] as const).map(([label, key]) => key === 'clientName' ? <div className="stack" key={key}>
+        {text(label, s.recipient.clientName || s.recipient.name, value => updateRecipient('clientName', value))}
+        <button type="button" disabled={busy || !(s.recipient.clientName || s.recipient.name)}
+          onClick={() => updateRecipient('clientName', '')}>Remove client name</button>
+      </div> : text(label, s.recipient[key], value => updateRecipient(key, value)))}
       {area('Address (one line per row)', s.recipient.addressLines.join('\n') || s.recipient.address,
         value => change({ ...s, recipient: { ...s.recipient, address: value, addressLines: value ? value.split('\n').slice(0, 10) : [] } }))}
     </div></details>

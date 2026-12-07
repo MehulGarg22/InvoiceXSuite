@@ -7,7 +7,7 @@ import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type 
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { useBranding } from './branding';
 import { Checks } from './Checks';
-import { Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
+import { DeleteDialog, Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
 import { ExportDialog } from './ExportDialog';
 import { changeBranding, Fields, kinds } from './Fields';
 import { HistoryDialog } from './HistoryDialog';
@@ -183,9 +183,10 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             </fieldset>
             {tab === 'design' && <PresetPanel values={brandPresets} busy={busy} apply={applyPreset} save={name => void run(
               () => savePreset(name, snapshotSchema.parse(snapshot)), 'Brand preset saved.'
-            )} remove={preset => void run(async () => {
+            )} remove={async preset => {
               await presets.delete(preset.id); setBrandPresets(items => items.filter(item => item.id !== preset.id));
-            }, 'Brand preset deleted.')} />}
+              setNotice('Brand preset deleted.');
+            }} />}
           </>)}
         </div>)}
       </section>
@@ -232,23 +233,23 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       </div>
     </Dialog>}
-    {dialog === 'delete' && <Dialog title="Delete document" close={() => setDialog()} busy={busy}>
-      <p>Delete {state.record.name} and hide its attachments from the workspace?</p>
-      <div className="actions dialog-actions"><button onClick={() => setDialog()}>Cancel</button>
-        <button className="danger" disabled={busy} onClick={() => void run(async () => {
-          await invoices.delete(invoiceId);
-          try { localStorage.removeItem(draftKey(owner, invoiceId)); } catch { /* Browser storage is optional. */ }
-          navigate('/dashboard');
-        })}>Confirm delete</button></div>
-      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
-    </Dialog>}
+    {dialog === 'delete' && <DeleteDialog name={state.record.name}
+      description="The document will be deleted and its attachments hidden from the workspace."
+      close={() => setDialog()} busy={busy} error={failure} clearError={() => setFailure('')}
+      onConfirm={() => run(async () => {
+        await invoices.delete(invoiceId);
+        try { localStorage.removeItem(draftKey(owner, invoiceId)); } catch { /* Browser storage is optional. */ }
+        navigate('/dashboard');
+      })} />}
   </main>;
 }
 
-function PresetPanel({ values, busy, apply, save, remove }: {
-  values: Preset[]; busy: boolean; apply: (value: Preset) => void; save: (name: string) => void; remove: (value: Preset) => void;
+export function PresetPanel({ values, busy, apply, save, remove }: {
+  values: Preset[]; busy: boolean; apply: (value: Preset) => void; save: (name: string) => void; remove: (value: Preset) => Promise<void>;
 }) {
   const [name, setName] = useState('');
+  const [removing, setRemoving] = useState<Preset>();
+  const [deleteError, setDeleteError] = useState('');
   return <details open><summary>Brand presets</summary>
     <div className="stack">
       <form className="field-grid" onSubmit={event => { event.preventDefault(); if (name.trim()) save(name.trim()); }}>
@@ -257,8 +258,16 @@ function PresetPanel({ values, busy, apply, save, remove }: {
       </form>
       {values.map(item => <div className="attachment" key={item.id}><strong>{item.name}</strong><div className="actions">
         <button type="button" disabled={busy} onClick={() => apply(item)}>Apply</button>
-        <button type="button" disabled={busy} aria-label={'Delete preset ' + item.name} onClick={() => remove(item)}>Delete</button>
+        <button type="button" disabled={busy} aria-label={'Delete preset ' + item.name} onClick={() => { setDeleteError(''); setRemoving(item); }}>Delete</button>
       </div></div>)}
+      {removing && <DeleteDialog title="Delete brand preset" name={removing.name} confirmLabel="Delete preset"
+        description="The saved preset will be removed. Documents that already use it will keep their current settings."
+        busy={busy} close={() => setRemoving(undefined)} error={deleteError} clearError={() => setDeleteError('')}
+        onConfirm={async () => {
+          setDeleteError('');
+          try { await remove(removing); setRemoving(undefined); }
+          catch (error) { setDeleteError(errorText(error)); }
+        }} />}
     </div>
   </details>;
 }

@@ -509,3 +509,18 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .client-directory p { margin-top: .35rem; font-size: .88rem; }
 .app-sidebar { overflow-y: auto; overscroll-behavior-y: contain; }
 @media (max-width: 600px) { .client-directory li > button { width: 100%; min-width: 0; } }
+
+/* Compact confirmation for irreversible deletion. */
+.dialog.delete-dialog { width: min(calc(100% - 1.5rem), 27rem); }
+.delete-dialog .dialog-heading { padding-bottom: 1rem; }
+.delete-dialog .dialog-body { padding-top: 0; }
+.delete-confirmation { display: grid; gap: .8rem; min-width: 0; }
+.delete-confirmation-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px;
+  border-radius: 14px; color: var(--error); background: var(--error-bg); border: 1px solid color-mix(in srgb, var(--error) 22%, transparent); }
+.delete-target { font-weight: 700; overflow-wrap: anywhere; white-space: pre-wrap; }
+.delete-confirmation strong { color: var(--text); font-weight: 600; }
+.delete-dialog .dialog-actions { margin-top: 1.25rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.delete-dialog .dialog-actions button { min-height: 46px; white-space: normal; overflow-wrap: anywhere; }
+.delete-dialog button.delete-confirm { background: var(--error); border-color: var(--error); color: var(--surface); }
+.delete-dialog button.delete-confirm:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 88%, var(--text)); }
+.delete-dialog button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

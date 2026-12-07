@@ -31,3 +31,23 @@ test('custom columns can be added, filled, renamed and hidden without losing cel
   expect(value.customColumns?.[0].visible).toBe(false);
   expect(Object.values(value.lineItems[0].customValues!)).toEqual(['CASE-42']);
 });
+
+test.each(['Example Contact', ''])('removes client and legacy names while preserving company details (%s)', clientName => {
+  function Form() {
+    const [value, change] = useState(snapshotSchema.parse({ recipient: { clientName, name: 'Legacy Contact',
+      organization: 'Example Company', email: 'office@example.test', addressLines: ['12 Example Road'] } }));
+    return <><Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />
+      <output data-testid="snapshot">{JSON.stringify(value)}</output></>;
+  }
+  render(<Form />);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove client name', hidden: true }));
+  expect((screen.getByLabelText('Client name') as HTMLInputElement).value).toBe('');
+  const recipient = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).recipient;
+  expect(recipient).toEqual(expect.objectContaining({ clientName: '', name: '', organization: 'Example Company',
+    email: 'office@example.test', addressLines: ['12 Example Road'] }));
+  expect((screen.getByRole('button', { name: 'Remove client name', hidden: true }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Client name'), { target: { value: 'New Contact' } });
+  const updated = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).recipient;
+  expect(updated.clientName).toBe('New Contact');
+  expect(updated.name).toBe('New Contact');
+});

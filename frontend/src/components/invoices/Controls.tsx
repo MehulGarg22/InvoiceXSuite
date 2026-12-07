@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Trash2, X } from 'lucide-react';
 import type { Invoice } from '../../models/invoice';
 import { asScaled } from '../../models/invoice';
 import { totals } from '../../models/amounts';
@@ -35,22 +35,23 @@ export function Notice({ message, kind = 'notice', onDismiss, floating = false, 
   );
 }
 
-export function Dialog({ title, children, close, busy = false }: {
-  title: string; children: ReactNode; close: () => void; busy?: boolean;
+export function Dialog({ title, children, close, busy = false, className = '', describedBy, role = 'dialog' }: {
+  title: string; children: ReactNode; close: () => void; busy?: boolean; className?: string; describedBy?: string; role?: 'dialog' | 'alertdialog';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const returnFocus = useRef(document.activeElement);
   const label = useId();
   useEffect(() => {
     const element = ref.current;
-    const trigger = document.activeElement;
+    const trigger = returnFocus.current;
     element?.showModal();
     return () => {
       element?.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
   }, []);
-  return <dialog ref={ref} className="dialog" aria-labelledby={label} onKeyDown={event => {
-    if (event.key !== 'Tab') return;
+  return <dialog ref={ref} className={'dialog ' + className} role={role} aria-modal="true" aria-labelledby={label} aria-describedby={describedBy} aria-busy={busy} onKeyDown={event => {
+    if ((event.target as HTMLElement).closest('dialog') !== event.currentTarget || event.key !== 'Tab') return;
     const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
       'a[href], button, input, select, textarea, summary, [tabindex]'
     )].filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && !!element.getClientRects().length);
@@ -58,7 +59,7 @@ export function Dialog({ title, children, close, busy = false }: {
     if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
     if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
   }} onCancel={event => {
-    event.preventDefault();
+    event.preventDefault(); event.stopPropagation();
     if (!busy) close();
   }}>
     <header className="dialog-heading"><h2 id={label}>{title}</h2>
@@ -133,5 +134,32 @@ export function StatusDialog({ name, currentStatus, busy, error, clearError, clo
         <button className="primary" disabled={busy || nextStatus === currentStatus}>{busy ? 'Saving…' : 'Save status'}</button>
       </div>
     </form>
+  </Dialog>;
+}
+
+export function DeleteDialog({ title = 'Delete document', name, description, close, onConfirm, busy = false,
+  error = '', clearError, confirmLabel = 'Delete document' }: {
+  title?: string; name: string; description: string; close: () => void; onConfirm: () => Promise<void>;
+  busy?: boolean; error?: string; clearError?: () => void; confirmLabel?: string;
+}) {
+  const descriptionId = useId();
+  const locked = useRef(false);
+  const [pending, setPending] = useState(false);
+  const waiting = busy || pending;
+  return <Dialog title={title} close={close} busy={waiting} className="delete-dialog" role="alertdialog" describedBy={descriptionId}>
+    <div className="delete-confirmation">
+      <span className="delete-confirmation-icon" aria-hidden="true"><Trash2 size={24} /></span>
+      <p className="delete-target">{name}</p>
+      <p id={descriptionId} className="muted">{description} <strong>This action cannot be undone.</strong></p>
+      <Notice message={error} kind="error" onDismiss={clearError} />
+    </div>
+    <div className="actions dialog-actions">
+      <button type="button" autoFocus disabled={waiting} onClick={close}>Cancel</button>
+      <button type="button" className="danger delete-confirm" disabled={waiting} onClick={() => {
+        if (waiting || locked.current) return;
+        locked.current = true; setPending(true);
+        void onConfirm().finally(() => { locked.current = false; setPending(false); });
+      }}>{waiting ? 'Deleting…' : confirmLabel}</button>
+    </div>
   </Dialog>;
 }
