@@ -74,12 +74,13 @@ test('default expense bill renders a searchable A4 grid and switches across all 
   await expect(viewer(page).getByText('Printing expense', { exact: true })).toBeAttached();
   const saveButton = page.getByRole('button', { name: 'Save', exact: true });
   const exportButton = page.getByRole('button', { name: 'Export', exact: true });
-  await expect(saveButton).toHaveCSS('position', 'fixed').catch(() => undefined);
   const actionsRegion = page.getByRole('region', { name: 'Save and export' });
   await expect(actionsRegion).toHaveCSS('position', 'fixed');
   const [saveBox, exportBox] = await Promise.all([saveButton.boundingBox(), exportButton.boundingBox()]);
   const viewport = page.viewportSize()!;
-  expect(saveBox && exportBox && saveBox.x > viewport.width * 0.7 && exportBox.x > viewport.width * 0.7).toBe(true);
+  expect(Boolean(saveBox && exportBox && saveBox.x > viewport.width * 0.7 && exportBox.x > viewport.width * 0.7 &&
+    saveBox.y > viewport.height * 0.7 && exportBox.y > viewport.height * 0.7 &&
+    saveBox.y + saveBox.height <= viewport.height - 56 && exportBox.y + exportBox.height <= viewport.height - 56)).toBe(true);
   await saveButton.click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss notification' }).click();
@@ -122,18 +123,8 @@ test('uploads and renders all three branding images, then reuses a saved image',
     await page.getByLabel('Upload ' + kind).setInputFiles({ name: 'sample-' + kind + '.png', mimeType: 'image/png', buffer: image(rgb[0], rgb[1], rgb[2]) });
     await expect(page.getByAltText('Selected ' + kind)).toBeVisible({ timeout: 25_000 });
   }
-  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
-  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
-  await expect(saveButton).toHaveCSS('position', 'fixed').catch(() => undefined);
-  const actionsRegion = page.getByRole('region', { name: 'Save and export' });
-  await expect(actionsRegion).toHaveCSS('position', 'fixed');
-  const [saveBox, exportBox] = await Promise.all([saveButton.boundingBox(), exportButton.boundingBox()]);
-  const viewport = page.viewportSize()!;
-  expect(saveBox && exportBox && saveBox.x > viewport.width * 0.7 && exportBox.x > viewport.width * 0.7).toBe(true);
-  await saveButton.click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Dismiss notification' }).click();
-  await expect(page.getByText('Changes saved.')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Design', exact: true }).click();
   await page.getByRole('textbox', { name: 'Preset name' }).fill('Sample branding');
   await page.getByRole('button', { name: 'Save brand preset' }).click();
@@ -243,18 +234,8 @@ test('keeps immutable revisions and recovers a local draft from a 409 and offlin
   const conflict = page.getByRole('dialog', { name: 'Resolve save conflict' });
   await expect(conflict.getByText(/Remote edit/)).toBeVisible();
   await conflict.getByRole('button', { name: 'Keep my edits and review before saving' }).click();
-  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
-  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
-  await expect(saveButton).toHaveCSS('position', 'fixed').catch(() => undefined);
-  const actionsRegion = page.getByRole('region', { name: 'Save and export' });
-  await expect(actionsRegion).toHaveCSS('position', 'fixed');
-  const [saveBox, exportBox] = await Promise.all([saveButton.boundingBox(), exportButton.boundingBox()]);
-  const viewport = page.viewportSize()!;
-  expect(saveBox && exportBox && saveBox.x > viewport.width * 0.7 && exportBox.x > viewport.width * 0.7).toBe(true);
-  await saveButton.click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Dismiss notification' }).click();
-  await expect(page.getByText('Changes saved.')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'History', exact: true }).click();
   const history = page.getByRole('dialog', { name: 'Document history' });
@@ -272,18 +253,8 @@ test('keeps immutable revisions and recovers a local draft from a 409 and offlin
 test('exports a private ZIP and distinguishes atomic merge from replace', async ({ page }) => {
   const invoiceId = await create(page, 'Backup source');
   await row(page, 1, 'Backup Party', 'Archived statement', '42.00');
-  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
-  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
-  await expect(saveButton).toHaveCSS('position', 'fixed').catch(() => undefined);
-  const actionsRegion = page.getByRole('region', { name: 'Save and export' });
-  await expect(actionsRegion).toHaveCSS('position', 'fixed');
-  const [saveBox, exportBox] = await Promise.all([saveButton.boundingBox(), exportButton.boundingBox()]);
-  const viewport = page.viewportSize()!;
-  expect(saveBox && exportBox && saveBox.x > viewport.width * 0.7 && exportBox.x > viewport.width * 0.7).toBe(true);
-  await saveButton.click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
-  await page.getByRole('button', { name: 'Dismiss notification' }).click();
-  await expect(page.getByText('Changes saved.')).toHaveCount(0);
   let dialog = await openExport(page);
   await dialog.getByRole('button', { name: 'Save exact PDF to archive' }).click();
   await expect(dialog.getByText('PDF archived.')).toBeVisible({ timeout: 30_000 });

@@ -84,11 +84,21 @@ input[type='checkbox'] { min-height: auto; width: 16px; height: 16px; accent-col
 .toast-stack { position: fixed; top: 84px; right: 1.5rem; z-index: 40; width: min(calc(100vw - 2rem), 25rem); display: grid; gap: .6rem; pointer-events: none; }
 .notice-toast { pointer-events: auto; margin: 0; padding: .85rem .95rem; border-radius: 14px; box-shadow: 0 14px 36px -8px #08132638, 0 4px 12px -2px #0813261a; backdrop-filter: blur(14px); animation: toast-in .22s cubic-bezier(.16, 1, .3, 1); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
-.floating-editor-actions { position: fixed; right: 1.35rem; top: 50%; transform: translateY(-50%); z-index: 30; display: flex; flex-direction: column; gap: .7rem; }
-.floating-action-btn { min-width: 112px; min-height: 44px; padding: .62rem 1.05rem; border-radius: 12px; justify-content: flex-start; box-shadow: 0 10px 26px -6px #08132638, 0 2px 8px #08132618; transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s ease, background-color .18s ease, border-color .18s ease; }
-.floating-action-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 30px -6px #10254d45, 0 4px 12px #0813261f; }
-.floating-action-btn:not(.primary):hover:not(:disabled) { background: var(--subtle); border-color: var(--accent); }
+.floating-editor-actions { position: fixed; right: 1.25rem; bottom: 4.5rem; z-index: 35; display: flex; flex-direction: row; align-items: center; gap: .6rem; }
+.floating-action-btn { min-height: 40px; padding: .48rem 1.08rem; border-radius: 999px; font-size: .92rem; box-shadow: 0 10px 28px -4px #0813264a, 0 2px 8px #08132626; transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s ease, background-color .18s ease, border-color .18s ease; }
+.floating-action-btn:not(.primary) { background: #102039; color: #fff; border-color: #2c4366; }
+.floating-action-btn:not(.primary):hover:not(:disabled) { background: #1b3457; border-color: #4d6fa0; }
+.workspace[data-theme='dark'] .floating-action-btn:not(.primary) { background: #1e2f4a; color: #edf3ff; border-color: #4f6b96; }
+.workspace[data-theme='dark'] .floating-action-btn:not(.primary):hover:not(:disabled) { background: #283e61; border-color: var(--accent); }
+.floating-action-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 32px -4px #0813265c, 0 4px 12px #0813262e; }
 .floating-action-btn:active:not(:disabled) { transform: translateY(0); }
+.floating-action-btn:disabled { opacity: 1; cursor: wait; }
+.floating-action-btn.primary:disabled { background: color-mix(in srgb, var(--accent) 68%, var(--surface)); border-color: transparent; }
+.floating-action-btn:not(.primary):disabled { background: #3b4d6b; border-color: #3b4d6b; color: #e2eaf6; }
+@media (prefers-color-scheme: dark) {
+  .workspace[data-theme='system'] .floating-action-btn:not(.primary) { background: #1e2f4a; color: #edf3ff; border-color: #4f6b96; }
+  .workspace[data-theme='system'] .floating-action-btn:not(.primary):hover:not(:disabled) { background: #283e61; border-color: var(--accent); }
+}
 .conflict { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .dashboard-controls { margin-bottom: 0; padding: 0 1.25rem 1rem; }
 .tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
@@ -294,14 +304,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .dialog-heading h2 { font-size: 1.2rem; }
 .dialog-actions { padding-top: 1rem; border-top: 1px solid var(--line); gap: .7rem; }
 .notice { padding: .82rem .95rem; }
-@media (min-width: 1101px) {
-  .page.editor { padding-right: clamp(2rem, 10vw, 10.5rem); }
-}
-@media (max-width: 1100px) {
-  .floating-editor-actions { top: auto; bottom: max(1rem, env(safe-area-inset-bottom)); right: 1rem; transform: none; flex-direction: row; }
-  .floating-action-btn { min-width: auto; padding-inline: .95rem; }
-  .page.editor { padding-bottom: 6rem; }
-}
+.page.editor { padding-bottom: 7rem; }
 @media (max-width: 1200px) {
   .workspace { grid-template-columns: 205px minmax(0, 1fr); }
   .app-sidebar { padding-inline: .85rem; }
@@ -446,7 +449,8 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .entry-intro > p:last-child { font-size: 1rem; }
   .entry-form.shell { padding: 1.5rem; }
   .toast-stack { top: .75rem; right: .75rem; left: .75rem; width: auto; }
-  .floating-editor-actions { right: .75rem; bottom: max(.75rem, env(safe-area-inset-bottom)); gap: .55rem; }
+  .floating-editor-actions { right: .75rem; bottom: max(4.5rem, calc(env(safe-area-inset-bottom) + 4rem)); gap: .5rem; }
+  .floating-action-btn { padding: .48rem .95rem; min-height: 44px; }
   .site-footer { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
