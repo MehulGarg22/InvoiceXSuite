@@ -524,3 +524,10 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .delete-dialog button.delete-confirm { background: var(--error); border-color: var(--error); color: var(--surface); }
 .delete-dialog button.delete-confirm:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 88%, var(--text)); }
 .delete-dialog button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+.client-directory-actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.client-directory-actions button { min-height: 44px; white-space: normal; }
+@media (max-width: 600px) {
+  .client-directory-actions { width: 100%; justify-content: stretch; }
+  .client-directory-actions button { flex: 1 1 9rem; }
+}

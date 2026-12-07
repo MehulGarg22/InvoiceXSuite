@@ -55,3 +55,42 @@ test('new company creation starts at one, saves its directory entry, and applies
   expect(draft.snapshot.issuer.businessName).toBe('Example Advocate'); expect(draft.snapshot.recipient.organization).toBe('New Example Company');
   expect(draft.snapshot.metadata.invoiceNumber).toBe('1'); expect(source.snapshot.issuer.businessName).toBe('');
 });
+
+test('deletes a bill-derived client only after confirmation and keeps it absent after reload', async () => {
+  const rendered = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  await screen.findByRole('listitem', { name: source.name });
+  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
+  expect(screen.getByRole('alertdialog').textContent).toContain('Existing bills');
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('button', { name: 'Delete client Example Company' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete client' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
+  expect(screen.getByRole('listitem', { name: source.name })).toBeTruthy();
+  rendered.unmount();
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New invoice / bill' }));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Create document' }) as HTMLButtonElement).disabled).toBe(false));
+  const selector = screen.getByLabelText('Company client') as HTMLSelectElement;
+  expect(Array.from(selector.options).map(option => option.value)).not.toContain('example company');
+  expect(invoices.create).not.toHaveBeenCalled();
+});
+
+test('client deletion storage failure stays open for retry', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
+  const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage blocked'); });
+  try {
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete client' }));
+    expect((await within(screen.getByRole('alertdialog')).findByRole('alert')).textContent).toContain('could not be deleted');
+  } finally { write.mockRestore(); }
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete client' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { invoiceSchema, newDraft, recipientSchema } from '../../models/invoice';
-import { applyClient, companyKey, mergeClients, nextBillNumber, readSavedClients, saveClient } from './clientDirectory';
+import { applyClient, companyKey, deleteClient, readDeletedClientKeys, mergeClients, nextBillNumber, readSavedClients, saveClient } from './clientDirectory';
 
 function bill(id: string, number: string, company: string, date: string, email = '') {
   return invoiceSchema.parse({ ...newDraft(), id, version: 1, createdAt: date, updatedAt: date,
@@ -45,4 +45,44 @@ test('copying client items generates fresh row IDs and carries custom columns wi
   expect(result.snapshot.customColumns).toEqual(latest.snapshot.customColumns); expect(result.snapshot.metadata.status).toBe('draft');
   expect(result.snapshot.metadata.invoiceNumber).toBe('43'); expect(result.snapshot.metadata.number).toBe('43'); expect(result.snapshot.total).toBeNull();
   expect(latest.snapshot.lineItems[0].id).toBe('old-row'); expect(latest.snapshot.metadata.status).toBe('paid');
+});
+
+test('deleting a saved or bill-derived client persists per owner without changing bills', () => {
+  const record = bill('existing', 'EX-004', 'Example Company', '2026-01-01T00:00:00Z');
+  const original = JSON.stringify(record);
+  saveClient('owner-a', record.snapshot.recipient);
+  saveClient('owner-b', record.snapshot.recipient);
+  deleteClient('owner-a', '  EXAMPLE   COMPANY ');
+  expect(readSavedClients('owner-a')).toEqual([]);
+  expect(mergeClients([record], readSavedClients('owner-a'), readDeletedClientKeys('owner-a'))).toEqual([]);
+  expect(readSavedClients('owner-b')).toHaveLength(1);
+  expect(readDeletedClientKeys('owner-b')).toEqual([]);
+  expect(JSON.stringify(record)).toBe(original);
+  deleteClient('owner-a', 'Example Company');
+  expect(readDeletedClientKeys('owner-a')).toEqual(['example company']);
+  saveClient('owner-a', record.snapshot.recipient);
+  expect(readDeletedClientKeys('owner-a')).toEqual([]);
+  expect(nextBillNumber(companyKey('Example Company'), [record])).toBe('EX-005');
+});
+
+test('supports legacy directory entries and removes bill-only clients', () => {
+  const record = bill('existing', '1', 'Example Company', '2026-01-01T00:00:00Z');
+  localStorage.setItem('invoice-ledger:clients:owner-a', JSON.stringify([{ recipient: record.snapshot.recipient, updatedAt: record.updatedAt }]));
+  expect(readSavedClients('owner-a')).toHaveLength(1);
+  deleteClient('owner-a', 'Example Company');
+  deleteClient('owner-b', 'Example Company');
+  expect(mergeClients([record], [], readDeletedClientKeys('owner-b'))).toEqual([]);
+  expect(readSavedClients('owner-a')).toEqual([]);
+  expect(() => deleteClient('', 'Example Company')).toThrow('Sign in');
+});
+
+test('failed storage writes leave saved clients intact', () => {
+  const recipient = recipientSchema.parse({ organization: 'Example Company' });
+  saveClient('owner-a', recipient);
+  const before = localStorage.getItem('invoice-ledger:clients:owner-a');
+  const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage full'); });
+  try { expect(() => deleteClient('owner-a', 'Example Company')).toThrow('could not be deleted'); }
+  finally { write.mockRestore(); }
+  expect(localStorage.getItem('invoice-ledger:clients:owner-a')).toBe(before);
+  expect(readSavedClients('owner-a')).toHaveLength(1);
 });

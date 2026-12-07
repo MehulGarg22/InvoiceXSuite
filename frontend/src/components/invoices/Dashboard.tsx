@@ -1,4 +1,4 @@
-import { applyClient, clientName, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
+import { applyClient, clientName, deleteClient, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
 import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -62,6 +62,8 @@ export function Dashboard() {
   const [dialog, setDialog] = useState<'new' | 'backup' | 'clients'>();
   const [initialClient, setInitialClient] = useState('');
   const [clientQuery, setClientQuery] = useState('');
+  const [clientToDelete, setClientToDelete] = useState<SavedClient>();
+  const [clientDeleteError, setClientDeleteError] = useState('');
   const { clients } = useSavedClients(owner, documents);
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -221,7 +223,7 @@ export function Dashboard() {
                 <div><dt>Total</dt><dd className="numeric">{sum === null ? '—' : metadata.currency + ' ' + decimalAmount(sum)}</dd></div>
               </dl>
               <div className="actions card-actions">
-                {clientName(item.snapshot.recipient) && <button disabled={busy} aria-label={'New bill for client ' + clientName(item.snapshot.recipient)} onClick={() => {
+                {clients.some(client => client.key === companyKey(clientName(item.snapshot.recipient))) && <button disabled={busy} aria-label={'New bill for client ' + clientName(item.snapshot.recipient)} onClick={() => {
                   setInitialClient(companyKey(clientName(item.snapshot.recipient))); setDialog('new');
                 }}><FilePlus size={15} />New bill for client</button>}
                 <Link to={'/invoices/' + item.id} title="Open document (Enter when the card is focused)">Open</Link>
@@ -279,8 +281,21 @@ export function Dashboard() {
         <label>Search saved clients<input type="search" value={clientQuery} onChange={event => setClientQuery(event.target.value)} /></label>
         <ul className="client-directory">{clients.filter(client => [client.name, client.recipient.email, client.recipient.mobile].join(' ').toLowerCase().includes(clientQuery.trim().toLowerCase())).map(client => <li key={client.key}>
           <div><h3>{client.name}</h3><p className="muted">{[client.recipient.email, client.recipient.mobile].filter(Boolean).join(' · ') || 'Contact details not yet added'}</p></div>
-          <button onClick={() => { setInitialClient(client.key); setDialog('new'); }}><FilePlus size={16} />New bill for client</button>
+          <div className="actions client-directory-actions">
+            <button onClick={() => { setInitialClient(client.key); setDialog('new'); }}><FilePlus size={16} />New bill for client</button>
+            <button type="button" className="danger" aria-label={'Delete client ' + client.name} onClick={() => {
+              setClientDeleteError(''); setClientToDelete(client);
+            }}><Trash2 size={16} />Delete client</button>
+          </div>
         </li>)}</ul>
+        {clientToDelete && <DeleteDialog title="Delete saved client" name={clientToDelete.name} confirmLabel="Delete client"
+          description="Remove this client from the saved directory and client selectors on this browser. Existing bills and their recipient details will be kept. You can add the client again later."
+          close={() => setClientToDelete(undefined)} error={clientDeleteError} clearError={() => setClientDeleteError('')}
+          onConfirm={async () => {
+            setClientDeleteError('');
+            try { deleteClient(owner, clientToDelete.key); setClientToDelete(undefined); }
+            catch (error) { setClientDeleteError(errorText(error)); }
+          }} />}
         {!clients.length && <p>No saved clients yet. Add a company when creating a bill, or use Save client in Recipient.</p>}
         <button className="primary" onClick={() => { setInitialClient('__new__'); setDialog('new'); }}>New company client</button>
       </div>

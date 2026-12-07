@@ -8,35 +8,57 @@ export const clientName = (recipient: Recipient) => (recipient.organization || r
 const storageKey = (owner: string) => 'invoice-ledger:clients:' + owner;
 const eventName = 'invoice-ledger-clients-changed';
 
-export function readSavedClients(owner: string): SavedClient[] {
-  if (!owner) return [];
+type DirectoryState = { rows: SavedClient[]; deletedKeys: string[] };
+function readDirectory(owner: string): DirectoryState {
+  const empty: DirectoryState = { rows: [], deletedKeys: [] };
+  if (!owner) return empty;
   try {
-    const data: unknown = JSON.parse(localStorage.getItem(storageKey(owner)) || '[]');
-    if (!Array.isArray(data)) return [];
-    return data.slice(0, 1000).flatMap(value => {
+    const data = JSON.parse(localStorage.getItem(storageKey(owner)) || '[]');
+    // Older installations stored just the contacts array.
+    const entries: unknown = Array.isArray(data) ? data : data?.entries;
+    if (!Array.isArray(entries)) return empty;
+    const deletedKeys = Array.isArray(data?.deletedKeys) ? Array.from(new Set<string>(data.deletedKeys
+      .filter((key: unknown): key is string => typeof key === 'string' && Boolean(key.trim())).map(companyKey))) : [];
+    const deleted = new Set(deletedKeys);
+    const rows = entries.slice(0, 1000).flatMap(value => {
       const parsed = recipientSchema.safeParse(value?.recipient);
       if (!parsed.success || typeof value?.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))) return [];
-      const name = clientName(parsed.data);
-      return name ? [{ key: companyKey(name), name, recipient: parsed.data, updatedAt: value.updatedAt }] : [];
+      const name = clientName(parsed.data), key = companyKey(name);
+      return name && !deleted.has(key) ? [{ key, name, recipient: parsed.data, updatedAt: value.updatedAt }] : [];
     });
-  } catch { return []; }
+    return { rows, deletedKeys };
+  } catch { return empty; }
 }
-
+export const readSavedClients = (owner: string) => readDirectory(owner).rows;
+export const readDeletedClientKeys = (owner: string) => readDirectory(owner).deletedKeys;
+function writeDirectory(owner: string, rows: SavedClient[], deletedKeys: string[]) {
+  // One storage write keeps entry removal and suppression of bill-derived contacts atomic.
+  localStorage.setItem(storageKey(owner), JSON.stringify({
+    entries: rows.map(({ recipient, updatedAt }) => ({ recipient, updatedAt })), deletedKeys,
+  }));
+  window.dispatchEvent(new CustomEvent(eventName, { detail: owner }));
+}
 export function saveClient(owner: string, recipient: Recipient) {
   if (!owner) throw new Error('Sign in before saving a client.');
   const contact = recipientSchema.parse(recipient), name = clientName(contact);
   if (!name) throw new Error('Enter an organization or client name before saving.');
-  const key = companyKey(name), rows = readSavedClients(owner).filter(row => row.key !== key);
+  const state = readDirectory(owner), key = companyKey(name), rows = state.rows.filter(row => row.key !== key);
   if (rows.length >= 1000) throw new Error('The saved client directory is full.');
   try {
-    localStorage.setItem(storageKey(owner), JSON.stringify([...rows.map(({ recipient, updatedAt }) => ({ recipient, updatedAt })), {
-      recipient: contact, updatedAt: new Date().toISOString(),
-    }]));
+    writeDirectory(owner, [...rows, { key, name, recipient: contact, updatedAt: new Date().toISOString() }],
+      state.deletedKeys.filter(value => value !== key));
   } catch { throw new Error('Client details could not be saved on this device. Check browser storage and try again.'); }
-  window.dispatchEvent(new CustomEvent(eventName, { detail: owner }));
+}
+export function deleteClient(owner: string, clientKey: string) {
+  if (!owner) throw new Error('Sign in before deleting a client.');
+  const key = companyKey(clientKey);
+  if (!key) throw new Error('Select a client to delete.');
+  const state = readDirectory(owner);
+  try { writeDirectory(owner, state.rows.filter(row => row.key !== key), [...new Set([...state.deletedKeys, key])]); }
+  catch { throw new Error('Client could not be deleted on this device. Check browser storage and try again.'); }
 }
 
-export function mergeClients(bills: Invoice[], local: SavedClient[]): SavedClient[] {
+export function mergeClients(bills: Invoice[], local: SavedClient[], deletedKeys: string[] = []): SavedClient[] {
   const directory = new Map<string, SavedClient>();
   for (const bill of [...bills].sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || a.id.localeCompare(b.id))) {
     const recipient = bill.snapshot.recipient, name = clientName(recipient);
@@ -48,7 +70,7 @@ export function mergeClients(bills: Invoice[], local: SavedClient[]): SavedClien
     const previous = directory.get(row.key);
     if (!previous || Date.parse(row.updatedAt) >= Date.parse(previous.updatedAt)) directory.set(row.key, { ...row, latestBill: previous?.latestBill });
   }
-  return [...directory.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+  return [...directory.values()].filter(row => !deletedKeys.includes(row.key)).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
 export function nextBillNumber(key: string, bills: Invoice[]): string {
@@ -75,11 +97,11 @@ export function applyClient(draft: Draft, recipient: Recipient, number: string, 
 }
 
 export function useSavedClients(owner: string, bills?: Invoice[], fetchBills = false) {
-  const [local, setLocal] = useState(() => ({ owner, rows: readSavedClients(owner) }));
+  const [local, setLocal] = useState(() => ({ owner, ...readDirectory(owner) }));
   const [remote, setRemote] = useState<{ owner: string; rows: Invoice[] }>({ owner, rows: [] });
   const [failure, setFailure] = useState('');
   useEffect(() => {
-    const refresh = () => setLocal({ owner, rows: readSavedClients(owner) });
+    const refresh = () => setLocal({ owner, ...readDirectory(owner) });
     const changed = (event: Event) => { if (event instanceof CustomEvent && event.detail === owner) refresh(); };
     const stored = (event: StorageEvent) => { if (event.key === storageKey(owner) || event.key === null) refresh(); };
     refresh(); window.addEventListener(eventName, changed); window.addEventListener('storage', stored);
@@ -94,5 +116,5 @@ export function useSavedClients(owner: string, bills?: Invoice[], fetchBills = f
     return () => { active = false; };
   }, [owner, fetchBills]);
   const records = bills ?? (remote.owner === owner ? remote.rows : []);
-  return { clients: mergeClients(records, local.owner === owner ? local.rows : []), failure };
+  return { clients: mergeClients(records, local.owner === owner ? local.rows : [], local.owner === owner ? local.deletedKeys : readDeletedClientKeys(owner)), failure };
 }
