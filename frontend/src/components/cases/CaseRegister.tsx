@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Download, MoreHorizontal, Plus, Printer, RefreshCw, Scale } from 'lucide-react';
 import { asScaled } from '../../models/invoice';
 import { downloadBlob, errorText } from '../../services/api';
@@ -26,6 +27,12 @@ function Register({ owner }: { owner: string }) {
   const [editing, setEditing] = useState<{ row?: CaseRecord; quick?: boolean }>(), [deleting, setDeleting] = useState<CaseRecord>(), [backup, setBackup] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [reportDate, setReportDate] = useState(() => new Date());
+  useEffect(() => {
+    const updateDate = () => flushSync(() => setReportDate(new Date()));
+    window.addEventListener('beforeprint', updateDate);
+    return () => window.removeEventListener('beforeprint', updateDate);
+  }, []);
   const pendingAction = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!actionsOpen && pendingAction.current) {
@@ -41,6 +48,8 @@ function Register({ owner }: { owner: string }) {
   useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [owner]);
   const shown = filterCases(rows, filters), patch = (value: Partial<CaseFilters>) => setFilters(f => ({ ...f, ...value }));
   const sums = shown.reduce((sum, row) => ({ principal: sum.principal + asScaled(row.principal, 2)!, interest: sum.interest + asScaled(row.interest, 2)!, total: sum.total + totalFor(row), recovered: sum.recovered + asScaled(row.recoveredAmount, 2)! }), { principal: 0n, interest: 0n, total: 0n, recovered: 0n });
+  const reportScope = [filters.query.trim() && 'Search: ' + filters.query.trim(), filters.court && 'Court: ' + filters.court,
+    filters.district && 'District: ' + filters.district, filters.stage && 'Stage: ' + filters.stage, filters.priority && 'Priority cases only'].filter(Boolean).join(' · ');
   function actions(row: CaseRecord) { return <div className="actions case-row-actions"><button onClick={() => setEditing({ row })}>Edit</button><button onClick={() => setEditing({ row, quick: true })}>+ Hearing / Stage</button><button className="danger" aria-label={'Delete case ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>Delete</button></div>; }
   const secondaryActions = (includePrint = true) => <>
     <button disabled={loading} onClick={() => chooseAction(() => { void load(); })}><RefreshCw size={17} />Refresh</button>
@@ -57,6 +66,15 @@ function Register({ owner }: { owner: string }) {
         <div className="case-desktop-actions">{secondaryActions()}</div>
       </div></div>
     <Notice kind="error" message={failure} onDismiss={() => setFailure('')} /><Notice message={notice} onDismiss={() => setNotice('')} />
+    {shown.length > 0 && <header className="case-print-header" aria-label="Printed report heading">
+      <div className="case-print-title"><p className="case-print-eyebrow">Client case register</p><h2>MSME Petitions</h2>
+        <p className="case-print-client">{filters.client === allClients ? 'All Clients' : filters.client}</p>
+      </div>
+      <div className="case-print-meta"><p>Prepared on <time dateTime={reportDate.getFullYear() + '-' + String(reportDate.getMonth() + 1).padStart(2, '0') + '-' + String(reportDate.getDate()).padStart(2, '0')}>{reportDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</time></p>
+        <p>{shown.length} {shown.length === 1 ? 'petition' : 'petitions'} · All amounts in INR</p>
+      </div>
+      <p className="case-print-scope">{reportScope || 'Petitions, hearings and recoveries'}</p>
+    </header>}
     {filters.client && <section className="case-kpis" aria-label="Filtered case summary">{[
       ['Cases', shown.length, 'count'], ['Active', shown.filter(activeCase).length, 'count'], ['Arbitration', shown.filter(r => r.stage === 'arbitration').length, 'count'],
       ['Principal · INR', inr(sums.principal), 'money'], ['Interest · INR', inr(sums.interest), 'money'], ['Total · INR', inr(sums.total), 'money'], ['Recovered · INR', inr(sums.recovered), 'money'],
@@ -71,7 +89,7 @@ function Register({ owner }: { owner: string }) {
     </section>
     {!loading && !filters.client && <div className="panel empty case-client-prompt"><Scale size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
     {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><Scale size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Backup &amp; restore to bring back saved cases. If you used filters, try Clear filters.</p></div>}
-    {shown.length > 0 && <><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption>MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+    {shown.length > 0 && <><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map(h => <th key={h} scope="col">{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
       <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{row.serialNo}</td><td>{row.courtName}</td><th scope="row">{row.clientName}<span className="case-order muted">V/S</span>{row.oppositeParty}</th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
         <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage">{row.stage}</span>{actions(row)}</td></tr>)}</tbody></table></div>
       <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" key={row.id}>

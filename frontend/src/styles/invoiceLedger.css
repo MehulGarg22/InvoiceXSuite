@@ -618,7 +618,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .app-bar > nav[aria-label='Main'] { flex: 1 1 100%; gap: .5rem; }
 }
 @media print {
-  @page { size: A3 landscape; margin: 8mm; }
+  @page case-register-report { size: A3 landscape; margin: 12mm 10mm 16mm; }
   body:has(.case-register) { background: white; color: black; }
   body:has(.case-register) .app-sidebar, body:has(.case-register) .app-bar, body:has(.case-register) .site-footer,
   .case-register .case-toolbar .actions, .case-filters, .case-row-actions, .case-register .notice, .case-mobile-cards { display: none !important; }
@@ -794,3 +794,64 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 @media print { .case-toolbar .case-mobile-print { display: none !important; } }
 
 @media (max-width: 900px) { .case-card-details > .case-card-notice { grid-column: 1 / -1; } }
+
+/* Client-facing register report, shared by desktop and phone printing. */
+.case-print-header, .case-print-only { display: none; }
+@media print {
+  @page case-register-report {
+    @bottom-left { content: "MSME Petitions | Client case register"; font: 8pt Arial, sans-serif; color: #52627b; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Arial, sans-serif; color: #52627b; }
+  }
+  html:has(.case-register), body:has(.case-register) { background: white !important; color-scheme: light; }
+  body:has(.case-register) { margin: 0; }
+  body:has(.case-register) .workspace { min-height: 0; background: white; }
+  body:has(.case-register) .workspace-content { min-height: 0; overflow: visible; }
+  .case-register { page: case-register-report; width: 100%; max-width: none; margin: 0; padding: 0; font: 9pt/1.45 Ledger, Arial, sans-serif; color: #17243b; }
+  .case-register .case-toolbar, .case-register .case-screen-only { display: none !important; }
+  .case-register .case-print-only { display: inline; }
+  .case-print-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12mm; row-gap: 3mm;
+    padding-bottom: 5mm; margin-bottom: 5mm; border-bottom: 1.5pt solid #263d5e; break-inside: avoid; break-after: avoid; }
+  .case-print-eyebrow { color: #52627b; font-size: 8pt; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 2mm; }
+  .case-print-title h2 { font-size: 24pt; line-height: 1.1; letter-spacing: -.035em; color: #172b49; }
+  .case-print-client { font-size: 14pt; font-weight: 600; line-height: 1.4; margin-top: 2mm; overflow-wrap: anywhere; }
+  .case-print-meta { align-self: end; text-align: right; color: #52627b; font-size: 8.5pt; line-height: 1.7; }
+  .case-print-meta time { color: #17243b; font-weight: 600; }
+  .case-print-scope { grid-column: 1 / -1; color: #52627b; font-size: 8pt; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .case-register .case-kpis { grid-template-columns: .65fr .65fr .8fr 1fr 1fr 1fr; gap: 0; border: .6pt solid #c8d1dd; border-radius: 0; margin: 0 0 5mm; break-inside: avoid; }
+  .case-register .case-kpis > .panel { display: grid; gap: 1.5mm; grid-column: auto; min-height: 0; padding: 3mm 4mm;
+    border: 0; border-right: .6pt solid #c8d1dd; border-radius: 0; box-shadow: none; background: #f5f7fa !important; }
+  .case-register .case-kpis > .panel:last-child { border-right: 0; }
+  .case-register .case-kpis .muted { font-size: 8pt; line-height: 1.3; color: #52627b; }
+  .case-register .case-kpis > .panel strong { font-size: 13pt; line-height: 1.3; letter-spacing: -.02em; color: #172b49; }
+  .case-register .case-kpis > .case-kpi-total { background: #eaf0f7 !important; }
+  .case-register .case-kpis .case-kpi-interest { display: none !important; }
+  .case-register .case-table-scroll { display: block; width: 100%; max-width: none; max-height: none; overflow: visible; border: 0; border-radius: 0; }
+  .case-register .case-table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; line-height: 1.45; color: #17243b; }
+  .case-register .case-table caption { padding: 0 0 2.5mm; font-size: 10pt; letter-spacing: .01em; color: #172b49; text-align: left; }
+  .case-register .case-table th, .case-register .case-table td { padding: 2.8mm 1.8mm; border: 0; border-bottom: .6pt solid #d4dce6; vertical-align: top;
+    background: white !important; color: #17243b; overflow-wrap: anywhere; }
+  .case-register .case-table thead { display: table-header-group; }
+  .case-register .case-table thead th { position: static; padding-block: 2.5mm; background: #edf1f6 !important; color: #172b49;
+    border-top: 1pt solid #aebdce; border-bottom: 1pt solid #aebdce; font-size: 8pt; font-weight: 700; line-height: 1.4; }
+  .case-register .case-table tbody tr:nth-child(even) > * { background: #f7f9fc !important; }
+  .case-register .case-table tbody th { font-weight: 600; }
+  .case-register .case-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .case-register .case-table th:nth-child(1) { width: 3%; }
+  .case-register .case-table th:nth-child(2) { width: 4%; }
+  .case-register .case-table th:nth-child(3) { width: 16%; }
+  .case-register .case-table th:nth-child(4) { width: 7%; }
+  .case-register .case-table th:nth-child(5) { width: 6%; }
+  .case-register .case-table th:nth-child(6) { width: 7%; }
+  .case-register .case-table th:nth-child(7), .case-register .case-table th:nth-child(8) { width: 7%; }
+  .case-register .case-table th:nth-child(9), .case-register .case-table th:nth-child(10) { width: 9%; }
+  .case-register .case-table th:nth-child(11), .case-register .case-table th:nth-child(12), .case-register .case-table th:nth-child(13) { width: 7%; text-align: right; }
+  .case-register .case-table th:nth-child(14) { width: 4%; }
+  .case-register .case-table .numeric { font-size: 8pt; font-variant-numeric: tabular-nums; }
+  .case-register .case-table .numeric strong { color: #172b49; }
+  .case-register .case-table .numeric .case-order { color: #52627b; font-size: 7pt; }
+  .case-register .case-upcoming { padding: 0; border: 0; border-radius: 0; color: #17243b; background: transparent; }
+  .case-register .case-stage { border: 0; padding: 0; border-radius: 0; font-size: 8pt; line-height: 1.45; background: transparent; color: #17243b; }
+  .case-register .case-order { margin-top: 1mm; }
+  .case-register p { orphans: 2; widows: 2; }
+  .case-register, .case-register .case-kpis, .case-register .case-table { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

@@ -98,3 +98,36 @@ test('mobile cards separate parties, dates, hearing history and financial detail
   for (const name of ['Edit', '+ Hearing / Stage', 'Delete case 1']) expect(within(card).getByRole('button', { name })).toBeTruthy();
   expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'Int.' })).toBeTruthy();
 });
+
+
+test('print report identifies the selected client, report date and active filters without changing totals', async () => {
+  await open();
+  expect(screen.queryByLabelText('Printed report heading')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  const report = screen.getByLabelText('Printed report heading');
+  expect(within(report).getByText(row.clientName)).toBeTruthy();
+  expect(within(report).getByText('1 petition · All amounts in INR')).toBeTruthy();
+  expect(report.querySelector('time')?.getAttribute('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'Example' } });
+  fireEvent.change(screen.getByLabelText('Court'), { target: { value: row.courtName } });
+  expect(report.textContent).toContain('Search: Example · Court: ' + row.courtName);
+  jest.useFakeTimers('modern');
+  try {
+    jest.setSystemTime(new Date(2027, 0, 2));
+    fireEvent(window, new Event('beforeprint'));
+    expect(report.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-02');
+  } finally { jest.useRealTimers(); }
+  expect(within(screen.getByRole('region', { name: 'Filtered case summary' })).getByText('Interest · INR')).toBeTruthy();
+  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'Int.' })).toBeTruthy();
+});
+
+test('All Clients report includes only matching petitions and disappears for empty results', async () => {
+  await open();
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: allClients } });
+  const report = screen.getByLabelText('Printed report heading');
+  expect(within(report).getByText('All Clients')).toBeTruthy();
+  expect(within(report).getByText('2 petitions · All amounts in INR')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'nonexistent synthetic phrase' } });
+  expect(screen.queryByLabelText('Printed report heading')).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
+});
