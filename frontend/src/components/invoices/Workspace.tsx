@@ -3,7 +3,7 @@ import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Scale, Banknote, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
+import { Menu, Scale, Banknote, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -124,11 +124,11 @@ export function Workspace() {
   const profileControl = <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button>;
   const navigation = <>
       <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>NyayDesk</Link>
-      <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />New Bill</Link>
       <nav aria-label="Document navigation">
         <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />Bills &amp; Invoices</Link>
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
         <Link to="/recoveries" aria-current={route.pathname === '/recoveries' ? 'page' : undefined}><Banknote size={19} />MSME Recovery</Link>
+        <Link className="sidebar-clients" to="/dashboard?action=clients" aria-haspopup="dialog"><UsersRound size={19} />Saved Company Clients</Link>
       </nav>
       <div className="sidebar-bottom">
         <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
@@ -163,7 +163,7 @@ export function Workspace() {
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />NyayDesk</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
-        <div className="app-tools">{profileControl}{appearanceControls}</div>
+        <div className="app-tools" role="group" aria-label="Chamber utilities">{profileControl}{appearanceControls}</div>
       </header>
       {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />

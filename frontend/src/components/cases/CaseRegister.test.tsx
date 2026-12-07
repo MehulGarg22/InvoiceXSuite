@@ -4,8 +4,8 @@ import { allClients, caseSchema } from './model';
 import { CaseRegister } from './CaseRegister';
 import { caseApi } from './caseApi';
 jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
-jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close }: { saved: (row: any) => void; close: () => void }) =>
-  <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>Save synthetic petition</button> }));
+jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close, quick }: { saved: (row: any) => void; close: () => void; quick?: boolean }) =>
+  <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>{quick ? 'Save synthetic hearing' : 'Save synthetic petition'}</button> }));
 jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => <div role="dialog" aria-label="Synthetic backup">Backup file options</div> }));
 jest.mock('./caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
 const row = caseSchema.parse(sample);
@@ -130,4 +130,31 @@ test('All Clients report includes only matching petitions and disappears for emp
   fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'nonexistent synthetic phrase' } });
   expect(screen.queryByLabelText('Printed report heading')).toBeNull();
   expect(screen.queryByRole('table')).toBeNull();
+});
+
+
+test.each([
+  ['Edit case 1', 'Save synthetic petition'],
+  ['Add hearing or change stage for case 1', 'Save synthetic hearing'],
+])('compact desktop action %s opens the existing editor flow', async (action, expected) => {
+  await open(); fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  const table = screen.getByRole('table');
+  const group = within(table).getByRole('group', { name: 'Actions for case 1' });
+  expect(within(group).getAllByRole('button')).toHaveLength(3);
+  fireEvent.click(within(group).getByRole('button', { name: action }));
+  expect(screen.getByRole('button', { name: expected })).toBeTruthy();
+});
+
+test('compact desktop Delete keeps the existing confirmation and cancellation behavior', async () => {
+  await open(); fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  const table = screen.getByRole('table');
+  expect(within(table).getByRole('rowheader').textContent).toContain(row.oppositeParty);
+  fireEvent.click(within(table).getByRole('button', { name: 'Delete case 1' }));
+  const confirmation = screen.getByRole('alertdialog', { name: 'Delete petition' });
+  expect(confirmation.textContent).toContain('This action cannot be undone.');
+  expect(caseApi.delete).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(caseApi.delete).not.toHaveBeenCalled();
 });

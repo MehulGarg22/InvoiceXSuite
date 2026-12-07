@@ -72,7 +72,8 @@ export function Dashboard() {
   function setFilter(value: Filter) { setSearchParams(value === 'active' ? {} : { status: value }); }
   const actionParam = searchParams.get('action');
   useEffect(() => {
-    if (actionParam !== 'new' && actionParam !== 'backup') return;
+    if (actionParam !== 'new' && actionParam !== 'backup' && actionParam !== 'clients') return;
+    if (actionParam === 'clients') setClientQuery('');
     setDialog(actionParam);
     const next = new URLSearchParams(searchParams);
     next.delete('action');
@@ -128,7 +129,6 @@ export function Dashboard() {
     <div className="heading">
       <div><h1>Bills &amp; Invoices</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
       <div className="actions">
-<button onClick={() => { setClientQuery(''); setDialog('clients'); }}><FolderOpen size={17} />Saved Company Clients</button>
         <button onClick={() => setDialog('backup')}><Archive size={17} />Backup &amp; restore</button>
         <button className="primary" onClick={() => { setInitialClient(''); setDialog('new'); }}><FilePlus size={17} />New invoice / bill</button>
       </div>

@@ -1040,3 +1040,95 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
     .workspace .app-bar .navigation-toggle, .workspace .app-bar .home-link { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
   }
 }
+
+/* Compact desktop petition register. Phone cards and print rules stay independent. */
+.case-table-display-heading { display: none; }
+@media screen and (min-width: 901px) {
+  .case-table-frame { border: 1px solid var(--line); border-radius: 15px; background: var(--surface); overflow: hidden; }
+  .case-table-display-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 1rem 1.15rem; border-bottom: 1px solid var(--line); }
+  .case-table-display-heading h2 { font-size: 1.05rem; letter-spacing: -.015em; }
+  .case-table-display-heading p { color: var(--muted); margin-top: .25rem; font-size: .85rem; overflow-wrap: anywhere; }
+  .case-table-display-heading > span { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .case-table-scroll { border: 0; border-radius: 0; max-height: min(70vh, 52rem); scrollbar-gutter: stable; }
+  .case-table { min-width: 114rem; font-size: .88rem; line-height: 1.5; }
+  /* Keep the semantic caption available to assistive technology without a second title band. */
+  .case-table caption { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .case-table :is(th, td) { padding: .8rem .7rem; border-right: 0; border-bottom: 1px solid var(--line); }
+  .case-table thead th { height: 48px; padding-block: .75rem; background: var(--subtle); color: var(--muted);
+    font-size: .78rem; font-weight: 700; line-height: 1.45; z-index: 3; box-shadow: 0 1px 0 var(--line); }
+  .case-table thead th:nth-child(1) { width: 3.5rem; }
+  .case-table thead th:nth-child(2) { width: 4.5rem; }
+  .case-table thead th:nth-child(3) { width: 18rem; }
+  .case-table thead th:nth-child(4), .case-table thead th:nth-child(5), .case-table thead th:nth-child(6),
+  .case-table thead th:nth-child(7), .case-table thead th:nth-child(8) { width: 7rem; }
+  .case-table thead th:nth-child(9), .case-table thead th:nth-child(10), .case-table thead th:nth-child(11), .case-table thead th:nth-child(12) { width: 8rem; }
+  .case-table thead th:nth-child(13) { width: 9rem; }
+  .case-table thead th:nth-child(14) { width: 12rem; }
+  .case-table thead th:nth-child(n+11):nth-child(-n+13) { text-align: right; }
+  .case-table tbody td, .case-table tbody th { background: var(--surface); }
+  .case-table tbody tr:nth-child(even) > :is(th, td) { background: var(--subtle); }
+  .case-table tbody tr:hover > :is(th, td), .case-table tbody tr:focus-within > :is(th, td) {
+    background: color-mix(in srgb, var(--info) 5%, var(--surface)); }
+  .case-table tbody th { position: sticky; left: 0; z-index: 2; text-align: left; font-weight: 600;
+    border-right: 1px solid var(--line); box-shadow: 8px 0 12px -10px var(--border-strong); }
+  .case-table thead th:nth-child(3) { position: sticky; left: 0; z-index: 4;
+    border-right: 1px solid var(--line); box-shadow: 8px 0 12px -10px var(--border-strong), 0 1px 0 var(--line); }
+  .case-table-client { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+  .case-table .case-table-versus { font-size: .66rem; line-height: 1.5; letter-spacing: .06em; margin-block: .2rem; }
+  .case-table-party { display: block; font-size: .95rem; line-height: 1.5; }
+  .case-table time { white-space: nowrap; font-weight: 600; }
+  .case-table .case-order { color: var(--muted); font-size: .82rem; line-height: 1.5; margin-top: .25rem; }
+  .case-table .numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .case-table .numeric strong { font-size: .95rem; }
+  .case-table .numeric .case-order { white-space: normal; font-size: .78rem; }
+  .case-table .case-stage { font-size: .77rem; font-weight: 600; line-height: 1.5; padding: .2rem .6rem; border-color: var(--line); }
+  .case-table .case-stage[data-stage='notice'], .case-table .case-stage[data-stage='hearing'], .case-table .case-stage[data-stage='arbitration'] {
+    background: var(--info-bg); color: var(--info); }
+  .case-table .case-stage[data-stage='settled'], .case-table .case-stage[data-stage='closed'] { background: var(--ok-bg); color: var(--ok); }
+  .case-table .case-row-actions-compact { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; margin-top: .55rem; }
+  .case-table .case-row-actions-compact > button { display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 9px; border-color: var(--line);
+    background: var(--surface); color: var(--muted); }
+  .case-table .case-row-actions-compact > button:hover { border-color: var(--border-strong); color: var(--text); background: var(--subtle); }
+  .case-table .case-row-actions-compact > button.danger { color: var(--error); }
+  .case-table .case-row-actions-compact > button.danger:hover { border-color: var(--error); background: var(--error-bg); }
+}
+
+@media screen and (min-width: 901px) { .case-table-scroll:focus-visible { outline-offset: -3px; } }
+
+/* Clear page hierarchy and a quiet, consistent desktop utility bar. */
+@media screen and (min-width: 901px) {
+  .workspace .app-bar { min-height: 72px; padding: .7rem 1.75rem; gap: 1.25rem; }
+  .app-bar .home-link { min-height: 44px; border-color: transparent; background: transparent; color: var(--muted); padding: .55rem .7rem; }
+  .app-bar .home-link:hover { background: var(--subtle); color: var(--text); }
+  .app-bar .app-tools { display: flex; align-items: center; gap: .35rem; padding: .3rem; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--subtle); }
+  .app-tools > button, .app-tools > .sidebar-profile { min-height: 44px; padding: .5rem .75rem; border: 1px solid transparent;
+    background: transparent; color: var(--text); font-size: .88rem; font-weight: 600; border-radius: 8px; }
+  .app-tools > button:hover:not(:disabled), .app-tools > .sidebar-profile:hover:not(:disabled) { background: var(--surface); border-color: var(--line); }
+  .app-tools .theme-select { gap: 0; }
+  .app-tools .theme-select > svg { display: none; }
+  .app-tools .theme-select select { min-height: 44px; width: 7.3rem; padding: .5rem .65rem; background: var(--surface); border-color: var(--line); font-size: .88rem; }
+  .app-sidebar { gap: 1.25rem; }
+  .app-sidebar > .sidebar-brand { margin-bottom: .5rem; }
+  .case-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.25rem; margin-bottom: 1.5rem; }
+  .case-toolbar h1 { font-size: 2rem; line-height: 1.2; margin-top: .35rem; }
+  .case-toolbar .eyebrow { font-size: .75rem; letter-spacing: .1em; }
+  .case-toolbar .muted { max-width: 45rem; font-size: .95rem; line-height: 1.6; margin-top: .5rem; }
+  .case-toolbar > .case-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center;
+    gap: .65rem; width: 100%; padding: .85rem; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+  .case-toolbar-actions > .case-create { min-height: 44px; padding: .55rem .9rem; font-size: .88rem; border-radius: 9px; flex: 0 0 auto; }
+  .case-toolbar .case-desktop-actions { flex: 1 1 35rem; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .case-desktop-actions > button { min-height: 44px; padding: .55rem .8rem; font-size: .88rem; border-radius: 9px; border-color: var(--line); }
+  .case-desktop-actions > button:not(:disabled):hover { border-color: var(--border-strong); }
+}
+
+/* Shared client directory belongs with portal navigation, not bill actions. */
+@media screen {
+  .app-sidebar nav .sidebar-clients { margin-top: .65rem; border-top: 1px solid #31455f; border-radius: 0 0 8px 8px; padding-top: 1rem; }
+  .navigation-drawer-links nav .sidebar-clients { margin-top: .4rem; border-color: var(--border-strong); background: var(--subtle); }
+  .sidebar-clients { overflow-wrap: anywhere; line-height: 1.5; }
+  .sidebar-clients > svg { flex-shrink: 0; }
+}

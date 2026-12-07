@@ -57,9 +57,9 @@ test('new company creation starts at one, saves its directory entry, and applies
 });
 
 test('deletes a bill-derived client only after confirmation and keeps it absent after reload', async () => {
-  const rendered = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  const rendered = render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
   await screen.findByRole('listitem', { name: source.name });
-  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
   fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
   expect(screen.getByRole('alertdialog').textContent).toContain('Existing bills');
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
@@ -70,8 +70,8 @@ test('deletes a bill-derived client only after confirmation and keeps it absent 
   expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
   expect(screen.getByRole('listitem', { name: source.name })).toBeTruthy();
   rendered.unmount();
-  await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
+  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
   expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
   fireEvent.click(screen.getByRole('button', { name: 'New invoice / bill' }));
@@ -82,8 +82,9 @@ test('deletes a bill-derived client only after confirmation and keeps it absent 
 });
 
 test('client deletion storage failure stays open for retry', async () => {
-  await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Saved Company Clients' }));
+  render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
+  await screen.findByRole('listitem', { name: source.name });
+  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
   fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
   const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage blocked'); });
   try {
@@ -93,4 +94,17 @@ test('client deletion storage failure stays open for retry', async () => {
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete client' }));
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
+});
+
+
+test('shared client navigation opens the existing directory without a duplicate dashboard action', async () => {
+  render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
+  const directory = await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  expect(screen.queryByRole('button', { name: 'Saved Company Clients' })).toBeNull();
+  expect(within(directory).getByLabelText('Search saved clients')).toBeTruthy();
+  expect(within(directory).getByRole('button', { name: 'New company client' })).toBeTruthy();
+  fireEvent.click(within(directory).getByRole('button', { name: 'Close dialog' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'New invoice / bill' }));
+  expect(await screen.findByRole('dialog', { name: 'New invoice / bill' })).toBeTruthy();
 });

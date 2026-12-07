@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Download, MoreHorizontal, Plus, Printer, RefreshCw, Scale } from 'lucide-react';
+import { CalendarPlus, Download, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Scale, Trash2 } from 'lucide-react';
 import { asScaled } from '../../models/invoice';
 import { downloadBlob, errorText } from '../../services/api';
 import { useWorkspace } from '../invoices/Workspace';
@@ -50,7 +50,19 @@ function Register({ owner }: { owner: string }) {
   const sums = shown.reduce((sum, row) => ({ principal: sum.principal + asScaled(row.principal, 2)!, interest: sum.interest + asScaled(row.interest, 2)!, total: sum.total + totalFor(row), recovered: sum.recovered + asScaled(row.recoveredAmount, 2)! }), { principal: 0n, interest: 0n, total: 0n, recovered: 0n });
   const reportScope = [filters.query.trim() && 'Search: ' + filters.query.trim(), filters.court && 'Court: ' + filters.court,
     filters.district && 'District: ' + filters.district, filters.stage && 'Stage: ' + filters.stage, filters.priority && 'Priority cases only'].filter(Boolean).join(' · ');
-  function actions(row: CaseRecord) { return <div className="actions case-row-actions"><button onClick={() => setEditing({ row })}>Edit</button><button onClick={() => setEditing({ row, quick: true })}>+ Hearing / Stage</button><button className="danger" aria-label={'Delete case ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>Delete</button></div>; }
+  function actions(row: CaseRecord, compact = false) {
+    return <div className={'actions case-row-actions' + (compact ? ' case-row-actions-compact' : '')} role={compact ? 'group' : undefined} aria-label={compact ? 'Actions for case ' + row.serialNo : undefined}>
+      <button type="button" title={compact ? 'Edit case ' + row.serialNo : undefined} aria-label={compact ? 'Edit case ' + row.serialNo : undefined} onClick={() => setEditing({ row })}>
+        {compact ? <Pencil size={17} aria-hidden="true" /> : 'Edit'}
+      </button>
+      <button type="button" title={compact ? 'Add hearing or change stage' : undefined} aria-label={compact ? 'Add hearing or change stage for case ' + row.serialNo : undefined} onClick={() => setEditing({ row, quick: true })}>
+        {compact ? <CalendarPlus size={17} aria-hidden="true" /> : '+ Hearing / Stage'}
+      </button>
+      <button type="button" className="danger" title={compact ? 'Delete case ' + row.serialNo : undefined} aria-label={'Delete case ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>
+        {compact ? <Trash2 size={17} aria-hidden="true" /> : 'Delete'}
+      </button>
+    </div>;
+  }
   const secondaryActions = (includePrint = true) => <>
     <button disabled={loading} onClick={() => chooseAction(() => { void load(); })}><RefreshCw size={17} />Refresh</button>
     <button onClick={() => chooseAction(() => setBackup(true))}>Backup &amp; restore</button>
@@ -89,9 +101,11 @@ function Register({ owner }: { owner: string }) {
     </section>
     {!loading && !filters.client && <div className="panel empty case-client-prompt"><Scale size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
     {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><Scale size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Backup &amp; restore to bring back saved cases. If you used filters, try Clear filters.</p></div>}
-    {shown.length > 0 && <><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map(h => <th key={h} scope="col">{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
-      <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{row.serialNo}</td><td>{row.courtName}</td><th scope="row">{row.clientName}<span className="case-order muted">V/S</span>{row.oppositeParty}</th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
-        <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage">{row.stage}</span>{actions(row)}</td></tr>)}</tbody></table></div>
+    {shown.length > 0 && <><div className="case-table-frame"><div className="case-table-display-heading">
+      <div><h2>Petition register</h2><p>{filters.client === allClients ? 'All Clients' : filters.client} · {shown.length} {shown.length === 1 ? 'case' : 'cases'}</p></div><span>Amounts in INR</span>
+    </div><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map(h => <th key={h} scope="col">{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
+      <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{row.serialNo}</td><td>{row.courtName}</td><th scope="row"><span className="case-table-client">{row.clientName}</span><span className="case-order muted case-table-versus">V/S</span><span className="case-table-party">{row.oppositeParty}</span></th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
+        <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage" data-stage={row.stage}>{row.stage}</span>{actions(row, true)}</td></tr>)}</tbody></table></div></div>
       <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" key={row.id}>
         <header className="case-card-heading"><span className="case-card-number">Case #{row.serialNo}{row.highlighted && <span className="case-card-priority">Priority</span>}</span><span className="case-stage">{row.stage}</span></header>
         <div className="case-card-parties"><div><span className="case-card-label">Client</span><p>{row.clientName}</p></div>
