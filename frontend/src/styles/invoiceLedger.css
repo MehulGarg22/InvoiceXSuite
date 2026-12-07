@@ -463,3 +463,18 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .pdf-capture { position: relative; width: 100%; touch-action: none; line-height: 0; background: #fff; }
 .pdf-capture canvas { display: block; width: 100%; height: auto; }
 .pdf-capture-selection { position: absolute; pointer-events: none; border: 2px solid #2458d8; background: #2458d833; }
+
+/* PDF sharing uses the existing light, dark, and system theme tokens. */
+.export-share { display: grid; gap: .75rem; border-top: 1px solid var(--line); padding-top: 1.25rem; margin-top: .4rem; }
+.export-share h3 { color: var(--text); }
+.export-share-hint { color: var(--muted); font-size: .88rem; line-height: 1.6; }
+.export-share-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.export-share-button { min-width: 0; min-height: 56px; padding: .7rem .85rem; justify-content: flex-start; gap: .75rem; background: var(--surface); border-color: var(--border-strong); color: var(--text); text-align: left; line-height: 1.4; }
+.export-share-button:hover:not(:disabled) { background: var(--subtle); border-color: var(--accent); }
+.export-share-logo { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; }
+.export-share-email { background: var(--mark); color: var(--accent); }
+.export-share-whatsapp { background: var(--ok-bg); color: var(--ok); }
+.export-share-logo svg { display: block; flex: none; }
+.export-share-button:focus-visible, .export-share-app-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.export-share-app-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .5rem; border-radius: 7px; font-weight: 600; }
+@media (max-width: 480px) { .export-share-actions { grid-template-columns: minmax(0, 1fr); } }
