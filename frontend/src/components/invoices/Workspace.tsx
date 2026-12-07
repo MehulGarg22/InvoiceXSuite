@@ -112,6 +112,15 @@ export function Workspace() {
   };
   const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
+  const appearanceControls = <>
+<label className="theme-select"><ThemeIcon size={17} />
+          <span className="theme-control-label">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
+            setThemeFailure('');
+            void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
+          }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        </label>
+        {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}
+  </>;
   const navigation = <>
       <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
       <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
@@ -140,6 +149,9 @@ export function Workspace() {
         <div className="navigation-drawer-links" onClick={event => {
           if (event.target instanceof Element && event.target.closest('a')) setMenuOpen(false);
         }}>{navigation}</div>
+        <section className="drawer-preferences" aria-label="Appearance and account">{appearanceControls}
+          <Notice message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} />
+        </section>
       </Dialog>}
     </div>
     <div className="workspace-content">
@@ -147,16 +159,10 @@ export function Workspace() {
         <button ref={menuButton} type="button" className="navigation-toggle icon" aria-label="Open navigation menu"
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
-        <nav aria-label="Main"><Link className="home-link" to="/dashboard"><Home size={17} />Home</Link><Link className="mobile-cases" to="/cases"><Scale size={17} />MSME Petitions</Link></nav>
-        <div className="app-tools"><button type="button" className="mobile-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
-          <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
-            setThemeFailure('');
-            void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
-          }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-        </label>
-        {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
+        <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
+        <div className="app-tools">{appearanceControls}</div>
       </header>
-      {themeFailure && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
+      {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />
       <Footer />
       {profileOpen && <DefaultProfileDialog owner={owner} templates={templateNames} close={() => setProfileOpen(false)} />}

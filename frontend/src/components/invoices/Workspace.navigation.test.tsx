@@ -4,7 +4,7 @@ import { settingsSchema } from '../../models/invoice';
 import { settings } from '../../services/api';
 import { Workspace, WorkspaceBootstrap } from './Workspace';
 jest.mock('../loginAuth/authContext', () => ({ useAuth: () => ({ owner: 'synthetic-owner', isLoading: false, signOut: jest.fn() }) }));
-jest.mock('../../services/api', () => ({ settings: { get: jest.fn() }, errorText: String }));
+jest.mock('../../services/api', () => ({ settings: { get: jest.fn(), update: jest.fn() }, errorText: String }));
 jest.mock('./DefaultProfileDialog', () => ({ DefaultProfileDialog: ({ close }: { close: () => void }) => <div role="dialog" aria-label="My Default Profile"><button onClick={close}>Close profile</button></div> }));
 let media: { matches: boolean; addEventListener: jest.Mock; removeEventListener: jest.Mock };
 beforeAll(() => {
@@ -52,4 +52,20 @@ test('returning to desktop closes the mobile drawer and restores scrolling', asy
   await open(); media.matches = false;
   act(() => media.addEventListener.mock.calls[0][1]());
   expect(screen.queryByRole('dialog')).toBeNull(); expect(document.body.style.overflow).toBe('auto');
+});
+
+test('the drawer includes theme and sign-out controls as well as navigation', async () => {
+  const { drawer } = await open();
+  expect(within(drawer).getByLabelText('Theme')).toBeTruthy();
+  expect(within(drawer).getByRole('button', { name: 'Sign out' })).toBeTruthy();
+});
+
+test('theme failures are visible and dismissible inside the mobile drawer', async () => {
+  (settings.update as jest.Mock).mockRejectedValue(new Error('Theme could not be saved.'));
+  const { drawer } = await open();
+  fireEvent.change(within(drawer).getByLabelText('Theme'), { target: { value: 'dark' } });
+  expect((await within(drawer).findByRole('alert')).textContent).toContain('Theme could not be saved.');
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Dismiss notification' }));
+  expect(within(drawer).queryByRole('alert')).toBeNull();
 });

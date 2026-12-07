@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import sample from './case-parity.json';
 import { allClients, caseSchema } from './model';
 import { CaseRegister } from './CaseRegister';
@@ -6,7 +6,7 @@ import { caseApi } from './caseApi';
 jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
 jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close }: { saved: (row: any) => void; close: () => void }) =>
   <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>Save synthetic petition</button> }));
-jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => null }));
+jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => <div role="dialog" aria-label="Synthetic backup">Backup file options</div> }));
 jest.mock('./caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
 const row = caseSchema.parse(sample);
 beforeEach(() => { (caseApi.list as jest.Mock).mockResolvedValue([row, { ...row, id: 'other', clientName: 'Other Example' }]); });
@@ -19,14 +19,14 @@ test('starts with an unselected Client and hides every case and summary until ex
   expect(screen.getByRole('option', { name: 'All Clients' })).toBeTruthy();
   expect(screen.queryByRole('table')).toBeNull();
   expect(screen.queryByRole('region', { name: 'Filtered case summary' })).toBeNull();
-  expect((screen.getByRole('button', { name: 'Print register' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getAllByRole('button', { name: 'Print register' }).every(button => (button as HTMLButtonElement).disabled)).toBe(true);
 });
 test('selects one Client, keeps the on-screen interest summary, and explicitly switches to All Clients', async () => {
   await open();
   fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
   expect(screen.getByRole('status').textContent).toContain('1 of 2');
   expect(screen.getByRole('table')).toBeTruthy();
-  expect(screen.getByText('Interest · INR').parentElement?.classList.contains('case-kpi-interest')).toBe(true);
+  expect(within(screen.getByRole('region', { name: 'Filtered case summary' })).getByText('Interest · INR').parentElement?.classList.contains('case-kpi-interest')).toBe(true);
   fireEvent.change(screen.getByLabelText('Client'), { target: { value: allClients } });
   expect(screen.getByRole('status').textContent).toContain('2 of 2');
   expect(screen.getByRole('table').textContent).toContain('MSME Petitions · All Clients');
@@ -49,4 +49,52 @@ test('saving a new petition with no selected Client selects its client and shows
   expect((screen.getByLabelText('Search cases') as HTMLInputElement).value).toBe('');
   expect(screen.getAllByRole('status').some(node => node.textContent?.includes('1 of 3'))).toBe(true);
   expect(screen.getByRole('table').textContent).toContain('New Example Client');
+});
+
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+test('More exposes every secondary action and opens backup after closing its action dialog', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'More petition actions' }));
+  const dialog = screen.getByRole('dialog', { name: 'Petition actions' });
+  for (const name of ['New petition', 'Refresh', 'Backup & restore', 'Download spreadsheet (CSV)']) expect(within(dialog).getByRole('button', { name })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Backup & restore' }));
+  expect(screen.queryByRole('dialog', { name: 'Petition actions' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Synthetic backup' })).toBeTruthy();
+});
+test('mobile Print is visible as the primary control, while creation is available in More', async () => {
+  const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+  try {
+    await open();
+    const primary = screen.getAllByRole('button', { name: 'Print register' }).find(button => button.classList.contains('case-mobile-print')) as HTMLButtonElement;
+    expect(primary.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+    expect(primary.disabled).toBe(false);
+    fireEvent.click(primary); expect(print).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'More petition actions' }));
+    const dialog = screen.getByRole('dialog', { name: 'Petition actions' });
+    expect(within(dialog).queryByRole('button', { name: 'Print register' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'New petition' }));
+    expect(screen.queryByRole('dialog', { name: 'Petition actions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save synthetic petition' })).toBeTruthy();
+  } finally { print.mockRestore(); }
+});
+
+test('mobile cards separate parties, dates, hearing history and financial details without changing the table', async () => {
+  await open(); fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  const cards = within(screen.getByRole('list', { name: 'Mobile petitions' }));
+  const card = cards.getByRole('listitem');
+  expect(within(card).getByText('Client')).toBeTruthy();
+  expect(within(card).getByText('Opposite Party')).toBeTruthy();
+  expect(within(card).getByRole('heading', { name: row.oppositeParty })).toBeTruthy();
+  for (const label of ['Court', 'District', 'Filed on', 'Notice number', 'Notice date', 'Principal · INR', 'Interest · INR', 'Total · INR', 'Recovered · INR']) {
+    expect(within(card).getByText(label)).toBeTruthy();
+  }
+  const history = within(card).getByText('Hearings & orders (1)').closest('details')!;
+  expect(history.open).toBe(false); fireEvent.click(within(card).getByText('Hearings & orders (1)'));
+  expect(within(history).getByText('Example order')).toBeTruthy();
+  for (const name of ['Edit', '+ Hearing / Stage', 'Delete case 1']) expect(within(card).getByRole('button', { name })).toBeTruthy();
+  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'Int.' })).toBeTruthy();
 });

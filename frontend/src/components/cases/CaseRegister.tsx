@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Download, Plus, Printer, RefreshCw, Scale } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Download, MoreHorizontal, Plus, Printer, RefreshCw, Scale } from 'lucide-react';
 import { asScaled } from '../../models/invoice';
 import { downloadBlob, errorText } from '../../services/api';
 import { useWorkspace } from '../invoices/Workspace';
-import { DeleteDialog, Notice } from '../invoices/Controls';
+import { DeleteDialog, Dialog, Notice } from '../invoices/Controls';
 import { useTimedMessage } from '../invoices/useTimedMessage';
 import { CaseFormDialog } from './CaseFormDialog';
 import { CaseBackupDialog } from './CaseBackupDialog';
@@ -25,21 +25,42 @@ function Register({ owner }: { owner: string }) {
   const [notice, setNotice] = useTimedMessage(), [filters, setFilters] = useState(empty);
   const [editing, setEditing] = useState<{ row?: CaseRecord; quick?: boolean }>(), [deleting, setDeleting] = useState<CaseRecord>(), [backup, setBackup] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const pendingAction = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!actionsOpen && pendingAction.current) {
+      const action = pendingAction.current; pendingAction.current = null;
+      try { action(); } catch (error) { setFailure(errorText(error)); }
+    }
+  }, [actionsOpen]);
+  function chooseAction(action: () => void) {
+    if (actionsOpen) { pendingAction.current = action; setActionsOpen(false); }
+    else { try { action(); } catch (error) { setFailure(errorText(error)); } }
+  }
   async function load() { setLoading(true); setFailure(''); try { setRows(await caseApi.list()); } catch (e) { setFailure(errorText(e)); } finally { setLoading(false); } }
   useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [owner]);
   const shown = filterCases(rows, filters), patch = (value: Partial<CaseFilters>) => setFilters(f => ({ ...f, ...value }));
   const sums = shown.reduce((sum, row) => ({ principal: sum.principal + asScaled(row.principal, 2)!, interest: sum.interest + asScaled(row.interest, 2)!, total: sum.total + totalFor(row), recovered: sum.recovered + asScaled(row.recoveredAmount, 2)! }), { principal: 0n, interest: 0n, total: 0n, recovered: 0n });
   function actions(row: CaseRecord) { return <div className="actions case-row-actions"><button onClick={() => setEditing({ row })}>Edit</button><button onClick={() => setEditing({ row, quick: true })}>+ Hearing / Stage</button><button className="danger" aria-label={'Delete case ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>Delete</button></div>; }
+  const secondaryActions = (includePrint = true) => <>
+    <button disabled={loading} onClick={() => chooseAction(() => { void load(); })}><RefreshCw size={17} />Refresh</button>
+    <button onClick={() => chooseAction(() => setBackup(true))}>Backup &amp; restore</button>
+    <button disabled={loading || !shown.length} onClick={() => chooseAction(() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button>
+    {includePrint && <button disabled={loading || !shown.length} onClick={() => chooseAction(() => window.print())}><Printer size={17} />Print register</button>}
+  </>;
   return <main className="page case-register" id="main" tabIndex={-1}>
-    <div className="heading case-toolbar"><div><p className="eyebrow"><Scale size={16} /> ADVOCATE WORKSPACE</p><h1>MSME Petitions</h1><p className="muted">Your clients, petitions, hearings and recoveries in one register.</p></div>
-      <div className="actions"><button disabled={loading} onClick={() => void load()}><RefreshCw size={16} />Refresh</button><button onClick={() => setBackup(true)}>Backup &amp; restore</button>
-        <button disabled={loading || !shown.length} onClick={() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv')}><Download size={16} />Download spreadsheet (CSV)</button>
-        <button disabled={loading || !shown.length} onClick={() => window.print()}><Printer size={16} />Print register</button><button className="primary" onClick={() => setEditing({})}><Plus size={16} />New petition</button></div></div>
+    <div className="heading case-toolbar"><div><p className="eyebrow"><Scale size={16} /> ADVOCATE WORKSPACE</p><h1>MSME Petitions</h1><p className="muted">Track petitions, hearings and recoveries in one place.</p></div>
+      <div className="actions case-toolbar-actions">
+        <button className="primary case-create" onClick={() => setEditing({})}><Plus size={17} />New petition</button>
+        <button className="primary case-mobile-print" disabled={loading || !shown.length} onClick={() => chooseAction(() => window.print())}><Printer size={17} />Print register</button>
+        <button className="case-mobile-more" aria-label="More petition actions" aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} />More</button>
+        <div className="case-desktop-actions">{secondaryActions()}</div>
+      </div></div>
     <Notice kind="error" message={failure} onDismiss={() => setFailure('')} /><Notice message={notice} onDismiss={() => setNotice('')} />
     {filters.client && <section className="case-kpis" aria-label="Filtered case summary">{[
-      ['Cases', shown.length], ['Active', shown.filter(activeCase).length], ['Arbitration', shown.filter(r => r.stage === 'arbitration').length],
-      ['Principal · INR', inr(sums.principal)], ['Interest · INR', inr(sums.interest)], ['Total · INR', inr(sums.total)], ['Recovered · INR', inr(sums.recovered)],
-    ].map(([label, value]) => <div className={'panel' + (label === 'Interest · INR' ? ' case-kpi-interest' : '')} key={label}><span className="muted">{label}</span><strong>{value}</strong></div>)}</section>}
+      ['Cases', shown.length, 'count'], ['Active', shown.filter(activeCase).length, 'count'], ['Arbitration', shown.filter(r => r.stage === 'arbitration').length, 'count'],
+      ['Principal · INR', inr(sums.principal), 'money'], ['Interest · INR', inr(sums.interest), 'money'], ['Total · INR', inr(sums.total), 'money'], ['Recovered · INR', inr(sums.recovered), 'money'],
+    ].map(([label, value, kind]) => <div className={'panel case-kpi-' + kind + (label === 'Interest · INR' ? ' case-kpi-interest' : '') + (label === 'Total · INR' ? ' case-kpi-total' : '') + (label === 'Recovered · INR' ? ' case-kpi-recovered' : '')} key={label}><span className="muted">{label}</span><strong>{value}</strong></div>)}</section>}
     <section className="panel stack case-filters" aria-label="Case filters"><label>Search cases<input type="search" placeholder="Client, opposite party, notice or hearing remarks" value={filters.query} onChange={e => patch({ query: e.target.value })} /></label>
       <div className="case-filter-grid">{(['client', 'court', 'district', 'stage'] as const).map(key => {
         const values = key === 'stage' ? [...stages] : [...new Set(rows.map(r => key === 'client' ? r.clientName : key === 'court' ? r.courtName : r.district))].filter(Boolean).sort();
@@ -53,8 +74,29 @@ function Register({ owner }: { owner: string }) {
     {shown.length > 0 && <><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption>MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{row.serialNo}</td><td>{row.courtName}</td><th scope="row">{row.clientName}<span className="case-order muted">V/S</span>{row.oppositeParty}</th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
         <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage">{row.stage}</span>{actions(row)}</td></tr>)}</tbody></table></div>
-      <ul className="case-mobile-cards">{shown.map(row => <li className="panel stack" key={row.id}><div className="heading"><strong>#{row.serialNo}{row.highlighted ? ' · Priority' : ''}</strong><span className="case-stage">{row.stage}</span></div><h2>{row.clientName}<span className="case-order muted">V/S</span>{row.oppositeParty}</h2><p>{row.courtName} · {row.district || 'District pending'}</p><p>Filed {day(row.filingDate)} · Notice {row.noticeNumber || '—'} ({day(row.noticeDate)})</p>
-        <div><h3>Hearings &amp; orders</h3><Hearings row={row} start={0} /></div>{row.arbitrationNotes && <p>Arbitration: {row.arbitrationNotes}</p>}<p className="case-total">Total INR {inr(totalFor(row))}<span>Recovered INR {inr(asScaled(row.recoveredAmount, 2)!)}</span></p>{actions(row)}</li>)}</ul></>}
+      <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" key={row.id}>
+        <header className="case-card-heading"><span className="case-card-number">Case #{row.serialNo}{row.highlighted && <span className="case-card-priority">Priority</span>}</span><span className="case-stage">{row.stage}</span></header>
+        <div className="case-card-parties"><div><span className="case-card-label">Client</span><p>{row.clientName}</p></div>
+          <span className="case-card-versus" aria-label="versus">V/S</span>
+          <div><span className="case-card-label">Opposite Party</span><h2>{row.oppositeParty}</h2></div>
+        </div>
+        <dl className="case-card-details">
+          <div><dt>Court</dt><dd>{row.courtName}</dd></div><div><dt>District</dt><dd>{row.district || 'Not added'}</dd></div>
+          <div><dt>Filed on</dt><dd>{day(row.filingDate)}</dd></div><div><dt>Notice date</dt><dd>{day(row.noticeDate)}</dd></div>
+          <div className="case-card-notice"><dt>Notice number</dt><dd>{row.noticeNumber || 'Not added'}</dd></div>
+        </dl>
+        {row.hearings.length > 0 ? <details className="case-card-hearings"><summary>Hearings &amp; orders ({row.hearings.length})</summary><div className="case-card-hearing-list"><Hearings row={row} start={0} /></div></details>
+          : <p className="case-card-empty">No hearings added yet.</p>}
+        {row.arbitrationNotes && <section className="case-card-note"><h3>Arbitration</h3><p>{row.arbitrationNotes}</p></section>}
+        <dl className="case-card-amounts" aria-label="Amounts in Indian rupees">
+          <div><dt>Principal · INR</dt><dd>{inr(asScaled(row.principal, 2)!)}</dd></div><div><dt>Interest · INR</dt><dd>{inr(asScaled(row.interest, 2)!)}</dd></div>
+          <div className="case-card-total"><dt>Total · INR</dt><dd>{inr(totalFor(row))}</dd></div><div><dt>Recovered · INR</dt><dd>{inr(asScaled(row.recoveredAmount, 2)!)}</dd></div>
+        </dl>
+        {actions(row)}
+      </li>)}</ul></>}
+    {actionsOpen && <Dialog title="Petition actions" className="case-actions-dialog" close={() => setActionsOpen(false)}>
+      <div className="case-action-list"><button onClick={() => chooseAction(() => setEditing({}))}><Plus size={17} />New petition</button>{secondaryActions(false)}</div>
+    </Dialog>}
     {editing && <CaseFormDialog owner={owner} rows={rows} record={editing.row} quick={editing.quick} close={() => setEditing(undefined)} saved={row => { setRows(current => [...current.filter(r => r.id !== row.id), row]); if (!editing.row && !filters.client) setFilters({ ...empty, client: row.clientName }); setNotice('Petition saved.'); }} />}
     {deleting && <DeleteDialog title="Delete petition" name={deleting.clientName + ' V/S ' + deleting.oppositeParty} description="This petition, its hearing history and recovery details will be permanently deleted."
       confirmLabel="Delete petition" close={() => setDeleting(undefined)} error={deleteError} clearError={() => setDeleteError('')} onConfirm={async () => { try { await caseApi.delete(deleting); setRows(current => current.filter(r => r.id !== deleting.id)); setDeleting(undefined); setNotice('Petition deleted.'); } catch (e) { setDeleteError(errorText(e)); } }} />}
