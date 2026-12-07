@@ -2,7 +2,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { BrandingImages } from './pdf';
 import {
   asScaled, assetFields, assetSizeFields, id, lineItemSchema, templateIds,
@@ -77,6 +77,7 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images 
         value => change({ ...s, recipient: { ...s.recipient, address: value, addressLines: value ? value.split('\n').slice(0, 10) : [] } }))}
     </div></details>
     <details open><summary>Line items</summary>
+      <CustomColumns s={s} change={change} />
       <Items s={s} change={change} />
       <div className="field-grid">
         {text('Total override', s.total ?? '', value => change({ ...s, total: value || null }))}
@@ -169,6 +170,31 @@ function Check({ name, checked, change }: { name: string; checked: boolean; chan
   </label>;
 }
 
+function CustomColumns({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }) {
+  const [label, setLabel] = useState('');
+  const columns = s.customColumns ?? [];
+  return <section className="stack custom-columns" aria-label="Table columns">
+    <h3>Table columns</h3><p className="muted">Add up to six extra columns. Enter their values in each line item below.</p>
+    <div className="field-grid"><label>New column name<input value={label} maxLength={150} onChange={event => setLabel(event.target.value)} /></label>
+      <button type="button" disabled={!label.trim() || columns.length >= 6} onClick={() => {
+        change({ ...s, customColumns: [...columns, { id: id(), label: label.trim(), visible: true }] }); setLabel('');
+      }}>Add column</button></div>
+    {columns.map(column => <div key={column.id} className="field-grid">
+      <label>Column name<input value={column.label} maxLength={150} onChange={event => change({ ...s,
+        customColumns: columns.map(item => item.id === column.id ? { ...item, label: event.target.value } : item),
+      })} /></label>
+      <label className="check"><input type="checkbox" checked={column.visible} onChange={event => change({ ...s,
+        customColumns: columns.map(item => item.id === column.id ? { ...item, visible: event.target.checked } : item),
+      })} />Show {column.label}</label>
+      <button type="button" aria-label={'Remove column ' + column.label} onClick={() => change({ ...s,
+        customColumns: columns.filter(item => item.id !== column.id), lineItems: s.lineItems.map(row => {
+          const { [column.id]: removed, ...customValues } = row.customValues ?? {}; return { ...row, customValues };
+        }),
+      })}>Remove column</button>
+    </div>)}
+  </section>;
+}
+
 function Items({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }) {
   const rows = s.lineItems;
   const patch = (key: string, data: Partial<LineItem>) => change({
@@ -193,8 +219,12 @@ function Items({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }
         <label>Particular<textarea value={row.particular} maxLength={4000} onChange={event => patch(row.id, { particular: event.target.value })} /></label>
         {([
           ['Quantity', 'quantity'], ['Unit price', 'unitPrice'], ['Discount', 'discount'], ['Tax rate %', 'taxRate'], ['Amount override', 'amount'],
-        ] as const).map(([label, key]) => <label key={key}>{label}<input inputMode="decimal" value={row[key] ?? ''}
+        ] as const).filter(([, key]) => key !== 'taxRate' || s.template !== 'advocate-expense-bill').map(([label, key]) => <label key={key}>{label}<input inputMode="decimal" value={row[key] ?? ''}
           onChange={event => patch(row.id, { [key]: event.target.value || null })} /></label>)}
+        {(s.customColumns ?? []).map(column => <label key={column.id}>{column.label}
+          <textarea maxLength={4000} value={row.customValues?.[column.id] ?? ''} onChange={event => patch(row.id, {
+            customValues: { ...row.customValues, [column.id]: event.target.value },
+          })} /></label>)}
         <Check name="Start on a new page" checked={row.pageBreakBefore} change={value => patch(row.id, { pageBreakBefore: value })} />
         {amount && <span>{s.metadata.currency} {decimalAmount(amount.total)}</span>}
         <button type="button" onClick={() => change({ ...s, lineItems: rows.filter(value => value.id !== row.id) })}>Remove item</button>

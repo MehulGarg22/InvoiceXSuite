@@ -119,7 +119,7 @@ function ModernHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
   </>;
 }
 
-type Column = { key: keyof Snapshot['columns']; title: string; width: number; right?: boolean };
+type Column = { key: string; customId?: string; title: string; width: number; right?: boolean };
 function columnsFor(s: Snapshot): Column[] {
   const serial: Column = { key: 'serialNumber', title: 'S.No', width: 8 };
   const party: Column = { key: 'partyName', title: 'Party Name', width: advocate(s) ? 30 : 18 };
@@ -132,7 +132,12 @@ function columnsFor(s: Snapshot): Column[] {
       { key: 'taxRate', title: 'Tax %', width: 9, right: true } as const,
     ] : []), amount,
   ];
-  const visible = options.filter(column => s.columns[column.key]);
+  const visible = options.filter(column => s.columns[column.key as keyof Snapshot['columns']]);
+  const extra = (s.customColumns ?? []).filter(column => column.visible).map(column => ({
+    key: 'custom:' + column.id, customId: column.id, title: column.label, width: 22,
+  }));
+  const amountIndex = visible.findIndex(column => column.key === 'amount');
+  visible.splice(amountIndex < 0 ? visible.length : amountIndex, 0, ...extra);
   return visible.length ? visible : [particular];
 }
 
@@ -163,7 +168,8 @@ function rowFragments(s: Snapshot, columns: Column[]) {
       quantity: item.quantity ?? '', unitPrice: item.unitPrice === null ? '' : decimalAmount(asScaled(item.unitPrice, 2) ?? 0n),
       taxRate: item.taxRate ?? '', amount: amount ? decimalAmount(amount.total) : '',
     };
-    const cells = columns.map(column => column.right ? [values[column.key]] : wrapLines(values[column.key], Math.max(5, Math.floor(
+    for (const column of columns) if (column.customId) values[column.key] = item.customValues?.[column.customId] ?? '';
+    const cells = columns.map(column => column.right ? [values[column.key]] : wrapLines(values[column.key], Math.max(1, Math.floor(
       (width * column.width / total - 12) / (size * .68)
     ))));
     const count = Math.max(...cells.map(lines => lines.length));
@@ -185,13 +191,19 @@ function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
     + (images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
     + [s.metadata.notes || s.notes, s.metadata.terms || s.terms, s.issuer.bankDetails]
       .reduce((sum, value) => sum + (value ? wrapLines(value, 65).length * 14 : 0), 0);
+  const columns = columnsFor(s), widths = columns.reduce((sum, column) => sum + column.width, 0);
+  const contentWidth = frame(s).width - s.design.margins.left - s.design.margins.right;
+  const fontSize = adjustedSize(s, profiles[s.template].size);
+  const headerLines = Math.max(...columns.map(column => wrapLines(column.title,
+    Math.max(1, Math.floor((contentWidth * column.width / widths - 12) / (fontSize * .68)))).length));
+  const tableHeaderExtra = Math.max(0, headerLines * fontSize * 1.26 + s.design.rowPadding * 2 + 2 - 24);
   const pages: Row[][] = [[]];
-  let available = limit - headerHeight;
+  let available = limit - headerHeight - tableHeaderExtra;
   for (const row of rows) {
     const page = pages[pages.length - 1];
     if (row.height > available || (row.forcePage && (page.length || pages.length === 1))) {
       pages.push([]);
-      available = limit - 50;
+      available = limit - 50 - tableHeaderExtra;
     }
     pages[pages.length - 1].push(row);
     available -= row.height;

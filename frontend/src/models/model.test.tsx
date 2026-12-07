@@ -49,3 +49,12 @@ test('keeps issue and due dates as ISO strings through JSON round trips', () => 
   expect(snapshotSchema.safeParse({ metadata: { issueDate: '2028-02-29' } }).success).toBe(true);
   expect(snapshotSchema.safeParse({ metadata: { dueDate: '2026-02-29' } }).success).toBe(false);
 });
+
+test('round trips custom column labels, visibility, and per-row cell values', () => {
+  const value = snapshotSchema.parse({ customColumns: [{ id: 'reference', label: 'Reference' }],
+    lineItems: [{ id: 'one', customValues: { reference: 'CASE-42' } }] });
+  expect(snapshotSchema.parse(JSON.parse(JSON.stringify(value)))).toEqual(value);
+  expect(value.customColumns?.[0].visible).toBe(true);
+  expect(snapshotSchema.safeParse({ customColumns: [{ id: 'same', label: 'A' }, { id: 'same', label: 'B' }] }).success).toBe(false);
+  expect(snapshotSchema.safeParse({ customColumns: [{ id: 'one', label: '' }] }).success).toBe(false);
+});

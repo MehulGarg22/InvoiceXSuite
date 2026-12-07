@@ -427,3 +427,8 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 @media (prefers-reduced-motion: reduce) {
   .loading-track span { animation: none; transform: translateX(60%); }
 }
+
+.custom-columns { padding: 1rem 0; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.pdf-capture { position: relative; width: 100%; touch-action: none; line-height: 0; background: #fff; }
+.pdf-capture canvas { display: block; width: 100%; height: auto; }
+.pdf-capture-selection { position: absolute; pointer-events: none; border: 2px solid #2458d8; background: #2458d833; }

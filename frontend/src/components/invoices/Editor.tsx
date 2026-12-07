@@ -1,3 +1,4 @@
+import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -83,13 +84,25 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   }
   function save() {
     if (draft.conflict) { setDialog('conflict'); return; }
-    void run(draft.save);
+    void run(async () => { await draft.save(); });
+  }
+
+  useAutosave(() => {
+    if (draft.dirty && !busy && !draft.saving && !dialog && !draft.conflict && !draft.offline && validated?.success) {
+      void draft.save().catch(error => setFailure(errorText(error)));
+    }
+  });
+  async function openExport() {
+    setBusy(true); setFailure('');
+    try { await draft.save(); setDialog('export'); }
+    catch (error) { setFailure(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   if (!state || !snapshot) return <main className="page" id="main" tabIndex={-1}>
     {draft.failure ? <p role="alert" className="notice error">{draft.failure}</p> : <p role="status">Opening document…</p>}
   </main>;
-  const status = busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
+  const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';
   return <main className="page editor" id="main" tabIndex={-1} onKeyDown={event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -100,15 +113,15 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <div className="heading editor-heading">
       <div><Link to="/dashboard" className="muted">Documents</Link>
         <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><Status value={snapshot.metadata.status} /></div>
-        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state" data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
+        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
       </div>
       <div className="actions">
         <button className="icon" aria-label="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
         <button className="icon" aria-label="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
         <button disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
         <button disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
-        <button disabled={busy} onClick={() => setDialog('export')}><Download size={17} />Export</button>
-        <button className="primary" disabled={busy} onClick={save}><Save size={17} />Save</button>
+        <button disabled={busy} onClick={() => void openExport()}><Download size={17} />Export</button>
+        <button className="primary" disabled={busy || draft.saving} onClick={save}><Save size={17} />Save</button>
       </div>
     </div>
     {draft.conflict && <div className="notice error conflict" role="alert">
@@ -152,7 +165,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
           <button disabled={busy} onClick={() => void run(async () => {
             const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
           })}>Duplicate saved document</button>
-          <button disabled={busy} className="danger" onClick={() => setDialog('delete')}>Delete document</button>
+          <button disabled={busy || draft.saving} className="danger" onClick={() => setDialog('delete')}>Delete document</button>
         </div></details>
       </section>
       <div id="workspace-pane-panel-preview" className="preview-panel">
@@ -161,13 +174,14 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <PdfViewer blob={preview.shown?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
       </div>
     </div>
-    {dialog === 'import' && <ImportDialog invoiceId={invoiceId} snapshot={snapshot} close={() => setDialog()} apply={value => {
+    {dialog === 'import' && <ImportDialog invoiceId={invoiceId} snapshot={snapshot} close={() => setDialog()} apply={(value, importedAssets) => {
+      setCatalogue(items => [...items.filter(item => !importedAssets.some(asset => asset.id === item.id)), ...importedAssets]);
       setSnapshot(value); setNotice('Reviewed fields applied to the draft.');
     }} />}
     {dialog === 'history' && <HistoryDialog owner={owner} record={state.record} current={snapshot}
       close={() => setDialog()} restored={record => draft.accept(record)} />}
     {dialog === 'export' && <ExportDialog invoiceId={invoiceId} name={state.draft.name}
-      snapshot={validated?.data} images={branding.images} ready={branding.ready} close={() => setDialog()} />}
+      beforeExport={draft.save} snapshot={validated?.data} images={branding.images} ready={branding.ready} close={() => setDialog()} />}
     {dialog === 'conflict' && draft.conflict && <Dialog title="Resolve save conflict" close={() => setDialog()} busy={busy}>
       <div className="stack">
         <p>The server has version {draft.conflict.version} of {draft.conflict.name}.</p>

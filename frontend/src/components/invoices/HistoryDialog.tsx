@@ -7,7 +7,7 @@ import { useBranding } from './branding';
 import { Dialog, formatDate } from './Controls';
 import { PdfViewer, usePreview } from './preview';
 
-const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design', 'template', 'columns', 'fields'] as const;
+const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design', 'template', 'columns', 'customColumns', 'fields'] as const;
 
 export function HistoryDialog({ owner, record, current, close, restored }: {
   owner: string; record: Invoice; current: Snapshot; close: () => void; restored: (invoice: Invoice) => void;

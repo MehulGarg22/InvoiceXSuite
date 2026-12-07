@@ -86,6 +86,7 @@ class LineItem(Model):
     taxRate: Decimal | None = Field(None, ge=0, le=100, decimal_places=4)
     discount: Money | None = None
     amount: Money | None = None
+    customValues: dict[Id, Text] = Field(default_factory=dict, max_length=6, exclude_if=lambda value: not value)
     pageBreakBefore: bool = False
 
 
@@ -179,6 +180,12 @@ class Design(Model):
     numbering: Literal["indian", "international"] = "indian"
 
 
+class CustomColumn(Model):
+    id: Id
+    label: Name
+    visible: bool = True
+
+
 class InvoiceSnapshot(Versioned, Branding):
     template: TemplateId = "advocate-expense-bill"
     templateVersion: Literal[1] = 1
@@ -187,6 +194,7 @@ class InvoiceSnapshot(Versioned, Branding):
     recipient: Recipient = Field(default_factory=Recipient)
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
     lineItems: list[LineItem] = Field(default_factory=list, max_length=250)
+    customColumns: list[CustomColumn] = Field(default_factory=list, max_length=6, exclude_if=lambda value: not value)
     design: Design = Field(default_factory=Design)
     columns: Columns = Field(default_factory=Columns)
     fields: Fields = Field(default_factory=Fields)
@@ -199,6 +207,8 @@ class InvoiceSnapshot(Versioned, Branding):
     def unique_line_ids(self):
         if len({item.id for item in self.lineItems}) != len(self.lineItems):
             raise ValueError("Line item IDs must be unique.")
+        if len({column.id for column in self.customColumns}) != len(self.customColumns):
+            raise ValueError("Column IDs must be unique.")
         for field in ("logoAssetId", "signatureAssetId", "stampAssetId"):
             outer, inner = getattr(self, field), getattr(self.issuer, field)
             if outer is not None and inner is not None and outer != inner:

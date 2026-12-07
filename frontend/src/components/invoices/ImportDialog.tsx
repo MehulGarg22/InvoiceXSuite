@@ -1,7 +1,9 @@
+import { PdfRegionPicker } from './PdfRegionPicker';
+import { extractPdfImages, type ExtractedImage } from './pdfImages';
 import { useTimedMessage } from './useTimedMessage';
-import { useState } from 'react';
-import { errorText, importer, type ImportReview } from '../../services/api';
-import { asScaled, snapshotSchema, type Snapshot } from '../../models/invoice';
+import { useEffect, useRef, useState } from 'react';
+import { createAsset, errorText, importer, type ImportReview } from '../../services/api';
+import { asScaled, assetFields, snapshotSchema, type Asset, type AssetKind, type Snapshot } from '../../models/invoice';
 import { Dialog } from './Controls';
 
 function applyReview(snapshot: Snapshot, review: ImportReview) {
@@ -20,15 +22,22 @@ function applyReview(snapshot: Snapshot, review: ImportReview) {
 }
 
 export function ImportDialog({ invoiceId, snapshot, close, apply }: {
-  invoiceId: string; snapshot: Snapshot; close: () => void; apply: (snapshot: Snapshot) => void;
+  invoiceId: string; snapshot: Snapshot; close: () => void; apply: (snapshot: Snapshot, assets: Asset[]) => void;
 }) {
   const [text, setText] = useState('');
   const [review, setReview] = useState<ImportReview>();
   const [attached, setAttached] = useTimedMessage();
   const [failure, setFailure] = useTimedMessage();
   const [busy, setBusy] = useState(false);
+  const [sourcePdf, setSourcePdf] = useState<File>();
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [images, setImages] = useState<ExtractedImage[]>([]);
+  const [imageWarnings, setImageWarnings] = useState<string[]>([]);
+  const [roles, setRoles] = useState<Record<string, AssetKind | ''>>({});
+  const uploaded = useRef(new Map<string, Asset>());
+  const duplicateRoles = Object.values(roles).filter(Boolean).some((role, index, values) => values.indexOf(role) !== index);
   async function run(work: () => Promise<void>) {
-    setBusy(true); setFailure(''); setReview(undefined); setAttached('');
+    setBusy(true); setFailure(''); setReview(undefined); setAttached(''); setImages([]); setSourcePdf(undefined); setCaptureOpen(false); setRoles({}); setImageWarnings([]); uploaded.current.clear();
     try { await work(); } catch (error) { setFailure(errorText(error)); } finally { setBusy(false); }
   }
   return <Dialog title="Import document content" close={close} busy={busy}>
@@ -40,6 +49,11 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
         if (file) void run(async () => {
           const result = await importer.attach(invoiceId, file);
           setReview(result.review); setAttached(result.original.filename);
+          if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            setSourcePdf(file);
+            try { const extracted = await extractPdfImages(file); setImages(extracted.images); setImageWarnings(extracted.warnings); }
+            catch (error) { setImageWarnings(['Text was extracted, but image extraction failed: ' + errorText(error)]); }
+          }
         });
         event.target.value = '';
       }} /></label>
@@ -58,12 +72,48 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
         </table></div>}
         {review.total && <p className="numeric">Extracted total: {review.total} {review.amountInWords}</p>}
         {review.unclassified.length > 0 && <details open><summary>Unclassified text</summary><pre>{review.unclassified.join('\n')}</pre></details>}
-        <button className="primary" onClick={() => {
-          try { apply(applyReview(snapshot, review)); close(); }
-          catch (error) { setFailure(errorText(error)); }
-        }}>Apply reviewed fields</button>
+        {imageWarnings.map(warning => <p className="muted" key={warning}>{warning}</p>)}
+        {sourcePdf && <details onToggle={event => setCaptureOpen(event.currentTarget.open)}><summary>Capture a logo or signature from the PDF</summary>
+          {captureOpen && <PdfRegionPicker file={sourcePdf} disabled={busy || images.length >= 12} capture={image => setImages(values => [...values, image])} />}
+        </details>}
+        {images.length > 0 && <section className="stack" aria-label="Extracted images"><h3>Extracted images</h3>
+          <p>Choose the logo, signature, or stamp to keep. Existing branding stays in place unless you select a replacement.</p>
+          {images.map((image, index) => <div className="panel stack" key={image.id}>
+            <ImagePreview file={image.file} alt={'Extracted image ' + (index + 1) + ' from page ' + image.page} />
+            <label>Use image {index + 1} as<select disabled={busy} value={roles[image.id] ?? ''}
+              onChange={event => setRoles(values => ({ ...values, [image.id]: event.target.value as AssetKind | '' }))}>
+              <option value="">Do not use</option><option value="logo">Logo</option><option value="signature">Signature</option><option value="stamp">Stamp</option>
+            </select></label>
+          </div>)}
+          {duplicateRoles && <p className="notice error" role="alert">Choose only one image for each branding role.</p>}
+        </section>}
+        <button className="primary" disabled={busy || duplicateRoles} onClick={() => {
+          setBusy(true); setFailure('');
+          void (async () => {
+            let next = applyReview(snapshot, review);
+            const assets: Asset[] = [];
+            for (const image of images) {
+              const kind = roles[image.id]; if (!kind) continue;
+              const key = image.id + ':' + kind;
+              const asset = uploaded.current.get(key) ?? await createAsset(image.file, kind);
+              uploaded.current.set(key, asset); assets.push(asset);
+              const field = assetFields[kind];
+              next = { ...next, [field]: asset.id, issuer: { ...next.issuer, [field]: asset.id }, fields: { ...next.fields, [kind]: true } };
+            }
+            apply(snapshotSchema.parse(next), assets); close();
+          })().catch(error => setFailure(errorText(error))).finally(() => setBusy(false));
+        }}>{busy ? 'Applying…' : 'Apply reviewed fields'}</button>
       </section>}
       {failure && <p role="alert" className="notice error">{failure}</p>}
     </div>
   </Dialog>;
+}
+
+function ImagePreview({ file, alt }: { file: File; alt: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const value = URL.createObjectURL(file); setUrl(value);
+    return () => URL.revokeObjectURL(value);
+  }, [file]);
+  return <img className="asset-preview" src={url || undefined} alt={alt} />;
 }

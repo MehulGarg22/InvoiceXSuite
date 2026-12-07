@@ -1,5 +1,5 @@
 import { useTimedMessage } from './useTimedMessage';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftSchema, invoiceSchema, type Draft, type Invoice } from '../../models/invoice';
 import { ApiError, errorText, invoices } from '../../services/api';
 import { invoiceDraft } from './Controls';
@@ -25,6 +25,10 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
   const [notice, setNotice] = useTimedMessage();
   const [conflict, setConflict] = useState<Invoice | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
+  const latest = useRef(state); latest.current = state;
+  const currentConflict = useRef(conflict); currentConflict.current = conflict;
+  const inFlight = useRef<Promise<Invoice> | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
     let active = true;
     const cached = readCached(key);
@@ -80,23 +84,37 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     setState(current => newHistory(record, keepEdits && current ? current.draft : invoiceDraft(record)));
     setConflict(null); setOffline(false);
   }
-  async function save() {
-    if (!state || conflict) return;
-    const payload = draftSchema.parse(state.draft);
-    try {
-      const record = await invoices.update(invoiceId, state.record.version, payload);
-      // Preserve the edits made after the request started.
-      setState(current => current && { ...current, record, baseVersion: record.version,
-        draft: current.draft === state.draft ? invoiceDraft(record) : current.draft });
-      setNotice('Changes saved.'); setOffline(false);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        setConflict(await invoices.get(invoiceId));
-        return;
+  const save = useCallback(async (): Promise<Invoice> => {
+    if (inFlight.current) { await inFlight.current; return save(); }
+    const current = latest.current;
+    if (!current) throw new Error('Wait for the document to finish opening.');
+    if (currentConflict.current) throw new Error('Resolve the save conflict before saving or exporting.');
+    const payload = draftSchema.parse(current.draft);
+    if (JSON.stringify(payload) === JSON.stringify(invoiceDraft(current.record))) return current.record;
+    if (!navigator.onLine) throw new Error('You are offline. Your edits are kept locally. Connect to save or export them.');
+    const request = (async () => {
+      try {
+        const record = await invoices.update(invoiceId, current.record.version, payload);
+        const active = latest.current;
+        if (active) {
+          const next = { ...active, record, baseVersion: record.version,
+            draft: active.draft === current.draft ? invoiceDraft(record) : active.draft };
+          latest.current = next; setState(next);
+        }
+        setNotice('Changes saved.'); setOffline(false);
+        return record;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          const record = await invoices.get(invoiceId);
+          currentConflict.current = record; setConflict(record);
+        }
+        if (!(error instanceof ApiError)) setOffline(!navigator.onLine);
+        throw error;
       }
-      if (!(error instanceof ApiError)) setOffline(!navigator.onLine);
-      throw error;
-    }
-  }
-  return { state, dirty, failure, notice, conflict, offline, change, undo, redo, accept, save };
+    })();
+    inFlight.current = request; setSaving(true);
+    try { return await request; }
+    finally { inFlight.current = undefined; setSaving(false); }
+  }, [invoiceId, setNotice]);
+  return { state, dirty, failure, notice, conflict, offline, change, undo, redo, accept, save, saving };
 }

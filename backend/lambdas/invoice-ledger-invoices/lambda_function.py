@@ -10,7 +10,7 @@ RESOURCE = "/api/invoices/{invoice_id}"
 SECTION_FIELDS = {
     "issuer": ("issuer",),
     "recipient": ("recipient",),
-    "lineItems": ("lineItems", "total", "amountInWords"),
+    "lineItems": ("lineItems", "total", "amountInWords", "customColumns"),
     "branding": ("logoAssetId", "signatureAssetId", "stampAssetId", "logoSize", "signatureSize", "stampSize"),
     "visibility": ("columns", "fields"),
     "notes": ("notes",),
@@ -106,7 +106,7 @@ def copy_sections(request):
     destination, origin = target["snapshot"], source["snapshot"]
     if "lineItems" in body.sections and destination["metadata"]["currency"] != origin["metadata"]["currency"]:
         raise Conflict("Both invoices must use the same currency to copy line items.")
-    content = {field: origin[field] for section in body.sections for field in SECTION_FIELDS[section]}
+    content = {field: (origin.get(field, []) if field == "customColumns" else origin[field]) for section in body.sections for field in SECTION_FIELDS[section]}
     combined = {**destination, **content}
     combined["metadata"] = dict(destination["metadata"])
     source_metadata = origin["metadata"]

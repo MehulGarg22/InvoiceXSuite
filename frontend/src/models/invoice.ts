@@ -76,6 +76,7 @@ export const lineItemSchema = z.strictObject({
   id: identifier, serialLabel: short.default(''), partyName: short.default(''), particular: text.default(''),
   quantity: decimal(4, 1_000_000n, 1n).nullable().default(null), unitPrice: money,
   taxRate: decimal(4, 100n).nullable().default(null), discount: money, amount: money,
+  customValues: z.record(identifier, text).refine(value => Object.keys(value).length <= 6).optional(),
   pageBreakBefore: z.boolean().default(false),
 });
 const documentKind = z.enum(['invoice', 'expense-bill']).default('expense-bill');
@@ -118,16 +119,21 @@ export const designSchema = z.strictObject({
   pageNumbers: shown, repeatTableHeader: shown,
   numbering: z.enum(['indian', 'international']).default('indian'),
 });
+export const customColumnSchema = z.strictObject({ id: identifier, label: name, visible: z.boolean().default(true) });
 export const snapshotSchema = z.strictObject({
   schemaVersion, ...branding, template: templateIdSchema.default(defaultTemplate),
   templateVersion: z.literal(1).default(1), rendererVersion: z.literal(1).default(1),
   issuer: issuerProfileSchema.prefault({}), recipient: recipientSchema.prefault({}),
   metadata: metadataSchema.prefault({}), lineItems: lineItemSchema.array().max(250).default([]),
+  customColumns: customColumnSchema.array().max(6).optional(),
   design: designSchema.prefault({}), columns: columnsSchema.prefault({}), fields: fieldsSchema.prefault({}),
   total: money, amountInWords: short.default(''), notes: text.default(''), terms: text.default(''),
 }).superRefine((value, context) => {
   if (new Set(value.lineItems.map(item => item.id)).size !== value.lineItems.length) {
     context.addIssue({ code: 'custom', path: ['lineItems'], message: 'Line item IDs must be unique.' });
+  }
+  if (new Set(value.customColumns?.map(column => column.id)).size !== (value.customColumns?.length ?? 0)) {
+    context.addIssue({ code: 'custom', path: ['customColumns'], message: 'Column IDs must be unique.' });
   }
   for (const field of Object.values(assetFields)) {
     if (value[field] && value.issuer[field] && value[field] !== value.issuer[field]) {

@@ -366,3 +366,26 @@ def test_rest_cors_allows_each_configured_origin_and_rejects_others(services, mo
     response = http.dispatch(event("OPTIONS", "/api/session", origin="https://untrusted.test"), routes)
     assert response["statusCode"] == 403
     assert "Access-Control-Allow-Origin" not in response["headers"]
+
+
+def test_custom_columns_round_trip_and_copy_with_line_items(services):
+    columns = [{"id": "reference", "label": "Reference", "visible": True}]
+    snapshot = {"customColumns": columns, "lineItems": [{"id": "item", "particular": "Service", "customValues": {"reference": "CASE-42"}}]}
+    created = invoke("invoices", "POST", "/api/invoices", 201, body=invoice("custom-source", **snapshot))
+    assert created["snapshot"]["customColumns"] == columns
+    assert created["snapshot"]["lineItems"][0]["customValues"] == {"reference": "CASE-42"}
+    invoke("invoices", "POST", "/api/invoices", 201, body=invoice("custom-target"))
+    copied = invoke("invoices", "POST", "/api/invoices/custom-target/copy-sections", 200,
+                    body={"version": 1, "sourceId": "custom-source", "sourceVersion": 1, "sections": ["lineItems"]})
+    assert copied["snapshot"]["customColumns"] == columns
+    assert copied["snapshot"]["lineItems"][0]["customValues"] == {"reference": "CASE-42"}
+
+
+def test_custom_columns_validate_limits_and_preserve_legacy_wire_shape():
+    legacy = serialize(InvoiceSnapshot(lineItems=[{"id": "item"}]))
+    assert "customColumns" not in legacy
+    assert "customValues" not in legacy["lineItems"][0]
+    with pytest.raises(ValidationError):
+        InvoiceSnapshot(customColumns=[{"id": "same", "label": "A"}, {"id": "same", "label": "B"}])
+    with pytest.raises(ValidationError):
+        InvoiceSnapshot(customColumns=[{"id": str(index), "label": "Column"} for index in range(7)])

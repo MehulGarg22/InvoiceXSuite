@@ -7,8 +7,8 @@ import { Dialog } from './Controls';
 import { capturePdf, type Capture } from './preview';
 import type { BrandingImages } from './pdf';
 
-export function ExportDialog({ invoiceId, name, snapshot, images, ready, close }: {
-  invoiceId: string; name: string; snapshot?: Snapshot; images: BrandingImages; ready: boolean; close: () => void;
+export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, beforeExport }: {
+  beforeExport: () => Promise<unknown>; invoiceId: string; name: string; snapshot?: Snapshot; images: BrandingImages; ready: boolean; close: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useTimedMessage();
@@ -21,6 +21,7 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close }
     if (!snapshot || !ready || busy) return;
     setBusy(true); setFailure(''); setNotice('');
     try {
+      await beforeExport();
       const result = capture.current?.snapshot === snapshot ? capture.current : await capturePdf(snapshot, images);
       capture.current = result;
       if (result.blankPages.length) throw new Error('Review blank PDF pages before exporting.');
