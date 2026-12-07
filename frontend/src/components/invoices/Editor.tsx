@@ -3,8 +3,8 @@ import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
-import { assetFields, draftSchema, id, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
-import { assets, createAsset, errorText, invoices, presets, revisions } from '../../services/api';
+import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
+import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { useBranding } from './branding';
 import { Checks } from './Checks';
 import { Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
@@ -188,15 +188,6 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             }, 'Brand preset deleted.')} />}
           </>)}
         </div>)}
-        <details><summary>Document actions</summary><div className="stack">
-          <p className="muted">Save revision stores a permanent, read-only snapshot in History. Use Save to update your current draft.</p>
-          <div className="actions">
-            <button disabled={busy || !validated?.success} onClick={() => void run(async () => {
-              const parsed = snapshotSchema.parse(snapshot);
-              await revisions.create(invoiceId, { id: id(), name: 'Revision ' + new Date().toLocaleString(), snapshot: parsed });
-            }, 'Revision saved.')}><History size={17} />Save revision</button>
-          </div>
-        </div></details>
       </section>
       <div id="workspace-pane-panel-preview" className="preview-panel">
         {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}

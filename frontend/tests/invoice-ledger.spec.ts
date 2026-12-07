@@ -208,9 +208,11 @@ test('keeps immutable revisions and recovers a local draft from a 409 and offlin
   const invoiceId = await create(page, 'Versioned document');
   const path = '/api/invoices/' + invoiceId;
   await row(page, 1, 'Example Party', 'First saved revision', '42.00');
-  await details(page, 'Document actions');
-  await page.getByRole('button', { name: 'Save revision', exact: true }).click();
-  await expect(page.getByText('Revision saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  const savedHistory = page.getByRole('dialog', { name: 'Document history' });
+  await savedHistory.getByRole('button', { name: 'Save revision', exact: true }).click();
+  await expect(savedHistory.getByText('Revision saved.')).toBeVisible();
+  await close(savedHistory);
   const revisions = await (await page.request.get(path + '/revisions')).json();
   const revisionId = revisions.items[0].id;
 

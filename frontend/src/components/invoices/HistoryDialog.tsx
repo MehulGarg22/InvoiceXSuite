@@ -1,7 +1,8 @@
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { id, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
+import { Plus } from 'lucide-react';
+import { id, snapshotSchema, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
 import { useBranding } from './branding';
 import { Dialog, formatDate, Notice } from './Controls';
@@ -36,6 +37,7 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
   }, [record.id, setFailure]);
   const branding = useBranding(owner, showPreview ? selected?.snapshot : undefined);
   const preview = usePreview(showPreview ? selected?.snapshot : undefined, branding.images, branding.ready);
+  const parsedCurrent = snapshotSchema.safeParse(current);
   const changed = selected ? compareFields.filter(field => JSON.stringify(selected.snapshot[field]) !== JSON.stringify(current[field])) : [];
   async function run(action: () => Promise<void>) {
     setBusy(true); setFailure(''); setNotice('');
@@ -43,7 +45,28 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
   }
   return <Dialog title="Document history" close={close} busy={busy}>
     <div className="stack">
-      <section className="stack"><h3>Immutable revisions</h3>
+      <section className="stack">
+        <div className="heading history-section-heading">
+          <h3>Immutable revisions</h3>
+          <button
+            type="button"
+            disabled={busy || !items || !parsedCurrent.success}
+            title={parsedCurrent.success ? 'Save a permanent read-only snapshot in History' : 'Fix document validation errors before saving a revision'}
+            onClick={() => void run(async () => {
+              const created = await revisions.create(record.id, {
+                id: id(),
+                name: 'Revision ' + new Date().toLocaleString(),
+                snapshot: parsedCurrent.data!,
+              });
+              setItems(list => list ? (list.some(item => item.id === created.id) ? list : [created, ...list]) : [created]);
+              setSelected(created);
+              setConfirmRestore(false);
+              setNotice('Revision saved.');
+            })}
+          >
+            <Plus size={16} />Save revision
+          </button>
+        </div>
         {!items ? <p role="status">Loading history…</p> : items.length === 0 ? <p>No revisions yet.</p> :
           <label>Revision<select value={selected?.id ?? ''} onChange={event => {
             setSelected(items.find(item => item.id === event.target.value)); setConfirmRestore(false);

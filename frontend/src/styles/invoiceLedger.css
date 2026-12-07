@@ -297,7 +297,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .editor-fields details > summary { font-size: .97rem; }
 .editor-fields details[open] > :not(summary) { margin-top: 1rem; }
 .editor-fields .editor-form > label { margin: .15rem 0 .8rem; }
-.editor-fields > details:last-child { border: 0; background: var(--subtle); border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+.history-section-heading { margin-bottom: 0; }
 .line-item { background: var(--subtle); padding: 1rem; }
 .viewer { border-radius: 14px; box-shadow: 0 3px 18px #10203a08; }
 .viewer-bar { font-size: .84rem; padding: .75rem; border-bottom: 1px solid var(--line); }
