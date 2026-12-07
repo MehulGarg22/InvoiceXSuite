@@ -1,3 +1,4 @@
+import { ReportFilePreview } from './ReportFilePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, FileBarChart2, ShieldCheck, Scale, Banknote, FileText, ChevronDown } from 'lucide-react';
@@ -7,7 +8,7 @@ import { recoveryApi } from '../recoveries/recoveryApi';
 import { companyKey } from '../invoices/clientDirectory';
 import { loadDefaultProfile } from '../invoices/defaultProfile';
 import { useWorkspace } from '../invoices/Workspace';
-import { Notice } from '../invoices/Controls';
+import { Notice, Tabs } from '../invoices/Controls';
 import { ContentLoading } from '../invoices/ContentLoading';
 import { renderClientReport, type ReportPageSize } from './ClientReportPdf';
 import { buildDossier, clientChoices, displayDate, displayMoney, localDay, monthLabel, safeChamber, statementFilename, type Dossier, type ReportOptions, type ReportSources } from './dossier';
@@ -21,6 +22,7 @@ function Reports({owner}:{owner:string}) {
   const [options,setOptions]=useState<ReportOptions>({petitions:true,recoveries:true,bills:true,drafts:false});
   const [month,setMonth]=useState(()=>localDay().slice(0,7)),[label,setLabel]=useState(''),[size,setSize]=useState<ReportPageSize>('A4');
   const [chamber,setChamber]=useState(safeChamber()),[logo,setLogo]=useState<string>(),[letterheadNotice,setLetterheadNotice]=useState('');
+  const [previewMode,setPreviewMode]=useState<'details'|'file'>('details');
   const [busy,setBusy]=useState(false),[failure,setFailure]=useState(''),[notice,setNotice]=useState('');
   const [params,setParams]=useSearchParams(),alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -64,6 +66,7 @@ function Reports({owner}:{owner:string}) {
     {letterheadNotice&&<Notice message={letterheadNotice}/>}
     <fieldset className="report-controls" disabled={busy}>
       <legend className="report-sr-only">Prepare a client report</legend>
+      <div className="report-setup-column">
       <section className="panel stack report-step report-client-step"><div className="report-step-heading"><span aria-hidden="true">1</span><div><h2>Choose your client</h2><p className="muted">Each PDF is for one client only.</p></div></div>
         <div className="report-input-grid"><label>Client / Organisation<select value={choices.some(c=>c.value===selected)?selected:''} onChange={e=>choose(e.target.value)}><option value="">Select a client...</option>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
           <label>Statement month<input type="month" value={month} onChange={e=>setMonth(e.target.value)} required/></label>
@@ -83,10 +86,14 @@ function Reports({owner}:{owner:string}) {
         </div>
         {!anySection&&<p role="alert">Choose at least one section for your report.</p>}
       </section>
+      </div>
       <section className="panel stack report-step report-preview-panel" aria-label="Statement preview">
         <div className="report-preview-toolbar"><span><FileBarChart2 size={18} aria-hidden="true"/>Statement preview</span><span className="report-paper-badge">{size==='LETTER'?'Letter':'A4'} · Landscape PDF</span></div>
         <div className="report-privacy"><ShieldCheck size={19} aria-hidden="true"/><p>Privacy check active: Other clients, interest amounts, and advocate fees are excluded.</p></div>
-        {loading?<ContentLoading kind="reports" compact/>:blocked?<p>Select Retry above or turn off the section that could not load to review your report.</p>:report?<ReportPreview data={report}/>:<div className="report-empty"><FileBarChart2 size={30} aria-hidden="true"/><h3>Your client statement will appear here</h3><p>Choose one client and a valid statement month to begin.</p></div>}
+        <Tabs label="Report preview" scope="client-report-preview" items={[{value:'details',label:'Report details'},{value:'file',label:'PDF file'}] as const} value={previewMode} select={setPreviewMode}/>
+        <div id={'client-report-preview-panel-'+previewMode} role="tabpanel" aria-labelledby={'client-report-preview-tab-'+previewMode} className="report-preview-content">
+        {loading?<ContentLoading kind="reports" compact/>:blocked?<p>Select Retry above or turn off the section that could not load to review your report.</p>:report?previewMode==='file'?<ReportFilePreview dossier={report} size={size} logo={logo}/>:<ReportPreview data={report}/>:<div className="report-empty"><FileBarChart2 size={30} aria-hidden="true"/><h3>Your client statement will appear here</h3><p>Choose one client and a valid statement month to begin.</p></div>}
+        </div>
       </section>
       <section className="panel report-step report-download"><div className="report-step-heading"><span aria-hidden="true">3</span><div><h2>Download your statement</h2><p className="muted">Letterhead: {chamber.name}. Your saved records stay unchanged.</p></div></div><button type="button" className="primary" disabled={busy||!report||blocked||!anySection} onClick={()=>{
         if(!report||blocked||busy)return;const safe=report;setBusy(true);setFailure('');setNotice('');

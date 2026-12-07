@@ -35,11 +35,16 @@ export function ClientReportPdf({ dossier, size='A4', logo }: { dossier:Dossier;
     </Page>)}
   </Document>;
 }
+let reportQueue:Promise<unknown>=Promise.resolve();
 export async function renderClientReport(dossier:Dossier,size:ReportPageSize,logo?:string) {
   if(!['A4','LETTER'].includes(size))throw new Error('Choose A4 or Letter paper.');
   const safe=dossierSchema.parse(dossier);
   if(logo&&!/^data:image\/(png|jpeg);base64,/.test(logo)) throw new Error('The letterhead image could not be used.');
-  const blob=await pdf(<ClientReportPdf dossier={safe} size={size} logo={logo}/>).toBlob();
-  if(!blob.size) throw new Error('The PDF was empty. Please try again.');
-  return blob;
+  const task=reportQueue.catch(()=>undefined).then(async()=>{
+    const blob=await pdf(<ClientReportPdf dossier={safe} size={size} logo={logo}/>).toBlob();
+    if(!blob.size) throw new Error('The PDF was empty. Please try again.');
+    return blob;
+  });
+  reportQueue=task.catch(()=>undefined);
+  return task;
 }

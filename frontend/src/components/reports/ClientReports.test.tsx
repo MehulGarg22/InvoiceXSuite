@@ -13,6 +13,7 @@ jest.mock('../../services/api',()=>({invoices:{list:jest.fn()},assets:{download:
 jest.mock('../cases/caseApi',()=>({caseApi:{list:jest.fn()}}));
 jest.mock('../recoveries/recoveryApi',()=>({recoveryApi:{list:jest.fn()}}));
 jest.mock('../invoices/defaultProfile',()=>({loadDefaultProfile:jest.fn().mockResolvedValue(undefined)}));
+jest.mock('../invoices/preview',()=>({PdfViewer:()=> <section aria-label="PDF preview">Synthetic PDF pages</section>}));
 jest.mock('./ClientReportPdf',()=>({renderClientReport:jest.fn()}));
 beforeEach(()=>{jest.clearAllMocks();(loadDefaultProfile as jest.Mock).mockResolvedValue(undefined);const input=sources();(invoices.list as jest.Mock).mockResolvedValue(input.bills);(caseApi.list as jest.Mock).mockResolvedValue(input.petitions);(recoveryApi.list as jest.Mock).mockResolvedValue(input.recoveries);(renderClientReport as jest.Mock).mockResolvedValue(new Blob(['synthetic-pdf'],{type:'application/pdf'}));});
 async function open(prefill=true){const view=render(<MemoryRouter initialEntries={[prefill?'/reports?client=Example%20Client':'/reports']}><ClientReports/></MemoryRouter>);await waitFor(()=>expect(screen.queryByText('Getting report records ready')).toBeNull());fireEvent.change(screen.getByLabelText('Statement month'),{target:{value:'2026-12'}});return view;}
@@ -95,4 +96,22 @@ test('the optional period label remains editable without changing the month or c
   expect(screen.getByRole('region',{name:'Client-safe report preview'}).textContent).toContain('Example monthly review');
   fireEvent.click(download());await waitFor(()=>expect(downloadBlob).toHaveBeenCalledTimes(1));
   const data=(renderClientReport as jest.Mock).mock.calls[0][0];expect(data.periodLabel).toBe('Example monthly review');expect(data.month).toBe('2026-12');expect(data.summary.recovered).toBe('100.00');
+});
+
+
+test('PDF file tab previews the sanitized report without downloading and can return to details',async()=>{
+  await open();
+  fireEvent.click(screen.getByRole('tab',{name:'PDF file'}));
+  await screen.findByRole('region',{name:'PDF preview'});
+  expect(screen.getByRole('tab',{name:'PDF file'}).getAttribute('aria-selected')).toBe('true');
+  expect(downloadBlob).not.toHaveBeenCalled();
+  const data=(renderClientReport as jest.Mock).mock.calls[0][0];
+  expect(dossierSchema.safeParse(data).success).toBe(true);expect(JSON.stringify(data)).not.toContain('Other Secret');expect(JSON.stringify(data)).not.toContain('feeAmount');
+  fireEvent.click(screen.getByRole('tab',{name:'Report details'}));
+  expect(screen.getByRole('region',{name:'Client-safe report preview'})).toBeTruthy();expect(screen.queryByRole('region',{name:'PDF preview'})).toBeNull();
+});
+
+test('a failed selected source also blocks the PDF file preview',async()=>{
+  (caseApi.list as jest.Mock).mockRejectedValue(new Error('Synthetic failure'));await open();
+  fireEvent.click(screen.getByRole('tab',{name:'PDF file'}));expect(screen.queryByRole('region',{name:'PDF preview'})).toBeNull();expect(renderClientReport).not.toHaveBeenCalled();
 });
