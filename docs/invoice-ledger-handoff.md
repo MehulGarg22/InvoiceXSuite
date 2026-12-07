@@ -261,3 +261,9 @@ Phase 2 is complete. Phase 3 was approved and its final status appears below.
 - Fresh bills now explicitly start with stamp visibility disabled. Users can enable the existing stamp checkbox; saved document and preset visibility values remain preserved. Strict schemas were not changed.
 - Removed the advocate-template restriction that hid bank details from the shared preview/export renderer. Entered bank details now render for all six templates.
 - Added regression coverage for new-bill defaults, persisted stamp visibility, stamp rendering after enabling, and bank details across every template. Typecheck passed; Jest passed all 94 tests across 20 suites using --watchAll=false --runInBand. No build, Playwright, backend, infrastructure, or AWS changes/checks were performed.
+
+## Company recipient display (7 December 2026)
+
+- Recipient headers now show matching client/organization names once in both advocate and modern PDF layouts. Equality ignores capitalization, repeated whitespace, and Unicode compatibility variants. Organization alone is used when client and legacy names are blank; distinct contact and company names remain separate.
+- Stored recipient details, address-book entries, strict schemas, and backend/infrastructure remain unchanged. Shared rendering covers preview and export.
+- Regression tests cover all six templates: exact/normalized duplicate names, organization-only recipients, legacy names, and distinct contacts with address/email. Typecheck passed. Jest passed 124 tests across 20 suites with --watchAll=false --runInBand. No build, Playwright, or AWS checks were run.

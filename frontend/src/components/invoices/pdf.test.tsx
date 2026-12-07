@@ -24,3 +24,35 @@ test('stamp appears only after its visibility is enabled', () => {
   rerender(<InvoicePdf snapshot={{ ...snapshot, fields: { ...snapshot.fields, stamp: true } }} images={{}} />);
   expect(container.textContent).toContain('Example Official Stamp');
 });
+
+describe.each(templateIds)('%s recipient identity', template => {
+  test.each([
+    ['Example University Press', 'Example University Press'],
+    ['  Example University Press  ', 'example   university press'],
+    ['', 'Example University Press'],
+  ])('shows company only once for client %s and organization %s', (clientName, organization) => {
+    const snapshot = newDraft(template).snapshot;
+    snapshot.recipient = { ...snapshot.recipient, clientName, organization };
+    const { container } = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+    expect(container.textContent?.match(/example\s+university\s+press/gi)).toHaveLength(1);
+    expect(container.textContent).not.toContain('Recipient Name');
+    expect(snapshot.recipient).toEqual(expect.objectContaining({ clientName, organization }));
+  });
+
+  test('keeps a distinct contact and company with address and email', () => {
+    const snapshot = newDraft(template).snapshot;
+    snapshot.recipient = { ...snapshot.recipient, clientName: 'Example Contact', organization: 'Example University Press',
+      addressLines: ['12 Example Road'], email: 'contact@example.test' };
+    const { container } = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+    for (const text of ['Example Contact', 'Example University Press', '12 Example Road', 'contact@example.test']) {
+      expect(container.textContent).toContain(text);
+    }
+  });
+
+  test('preserves the legacy recipient name fallback', () => {
+    const snapshot = newDraft(template).snapshot;
+    snapshot.recipient = { ...snapshot.recipient, name: 'Example University Press', organization: 'Example University Press' };
+    const { container } = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+    expect(container.textContent?.match(/Example University Press/g)).toHaveLength(1);
+  });
+});

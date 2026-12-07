@@ -14,7 +14,10 @@ const profiles = {
 } as const;
 const advocate = (s: Snapshot) => s.template === 'advocate-expense-bill';
 const issuerName = (s: Snapshot) => s.issuer.businessName || s.issuer.name;
-const recipientName = (s: Snapshot) => s.recipient.clientName || s.recipient.name;
+const recipientName = (s: Snapshot) => s.recipient.clientName.trim() || s.recipient.name.trim() || s.recipient.organization.trim();
+const normalizedName = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const separateOrganization = (s: Snapshot) => s.recipient.organization.trim()
+  && normalizedName(s.recipient.organization) !== normalizedName(recipientName(s));
 const role = (value: string) => value ? '(' + value + ')' : '';
 const bold = { fontWeight: 700 as const };
 const adjustedSize = (s: Snapshot, size: number) => size * s.design.fontScale / 100;
@@ -61,7 +64,7 @@ function AdvocateHeader({ s, images }: { s: Snapshot; images: BrandingImages }) 
     <Text style={{ marginBottom: 3 }}>To,</Text>
     <View style={{ marginLeft: 24, marginBottom: s.design.sectionGap }}>
       <Text style={bold}>{recipientName(s) || 'Recipient Name'}</Text>
-      {recipient.organization && <Text>{recipient.organization}</Text>}
+      {separateOrganization(s) && <Text>{recipient.organization.trim()}</Text>}
       {addresses(s).map((value, index) => <Text key={index}>{value}</Text>)}
       {fields.recipientContact && recipient.email && <Text><LocalLink value={recipient.email} href={emailLink(recipient.email)} /></Text>}
     </View>
@@ -99,7 +102,7 @@ function ModernHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
       <View style={{ width: '47%' }}>
         <Text style={{ ...bold, color: accent }}>Bill to</Text>
         <Text>{recipientName(s) || 'Recipient Name'}</Text>
-        {recipient.organization && <Text>{recipient.organization}</Text>}
+        {separateOrganization(s) && <Text>{recipient.organization.trim()}</Text>}
         {addresses(s).map((value, index) => <Text key={index}>{value}</Text>)}
         {fields.recipientContact && recipient.email && <Text><LocalLink value={recipient.email} href={emailLink(recipient.email)} /></Text>}
         {fields.taxIds && recipient.taxId && <Text>Tax ID: {recipient.taxId}</Text>}
