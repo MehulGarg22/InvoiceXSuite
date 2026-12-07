@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import sample from './case-parity.json';
 import { allClients, caseSchema } from './model';
@@ -10,7 +11,7 @@ jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => <div role="dial
 jest.mock('./caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
 const row = caseSchema.parse(sample);
 beforeEach(() => { (caseApi.list as jest.Mock).mockResolvedValue([row, { ...row, id: 'other', clientName: 'Other Example' }]); });
-async function open() { render(<CaseRegister />); await screen.findByRole('heading', { name: 'Choose a client' }); }
+async function open() { render(<MemoryRouter><CaseRegister /></MemoryRouter>); await screen.findByRole('heading', { name: 'Choose a client' }); }
 
 test('starts with an unselected Client and hides every case and summary until explicit selection', async () => {
   await open();
@@ -162,10 +163,19 @@ test('compact desktop Delete keeps the existing confirmation and cancellation be
 test('shows a preparation card before petitions arrive without flashing the empty state', async () => {
   let finish!: (value: typeof row[]) => void;
   (caseApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
-  render(<CaseRegister />);
+  render(<MemoryRouter><CaseRegister /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Preparing your petition register' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
   await act(async () => { finish([row]); });
   await screen.findByRole('heading', { name: 'Choose a client' });
   expect(screen.queryByRole('heading', { name: 'Preparing your petition register' })).toBeNull();
+});
+
+
+test('Monthly Client PDF shortcut is available only for a single selected client', async () => {
+  await open(); expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  expect(screen.getByRole('link', { name: 'Monthly Client PDF' }).getAttribute('href')).toBe('/reports?client=' + encodeURIComponent(row.clientName));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: '__ALL__' } });
+  expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
 });

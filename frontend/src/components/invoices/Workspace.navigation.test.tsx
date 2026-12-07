@@ -28,14 +28,14 @@ async function open() {
 test('drawer exposes every sidebar action, traps a native modal, and dismisses on Escape with focus restored', async () => {
   const { button, drawer } = await open();
   expect(button.getAttribute('aria-expanded')).toBe('true'); expect(drawer.getAttribute('aria-modal')).toBe('true');
-  for (const name of ['Bills & Invoices', 'MSME Petitions', 'MSME Recovery', 'Saved Company Clients', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
+  for (const name of ['Bills & Invoices', 'MSME Petitions', 'MSME Recovery', 'Client Reports', 'Saved Company Clients', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
   expect(within(drawer).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button); expect(document.body.style.overflow).toBe('auto');
 });
-test.each([['Bills & Invoices', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Saved Company Clients', '/dashboard?action=clients'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
+test.each([['Bills & Invoices', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Client Reports', '/reports'], ['Saved Company Clients', '/dashboard?action=clients'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
   const { drawer } = await open();
   fireEvent.click(within(drawer).getByRole('link', { name }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByTestId('location').textContent).toBe(expected);
@@ -125,4 +125,12 @@ test('bill creation shortcut is absent from sidebar and drawer while bill naviga
     expect(within(surface).getByRole('link', { name: 'Bills & Invoices' }).getAttribute('href')).toBe('/dashboard?status=all');
   }
   expect(screen.getByRole('group', { name: 'Chamber utilities' })).toBeTruthy();
+});
+
+
+test('desktop navigation places Client Reports immediately below MSME Recovery', async () => {
+  await open();
+  const sidebar = screen.getByRole('complementary', { name: 'Workspace navigation' });
+  const recovery = within(sidebar).getByRole('link', { name: 'MSME Recovery' });
+  expect(recovery.nextElementSibling).toBe(within(sidebar).getByRole('link', { name: 'Client Reports' }));
 });

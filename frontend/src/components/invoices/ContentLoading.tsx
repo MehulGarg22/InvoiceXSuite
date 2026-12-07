@@ -1,6 +1,7 @@
-import { Banknote, FileText, Scale } from 'lucide-react';
+import { Banknote, FileText, Scale, FileBarChart2 } from 'lucide-react';
 
 const content = {
+  reports: { title: 'Preparing your client report', detail: 'Getting your report records ready.', refresh: 'Getting report records ready', Icon: FileBarChart2 },
   bills: { title: 'Preparing your bills', detail: 'Your saved bills and invoices will appear here.', refresh: 'Updating your bills', Icon: FileText },
   document: { title: 'Preparing your document', detail: 'Getting your details and preview ready.', refresh: 'Updating your document', Icon: FileText },
   petitions: { title: 'Preparing your petition register', detail: 'Getting your clients and case details ready.', refresh: 'Updating your petition register', Icon: Scale },

@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import sample from './recovery-parity.json';
 import { recoverySchema } from './model';
@@ -12,7 +13,7 @@ jest.mock('./RecoveryBackupDialog', () => ({ RecoveryBackupDialog: () => <div ro
 const row = recoverySchema.parse(sample);
 beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; });
 beforeEach(() => { (recoveryApi.list as jest.Mock).mockResolvedValue([row, { ...row, id: 'other', clientName: 'Other Example' }]); });
-async function open() { render(<RecoveryRegister />); await screen.findByRole('heading', { name: 'Choose a client' }); }
+async function open() { render(<MemoryRouter><RecoveryRegister /></MemoryRouter>); await screen.findByRole('heading', { name: 'Choose a client' }); }
 test('starts unselected with no table or totals, then permits a client and All Clients', async () => {
   await open(); expect((screen.getByLabelText('Client') as HTMLSelectElement).value).toBe(''); expect(screen.queryByRole('table')).toBeNull();
   expect(screen.queryByRole('region', { name: 'Recovery summary' })).toBeNull();
@@ -87,10 +88,19 @@ test('canceling or dismissing fee confirmation keeps client copies, and disablin
 test('shows a preparation card before recoveries arrive without flashing the empty state', async () => {
   let finish!: (value: typeof row[]) => void;
   (recoveryApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
-  render(<RecoveryRegister />);
+  render(<MemoryRouter><RecoveryRegister /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Preparing your recovery register' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
   await act(async () => { finish([row]); });
   await screen.findByRole('heading', { name: 'Choose a client' });
   expect(screen.queryByRole('heading', { name: 'Preparing your recovery register' })).toBeNull();
+});
+
+
+test('Monthly Client PDF shortcut is available only for a single selected client', async () => {
+  await open(); expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  expect(screen.getByRole('link', { name: 'Monthly Client PDF' }).getAttribute('href')).toBe('/reports?client=' + encodeURIComponent(row.clientName));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: '__ALL__' } });
+  expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
 });
