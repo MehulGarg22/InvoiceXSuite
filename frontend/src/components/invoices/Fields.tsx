@@ -1,3 +1,6 @@
+import { clientName, saveClient, useSavedClients } from './clientDirectory';
+import { Notice } from './Controls';
+import { useTimedMessage } from './useTimedMessage';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -12,7 +15,7 @@ import { amountToWords, decimalAmount, lineAmount, totals } from '../../models/a
 import { templateNames } from './Workspace';
 
 export const kinds: AssetKind[] = ['logo', 'signature', 'stamp'];
-type Props = { value: Snapshot; change: (value: Snapshot) => void; catalogue: Asset[];
+type Props = { owner?: string; value: Snapshot; change: (value: Snapshot) => void; catalogue: Asset[];
   upload: (file: File, kind: AssetKind) => void; busy: boolean; tab: 'content' | 'design'; images: BrandingImages };
 
 export function changeBranding(s: Snapshot, kind: AssetKind, value: string | null): Snapshot {
@@ -20,8 +23,12 @@ export function changeBranding(s: Snapshot, kind: AssetKind, value: string | nul
   return { ...s, [key]: value, issuer: { ...s.issuer, [key]: value } };
 }
 
-export function Fields({ value: s, change, catalogue, upload, busy, tab, images }: Props) {
+export function Fields({ value: s, change, catalogue, upload, busy, tab, images, owner = '' }: Props) {
   const meta = s.metadata;
+  const { clients, failure: clientFailure } = useSavedClients(owner, undefined, tab === 'content');
+  const [selectedClient, setSelectedClient] = useState('');
+  const [clientNotice, setClientNotice] = useTimedMessage();
+  const [clientError, setClientError] = useTimedMessage();
   const sum = totals(s.lineItems);
   const overall = s.total === null ? (s.lineItems.length && !sum.missing ? sum.total : null) : asScaled(s.total, 2);
   const updateMeta = (patch: Partial<Snapshot['metadata']>) => change({ ...s, metadata: { ...meta, ...patch } });
@@ -65,7 +72,22 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images 
       {area('Stamp text (one line per row)', s.issuer.stampLines.join('\n'),
         value => change({ ...s, issuer: { ...s.issuer, stampLines: value ? value.split('\n').slice(0, 8) : [] } }))}
     </div></details>
-    <details><summary>Recipient</summary><div className="field-grid">
+    <details><summary>Recipient</summary>
+    {owner && <div className="saved-client-controls stack">
+      <div className="field-grid"><label>Select saved client<select value={clients.some(client => client.key === selectedClient) ? selectedClient : ''}
+        disabled={busy} onChange={event => {
+          setSelectedClient(event.target.value);
+          const client = clients.find(item => item.key === event.target.value);
+          if (client) { change({ ...s, recipient: { ...client.recipient, addressLines: [...client.recipient.addressLines] } }); setClientNotice('Saved client applied.'); }
+        }}><option value="">Choose a client / enter manually</option>{clients.map(client => <option key={client.key} value={client.key}>{client.name}</option>)}</select></label>
+        <button type="button" disabled={busy || !clientName(s.recipient)} onClick={() => {
+          setClientError(''); try { saveClient(owner, s.recipient); setClientNotice('Client details saved on this device.'); }
+          catch (error) { setClientError(error instanceof Error ? error.message : 'Client details could not be saved.'); }
+        }}>Save client</button></div>
+      {clientFailure && <p className="muted form-hint">{clientFailure}</p>}
+      <Notice message={clientNotice} onDismiss={() => setClientNotice('')} /><Notice kind="error" message={clientError} onDismiss={() => setClientError('')} />
+    </div>}
+    <div className="field-grid">
       {([
         ['Client name', 'clientName'], ['Organization', 'organization'], ['Email', 'email'],
         ['Mobile', 'mobile'], ['Tax ID', 'taxId'], ['Reference code', 'referenceCode'],

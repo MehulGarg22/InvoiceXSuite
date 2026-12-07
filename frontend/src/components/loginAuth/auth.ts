@@ -1,4 +1,4 @@
-import { AuthenticationDetails, CognitoUser, CognitoUserPool, type CognitoUserSession, type IAuthenticationCallback } from 'amazon-cognito-identity-js';
+import { AuthenticationDetails, CognitoUserAttribute, CognitoUser, CognitoUserPool, type CognitoUserSession, type IAuthenticationCallback } from 'amazon-cognito-identity-js';
 
 const poolId = process.env.REACT_APP_USER_POOL_ID;
 const clientId = process.env.REACT_APP_CLIENT_ID;
@@ -42,6 +42,30 @@ export function completeNewPassword(challenge: Extract<Challenge, { kind: 'passw
 
 export function completeMfa(challenge: Exclude<Challenge, { kind: 'password' }>, code: string) {
   return authenticate(challenge.user, callbacks => challenge.user.sendMFACode(code, callbacks, challenge.kind));
+}
+
+export function signUp(email: string, password: string, name?: string) {
+  const username = email.trim();
+  const attributes = [new CognitoUserAttribute({ Name: 'email', Value: username })];
+  if (name?.trim()) attributes.push(new CognitoUserAttribute({ Name: 'name', Value: name.trim() }));
+  return new Promise<{ userConfirmed: boolean }>((resolve, reject) => userPool().signUp(username, password, attributes, [], (error, result) => {
+    if (error) {
+      if (/sign.?up.*(?:not permitted|not allowed|disabled)|self.?registration.*disabled/i.test(error.message)) {
+        reject(new Error('Account creation is disabled for this workspace. Contact the administrator for an account.'));
+      } else reject(error);
+    } else if (!result) reject(new Error('Account creation did not return a confirmation. Try again.'));
+    else resolve({ userConfirmed: result.userConfirmed });
+  }));
+}
+
+export function confirmSignUp(email: string, code: string) {
+  const user = new CognitoUser({ Username: email.trim(), Pool: userPool(), Storage: sessionStorage });
+  return new Promise<void>((resolve, reject) => user.confirmRegistration(code.trim(), false, error => error ? reject(error) : resolve()));
+}
+
+export function resendSignUpCode(email: string) {
+  const user = new CognitoUser({ Username: email.trim(), Pool: userPool(), Storage: sessionStorage });
+  return new Promise<void>((resolve, reject) => user.resendConfirmationCode(error => error ? reject(error) : resolve()));
 }
 
 export function forgotPassword(email: string) {

@@ -482,3 +482,30 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .export-share-button:focus-visible, .export-share-app-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .export-share-app-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .5rem; border-radius: 7px; font-weight: 600; }
 @media (max-width: 480px) { .export-share-actions { grid-template-columns: minmax(0, 1fr); } }
+
+/* Client directory, default profile, and account onboarding. */
+.saved-client-controls { padding: 0 0 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.form-hint { font-size: .85rem; line-height: 1.6; }
+.profile-form, .profile-fields { min-width: 0; }
+.profile-fields { padding: 1rem; }
+.profile-form legend { text-transform: none; }
+.sidebar-profile { width: 100%; min-height: 48px; justify-content: flex-start; gap: .8rem; padding: .7rem .8rem; border-color: #4d6fa0; background: #1c3457; color: #fff; text-align: left; }
+.sidebar-profile:hover:not(:disabled) { background: #284575; }
+.sidebar-profile:focus-visible, .mobile-profile:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.mobile-profile { display: none; }
+.account-email { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .mobile-profile { display: inline-flex; } }
+@media (max-width: 600px) {
+  .profile-form .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-fields { padding: .75rem; }
+  .app-tools > .mobile-profile { width: 100%; justify-content: flex-start; }
+  .saved-client-controls button { min-height: 48px; }
+}
+
+.client-directory { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; max-width: 100%; }
+.client-directory li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--subtle); }
+.client-directory li > div { min-width: 0; flex: 1 1 12rem; }
+.client-directory h3, .client-directory p { overflow-wrap: anywhere; }
+.client-directory p { margin-top: .35rem; font-size: .88rem; }
+.app-sidebar { overflow-y: auto; overscroll-behavior-y: contain; }
+@media (max-width: 600px) { .client-directory li > button { width: 100%; min-width: 0; } }

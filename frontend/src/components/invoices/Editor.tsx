@@ -174,7 +174,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
                 const name = event.target.value;
                 draft.change(current => ({ ...current, name }));
               }} /></label>}
-              <Fields value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
+              <Fields owner={owner} value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
                 busy={busy} upload={(file, kind) => void run(async () => {
                   const asset = await createAsset(file, kind);
                   setCatalogue(items => [...items, asset]);

@@ -1,9 +1,11 @@
+import { applyClient, clientName, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
+import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Search, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { defaultTemplate, newDraft, templateIds, type Invoice, type TemplateId } from '../../models/invoice';
+import { defaultTemplate, newDraft, recipientSchema, templateIds, type Invoice, type TemplateId } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
 import { errorText, invoices } from '../../services/api';
 import { draftKey } from './useDraftWorkspace';
@@ -57,7 +59,10 @@ export function Dashboard() {
   const [loadFailure, setLoadFailure] = useState('');
   const [failure, setFailure] = useTimedMessage();
   const [notice, setNotice] = useTimedMessage();
-  const [dialog, setDialog] = useState<'new' | 'backup'>();
+  const [dialog, setDialog] = useState<'new' | 'backup' | 'clients'>();
+  const [initialClient, setInitialClient] = useState('');
+  const [clientQuery, setClientQuery] = useState('');
+  const { clients } = useSavedClients(owner, documents);
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get('status');
@@ -121,8 +126,9 @@ export function Dashboard() {
     <div className="heading">
       <div><h1>Documents</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
       <div className="actions">
+<button onClick={() => { setClientQuery(''); setDialog('clients'); }}><FolderOpen size={17} />Saved Company Clients</button>
         <button onClick={() => setDialog('backup')}><Archive size={17} />Backup &amp; restore</button>
-        <button className="primary" onClick={() => setDialog('new')}><FilePlus size={17} />New invoice / bill</button>
+        <button className="primary" onClick={() => { setInitialClient(''); setDialog('new'); }}><FilePlus size={17} />New invoice / bill</button>
       </div>
     </div>
     <section className="document-overview" aria-label="Document overview">
@@ -215,6 +221,9 @@ export function Dashboard() {
                 <div><dt>Total</dt><dd className="numeric">{sum === null ? '—' : metadata.currency + ' ' + decimalAmount(sum)}</dd></div>
               </dl>
               <div className="actions card-actions">
+                {clientName(item.snapshot.recipient) && <button disabled={busy} aria-label={'New bill for client ' + clientName(item.snapshot.recipient)} onClick={() => {
+                  setInitialClient(companyKey(clientName(item.snapshot.recipient))); setDialog('new');
+                }}><FilePlus size={15} />New bill for client</button>}
                 <Link to={'/invoices/' + item.id} title="Open document (Enter when the card is focused)">Open</Link>
                 <Link title="Export (X when the card is focused)" to={'/invoices/' + item.id + '?dialog=export'}><Download size={15} />Quick export</Link>
                 <Link title="History (H when the card is focused)" to={'/invoices/' + item.id + '?dialog=history'}><History size={15} />History</Link>
@@ -269,7 +278,18 @@ export function Dashboard() {
         })}>{busy ? 'Deleting...' : 'Delete document'}</button>
       </div>
     </Dialog>}
-    {dialog === 'new' && <NewDialog currency={config.defaultCurrency} close={() => setDialog(undefined)} />}
+    {dialog === 'clients' && <Dialog title="Saved Company Clients" close={() => setDialog(undefined)}>
+      <div className="stack"><p className="muted">Contacts are combined from your bills and the client entries saved on this device.</p>
+        <label>Search saved clients<input type="search" value={clientQuery} onChange={event => setClientQuery(event.target.value)} /></label>
+        <ul className="client-directory">{clients.filter(client => [client.name, client.recipient.email, client.recipient.mobile].join(' ').toLowerCase().includes(clientQuery.trim().toLowerCase())).map(client => <li key={client.key}>
+          <div><h3>{client.name}</h3><p className="muted">{[client.recipient.email, client.recipient.mobile].filter(Boolean).join(' · ') || 'Contact details not yet added'}</p></div>
+          <button onClick={() => { setInitialClient(client.key); setDialog('new'); }}><FilePlus size={16} />New bill for client</button>
+        </li>)}</ul>
+        {!clients.length && <p>No saved clients yet. Add a company when creating a bill, or use Save client in Recipient.</p>}
+        <button className="primary" onClick={() => { setInitialClient('__new__'); setDialog('new'); }}>New company client</button>
+      </div>
+    </Dialog>}
+    {dialog === 'new' && <NewDialog owner={owner} clients={clients} documents={documents ?? []} initialClient={initialClient} currency={config.defaultCurrency} close={() => { setDialog(undefined); setInitialClient(''); }} />}
     {dialog === 'backup' && <BackupDialog close={() => setDialog(undefined)} restored={() => void run(async () => {
       const [documents] = await Promise.all([invoices.list(), refreshConfig()]);
       setDocuments(documents);
@@ -277,28 +297,66 @@ export function Dashboard() {
   </main>;
 }
 
-function NewDialog({ close, currency }: { close: () => void; currency: string }) {
+function NewDialog({ close, currency, owner, clients, documents, initialClient }: {
+  close: () => void; currency: string; owner: string; clients: SavedClient[]; documents: Invoice[]; initialClient: string;
+}) {
   const [failure, setFailure] = useTimedMessage();
   const navigate = useNavigate();
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm<{ name: string; template: TemplateId }>({
-    defaultValues: { name: '', template: defaultTemplate },
-  });
+  const profile = useDefaultProfile(owner);
+  const { register, handleSubmit, watch, setValue, formState: { isSubmitting, dirtyFields } } = useForm<{
+    name: string; template: TemplateId; company: string; newCompany: string; number: string; copyItems: boolean;
+  }>({ defaultValues: { name: '', template: defaultTemplate, company: initialClient, newCompany: '',
+    number: initialClient ? nextBillNumber(initialClient, documents) : '', copyItems: false } });
+  const company = watch('company'), newCompany = watch('newCompany');
+  const selectedKey = company === '__new__' ? companyKey(newCompany) : company;
+  const selected = clients.find(client => client.key === selectedKey);
+  useEffect(() => {
+    setValue('number', selectedKey ? nextBillNumber(selectedKey, documents) : ''); setValue('copyItems', false);
+  }, [selectedKey, documents, setValue]);
+  useEffect(() => {
+    if (profile.profile && !dirtyFields.template) setValue('template', profile.profile.template);
+  }, [profile.profile, dirtyFields.template, setValue]);
   return <Dialog title="New invoice / bill" close={close} busy={isSubmitting}>
     <form className="stack" onSubmit={handleSubmit(async data => {
       setFailure('');
-      const draft = newDraft(data.template);
-      draft.snapshot.metadata.currency = currency;
-      draft.name = data.name.trim() || draft.name;
-      try { navigate('/invoices/' + (await invoices.create(draft)).id); }
-      catch (error) { setFailure(errorText(error)); }
+      try {
+        if (profile.loading) throw new Error('Wait for your default profile to load.');
+        if (profile.failure) throw new Error('Retry loading your default profile before creating this document.');
+        let draft = applyDefaultProfile(newDraft(data.template), profile.profile);
+        draft.snapshot.template = data.template;
+        draft.snapshot.metadata.currency = currency;
+        draft.name = data.name.trim() || draft.name;
+        const newName = data.newCompany.trim();
+        if (data.company === '__new__' && !newName) throw new Error('Enter the new company name.');
+        const key = data.company === '__new__' ? companyKey(newName) : data.company;
+        const client = clients.find(item => item.key === key);
+        const recipient = client?.recipient ?? recipientSchema.parse(data.company === '__new__' ? { organization: newName } : {});
+        draft = applyClient(draft, recipient, data.number, data.copyItems ? client?.latestBill : undefined);
+        const created = await invoices.create(draft);
+        if (data.company === '__new__' && !client) {
+          try { saveClient(owner, recipient); } catch { /* The new bill itself preserves the client and will seed the directory. */ }
+        }
+        navigate('/invoices/' + created.id);
+      } catch (error) { setFailure(errorText(error)); }
     })}>
       <label>Document name<input maxLength={150} autoFocus {...register('name')} /></label>
+      <label>Company client<select {...register('company')}><option value="">Manual / no saved client</option>
+        {clients.map(client => <option key={client.key} value={client.key}>{client.name}</option>)}<option value="__new__">Add a new company</option>
+      </select></label>
+      {company === '__new__' && <label>New company name<input maxLength={300} required {...register('newCompany')} /></label>}
+      <label>Bill / Invoice number<input maxLength={300} {...register('number')} aria-describedby="company-number-help" /></label>
+      <p className="muted form-hint" id="company-number-help">Company numbers are suggested from existing bills. You can edit the number before creating.</p>
+      {Boolean(selected?.latestBill?.snapshot.lineItems.length) && <label className="check"><input type="checkbox" {...register('copyItems')} />
+        Copy line items from this client's latest bill
+      </label>}
       <label>Template<select {...register('template')}>
         {templateIds.map(template => <option key={template} value={template}>{templateNames[template]}</option>)}
       </select></label>
+      {profile.loading && <p role="status">Loading default profile…</p>}
+      {profile.failure && <div className="stack"><Notice kind="error" message={profile.failure} /><button type="button" onClick={profile.retry}>Retry default profile</button></div>}
       <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       <div className="actions dialog-actions"><button type="button" disabled={isSubmitting} onClick={close}>Cancel</button>
-        <button className="primary" disabled={isSubmitting}>{isSubmitting ? 'Creating…' : 'Create document'}</button></div>
+        <button className="primary" disabled={isSubmitting || profile.loading || Boolean(profile.failure)}>{isSubmitting ? 'Creating…' : 'Create document'}</button></div>
     </form>
   </Dialog>;
 }

@@ -1,8 +1,9 @@
+import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight } from 'lucide-react';
+import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -83,7 +84,8 @@ export function Workspace() {
   const auth = useAuth();
   const route = useLocation();
   const currentStatus = new URLSearchParams(route.search).get('status');
-  const { config, setConfig } = useWorkspace();
+  const { owner, config, setConfig } = useWorkspace();
+  const [profileOpen, setProfileOpen] = useState(false);
   const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
   return <div className="workspace" data-theme={config.theme}>
@@ -99,6 +101,7 @@ export function Workspace() {
         <Link to="/dashboard?status=draft" aria-current={currentStatus === 'draft' ? 'page' : undefined}><FilePenLine size={19} />Drafts</Link>
         <Link to="/dashboard?status=archived" aria-current={currentStatus === 'archived' ? 'page' : undefined}><Archive size={19} />Archived</Link>
       </nav>
+      <button type="button" className="sidebar-profile" onClick={() => setProfileOpen(true)}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">
         <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
         <p>Use Save in the editor to keep your latest changes.</p>
@@ -108,7 +111,7 @@ export function Workspace() {
       <header className="app-bar">
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
         <nav aria-label="Main"><Link to="/dashboard"><FolderOpen size={16} />Documents</Link></nav>
-        <div className="app-tools"><label className="theme-select"><ThemeIcon size={17} />
+        <div className="app-tools"><button type="button" className="mobile-profile" onClick={() => setProfileOpen(true)}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
           <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
             setThemeFailure('');
             void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
@@ -119,6 +122,7 @@ export function Workspace() {
       {themeFailure && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />
       <Footer />
+      {profileOpen && <DefaultProfileDialog owner={owner} templates={templateNames} close={() => setProfileOpen(false)} />}
     </div>
   </div>;
 }

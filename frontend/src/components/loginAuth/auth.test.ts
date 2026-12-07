@@ -8,13 +8,18 @@ const mockUser = {
   sendMFACode: jest.fn(),
   forgotPassword: jest.fn(),
   confirmPassword: jest.fn(),
+  confirmRegistration: jest.fn(),
+  resendConfirmationCode: jest.fn(),
   signOut: jest.fn((done: () => void) => done()),
 };
 
+const mockSignUp = jest.fn();
+
 jest.mock('amazon-cognito-identity-js', () => ({
   CognitoUser: function () { return mockUser; },
-  CognitoUserPool: function () { return { getCurrentUser: () => mockUser }; },
+  CognitoUserPool: function () { return { getCurrentUser: () => mockUser, signUp: mockSignUp }; },
   AuthenticationDetails: jest.fn(),
+  CognitoUserAttribute: function (data: { Name: string; Value: string }) { return { getName: () => data.Name, getValue: () => data.Value }; },
 }));
 
 const savedEnv = { ...process.env };
@@ -64,4 +69,42 @@ test('requests and confirms password reset and clears only the active tenant dra
   expect(localStorage.getItem('invoice-ledger:draft:tenant-a:doc')).toBeNull();
   expect(localStorage.getItem('invoice-ledger:draft:tenant-b:doc')).toBe('separate');
   expect(localStorage.getItem('invoice-ledger:draft:tenant-ab:doc')).toBe('separate too');
+});
+
+test('signs up with trimmed email and optional name attributes without creating a session', async () => {
+  const auth = await loadAuth();
+  mockSignUp.mockImplementation((_email, _password, _attributes, _validation, done) => done(null, { userConfirmed: false }));
+  await expect(auth.signUp(' sample@example.test ', 'Password-example-42', ' Example User ')).resolves.toEqual({ userConfirmed: false });
+  const [email, password, attributes] = mockSignUp.mock.calls[0];
+  expect(email).toBe('sample@example.test'); expect(password).toBe('Password-example-42');
+  expect(attributes.map((attribute: { getName: () => string; getValue: () => string }) => [attribute.getName(), attribute.getValue()])).toEqual([
+    ['email', 'sample@example.test'], ['name', 'Example User'],
+  ]);
+  await auth.signUp('sample@example.test', 'Password-example-42');
+  expect(mockSignUp.mock.calls[1][2]).toHaveLength(1);
+  expect(mockUser.authenticateUser).not.toHaveBeenCalled();
+});
+
+test('confirms email codes and requests a replacement verification code', async () => {
+  const auth = await loadAuth();
+  mockUser.confirmRegistration.mockImplementation((_code, _forceAliasCreation, done) => done(null, 'SUCCESS'));
+  mockUser.resendConfirmationCode.mockImplementation(done => done(null, {}));
+  await expect(auth.confirmSignUp(' sample@example.test ', ' 123456 ')).resolves.toBeUndefined();
+  expect(mockUser.confirmRegistration).toHaveBeenCalledWith('123456', false, expect.any(Function));
+  await expect(auth.resendSignUpCode(' sample@example.test ')).resolves.toBeUndefined();
+  expect(mockUser.resendConfirmationCode).toHaveBeenCalledTimes(1);
+});
+
+test('surfaces disabled self-registration and preserves Cognito password and verification errors', async () => {
+  const auth = await loadAuth();
+  mockSignUp.mockImplementation((_email, _password, _attributes, _validation, done) => done(new Error('SignUp is not permitted for this user pool')));
+  await expect(auth.signUp('sample@example.test', 'Password-example-42')).rejects.toThrow('Account creation is disabled');
+  const passwordError = new Error('Password does not meet the configured policy.');
+  mockSignUp.mockImplementation((_email, _password, _attributes, _validation, done) => done(passwordError));
+  await expect(auth.signUp('sample@example.test', 'weak')).rejects.toBe(passwordError);
+  const codeError = new Error('Invalid verification code.');
+  mockUser.confirmRegistration.mockImplementation((_code, _forceAliasCreation, done) => done(codeError));
+  await expect(auth.confirmSignUp('sample@example.test', 'wrong')).rejects.toBe(codeError);
+  mockUser.resendConfirmationCode.mockImplementation(done => done(codeError));
+  await expect(auth.resendSignUpCode('sample@example.test')).rejects.toBe(codeError);
 });
