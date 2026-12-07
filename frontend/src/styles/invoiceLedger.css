@@ -1113,14 +1113,15 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .app-tools .theme-select select { min-height: 44px; width: 7.3rem; padding: .5rem .65rem; background: var(--surface); border-color: var(--line); font-size: .88rem; }
   .app-sidebar { gap: 1.25rem; }
   .app-sidebar > .sidebar-brand { margin-bottom: .5rem; }
-  .case-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.25rem; margin-bottom: 1.5rem; }
+  .case-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem 1.5rem; margin-bottom: 1.5rem; }
+  .case-toolbar > div:first-child { flex: 1 1 19rem; min-width: 0; }
   .case-toolbar h1 { font-size: 2rem; line-height: 1.2; margin-top: .35rem; }
   .case-toolbar .eyebrow { font-size: .75rem; letter-spacing: .1em; }
   .case-toolbar .muted { max-width: 45rem; font-size: .95rem; line-height: 1.6; margin-top: .5rem; }
-  .case-toolbar > .case-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center;
-    gap: .65rem; width: 100%; padding: .85rem; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+  .case-toolbar > .case-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+    flex: 0 1 auto; min-width: 0; max-width: 100%; gap: .65rem; width: auto; padding: 0; border: 0; border-radius: 0; background: transparent; }
   .case-toolbar-actions > .case-create { min-height: 44px; padding: .55rem .9rem; font-size: .88rem; border-radius: 9px; flex: 0 0 auto; }
-  .case-toolbar .case-desktop-actions { flex: 1 1 35rem; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .case-toolbar .case-desktop-actions { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; align-items: center; }
   .case-desktop-actions > button { min-height: 44px; padding: .55rem .8rem; font-size: .88rem; border-radius: 9px; border-color: var(--line); }
   .case-desktop-actions > button:not(:disabled):hover { border-color: var(--border-strong); }
 }
