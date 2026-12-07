@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^us-east-1_[A-Za-z0-9]+$')][string]$ExternalCognitoPoolId,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9]{8,128}$')][string]$ExternalCognitoClientId,
     [string]$ArtifactBucket, [switch]$ResolveS3,
-    [ValidatePattern('^https://[a-zA-Z0-9.-]+(:[0-9]+)?$')][string]$FrontendOrigin = 'https://mybillers.netlify.app',
+    [ValidatePattern('^https://[a-zA-Z0-9.-]+(:[0-9]+)?$')][string]$FrontendOrigin = 'https://nyaydesk.netlify.app',
     [switch]$ApprovedFreeAccount, [switch]$PreviewChangeset
 )
 $ErrorActionPreference = 'Stop'

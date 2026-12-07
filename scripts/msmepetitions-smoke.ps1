@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$Profile,
     [ValidatePattern('^msmepetitions-[a-z0-9-]{1,100}$')][string]$Stack = 'msmepetitions-stack',
     [string]$IdToken,
-    [ValidatePattern('^https://[a-zA-Z0-9.-]+(:[0-9]+)?$')][string]$FrontendOrigin = 'https://mybillers.netlify.app'
+    [ValidatePattern('^https://[a-zA-Z0-9.-]+(:[0-9]+)?$')][string]$FrontendOrigin = 'https://nyaydesk.netlify.app'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'invoice-ledger-aws.ps1')

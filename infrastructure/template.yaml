@@ -5,7 +5,7 @@ Description: InvoiceLedger regional REST API and private application origins
 Parameters:
   InvoiceLedgerNetlifyOrigin:
     Type: String
-    Default: https://mybillers.netlify.app
+    Default: https://nyaydesk.netlify.app
     AllowedPattern: '^https://[a-z0-9-]+\.netlify\.app$'
   InvoiceLedgerSuffix:
     Type: String

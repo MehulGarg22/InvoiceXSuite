@@ -14,7 +14,7 @@ Parameters:
     AllowedPattern: '^[a-z0-9]{8,128}$'
   FrontendOrigin:
     Type: String
-    Default: https://mybillers.netlify.app
+    Default: https://nyaydesk.netlify.app
     AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$'
 Rules:
   RegionRequired:
@@ -123,6 +123,7 @@ Resources:
     Type: AWS::Serverless::Api
     Properties:
       Name: !Sub 'msmepetitions-api-${Suffix}'
+      AlwaysDeploy: true
       StageName: prod
       EndpointConfiguration: REGIONAL
       Cors:

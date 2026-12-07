@@ -4,7 +4,7 @@ param(
     [string]$ExternalCognitoPoolId, [string]$ExternalCognitoClientId,
     [switch]$CreateUserPool, [switch]$EnableSelfSignup,
     [string]$ArtifactBucket, [switch]$ResolveS3,
-    [ValidatePattern('^https://[a-z0-9-]+\.netlify\.app$')][string]$FrontendOrigin = 'https://mybillers.netlify.app',
+    [ValidatePattern('^https://[a-z0-9-]+\.netlify\.app$')][string]$FrontendOrigin = 'https://nyaydesk.netlify.app',
     [Parameter(Mandatory)][ValidatePattern('^[^\s@]+@[^\s@]+\.[^\s@]+$')][string]$GmailAccount,
     [switch]$Execute, [switch]$ApprovedFreeAccount, [string]$Wheelhouse
 )

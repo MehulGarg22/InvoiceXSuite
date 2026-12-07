@@ -20,7 +20,7 @@ The remaining sections are for the administrator or the AI assisting with an acc
 - The target must be an active Free account with positive unexpired credits, in **us-east-1**. The scripts verify this immediately before mutation. Free credits do not guarantee every resource is free; review the SAM change sets.
 - Use an existing public Cognito pool/client in the target account, with `ALLOW_USER_SRP_AUTH` and refresh-token support, or explicitly choose `-CreateUserPool`. `-EnableSelfSignup` is optional with a new pool. Existing users/passwords are not migrated. Create/verify a new user and retain the ZIPs so every owner can restore their own data into their new `sub`.
 - Supply an existing private `invoice-ledger-*` artifact bucket in us-east-1, or choose `-ResolveS3` to let SAM create its managed artifact bucket after approval. All case application resources use the `msmepetitions-*` namespace. The InvoiceLedger template remains unchanged.
-- Choose a Netlify HTTPS origin accepted by the existing InvoiceLedger template; the default is `https://mybillers.netlify.app`. Review the official Gmail account value. New Cognito pools use the service's password policy; account migration does not copy the old pool's policy or users.
+- Choose a Netlify HTTPS origin accepted by the existing InvoiceLedger template; the default is `https://nyaydesk.netlify.app`. Review the official Gmail account value. New Cognito pools use the service's password policy; account migration does not copy the old pool's policy or users.
 
 ## Plan, approve, execute
 
