@@ -220,9 +220,11 @@ def test_pdf_worker_extracts_labeled_fields():
 
 def test_session_rest_auth_and_tenant_identity(services):
     assert require_owner(event("GET", "/api/session", claims=token("owner-b"))) == "owner-b"
+    for expiry in (time.time() + 300, str(time.time() + 300), format(time.time() + 300, '.12e')):
+        assert require_owner(event('GET', '/api/session', claims=token('owner-b', exp=expiry))) == 'owner-b'
     assert invoke("session", "GET", "/api/session", 200, query={"userId": "owner-b"}) == {"owner": "owner-a"}
     for bad in ({}, token(token_use="access", client_id=CLIENT), token(aud="other"), token(exp=True),
-                token(exp="1"), token(sub=""), token(sub="a/b")):
+                token(exp="1"), token(exp="NaN"), token(exp="Infinity"), token(exp="invalid"), token(sub=""), token(sub="a/b")):
         invoke("session", "GET", "/api/session", 401, claims=bad)
 
 

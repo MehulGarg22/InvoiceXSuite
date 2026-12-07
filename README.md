@@ -4,11 +4,7 @@ InvoiceLedger is a private, multi-user workspace for invoices and expense bills.
 
 ## Start locally
 
-Open two PowerShell windows from the inner checkout at `D:\project\InvoiceLedger\backend`.
-
-```powershell
-./scripts/invoice-ledger-local-backend.ps1
-```
+From the inner checkout at `D:\project\InvoiceLedger\backend`, start the frontend in one PowerShell window.
 
 ```powershell
 Set-Location frontend
@@ -16,7 +12,9 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Open `http://localhost:3000`. CRA proxies API and signed file requests to `localhost:8000`. The local backend uses memory and resets on restart. The approved deployed environment uses CloudX Suite Cognito.
+Open `http://localhost:3000` and sign in with Cognito. The start command reads the deployed pool, public app client, and API URL from the gitignored `frontend/.env.production.local`. The localhost CRA server forwards API calls and signed-file requests to the deployed AWS services in `us-east-1`. Edits affect the signed-in AWS workspace.
+
+For isolated testing with throwaway data, start `./scripts/invoice-ledger-local-backend.ps1` from the project root and run `npm.cmd run start:local` in `frontend`. Playwright starts both local processes automatically.
 
 ## Verify locally
 

@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "start": "react-scripts start",
+    "start": "node scripts/start-hosted.cjs",
+    "start:local": "react-scripts start",
     "build": "react-scripts build",
     "typecheck": "tsc --noEmit",
     "test": "react-scripts test",

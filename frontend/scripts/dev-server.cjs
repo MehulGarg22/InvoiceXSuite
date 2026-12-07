@@ -1,16 +1,24 @@
 const paths = require('react-scripts/config/paths');
+const proxySignedStorage = require('./signed-storage-proxy.cjs');
 
 module.exports = function devServer(proxy) {
   if (process.env.HOST !== 'localhost') throw new Error('Use HOST=localhost for the local InvoiceLedger workspace.');
   const testPort = process.env.INVOICE_LEDGER_E2E_BACKEND_PORT;
   if (testPort && (!/^\d+$/.test(testPort) || +testPort < 1 || +testPort > 65535)) throw new Error('Invalid local API port.');
-  const target = testPort ? 'http://127.0.0.1:' + testPort : proxy[0].target;
+  const hosted = process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV === 'true';
+  const api = hosted ? new URL(process.env.REACT_APP_BASE_URL) : null;
+  if (api && !/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com\/prod\/?$/.test(api.href)) {
+    throw new Error('The hosted development proxy requires the regional InvoiceLedger prod API.');
+  }
+  const target = api?.origin ?? (testPort ? 'http://127.0.0.1:' + testPort : proxy[0].target);
+  const route = { context: ['/api'], target, changeOrigin: true };
+  if (api) route.pathRewrite = { '^/api': api.pathname.replace(/\/+$/, '') + '/api' };
   return {
     allowedHosts: ['localhost'],
     static: { directory: paths.appPublic, publicPath: '/' },
     historyApiFallback: true,
     client: { overlay: { errors: true, warnings: false } },
-    proxy: [{ context: ['/api'], target, changeOrigin: true }],
+    proxy: [route],
     setupMiddlewares(middlewares) {
       middlewares.unshift({ name: 'invoice-ledger-local-origin', middleware(req, res, next) {
         const origin = req.headers.origin;
@@ -21,6 +29,7 @@ module.exports = function devServer(proxy) {
         }
         next();
       } });
+      if (hosted) middlewares.splice(1, 0, { name: 'invoice-ledger-signed-storage', middleware: proxySignedStorage });
       return middlewares;
     },
   };

@@ -64,3 +64,36 @@ test('downloads a blob without forwarding the API authorization header', async (
   expect(await assets.download('asset')).toBe(blob);
   expect(get).toHaveBeenCalledWith(url, { responseType: 'blob', signal: undefined });
 });
+
+test('uses the localhost proxy while keeping Cognito auth in hosted development', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousHosted = process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV;
+  const previousLocal = process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT;
+  const host = 'invoice-ledger-data-example.s3.us-east-1.amazonaws.com';
+  const path = '/users/example/logo.png?X-Amz-Signature=example&X-Amz-Credential=key%2Fdate';
+  let hosted: typeof import('./api');
+  try {
+    Object.assign(process.env, {
+      NODE_ENV: 'development',
+      REACT_APP_INVOICE_LEDGER_HOSTED_DEV: 'true',
+      REACT_APP_INVOICE_LEDGER_DEVELOPMENT: 'false',
+    });
+    jest.isolateModules(() => { hosted = require('./api'); });
+    request.mockResolvedValueOnce({ status: 200, data: { url: 'https://' + host + path } });
+    get.mockResolvedValueOnce({ data: new Blob(['value']) });
+    await hosted!.assets.download('asset');
+    expect(request.mock.calls[0][0]).toMatchObject({
+      url: '/api/assets/asset/download',
+      headers: { Authorization: 'Bearer id-token' },
+    });
+    expect(get).toHaveBeenCalledWith('/__invoice-ledger/storage/' + host + path, {
+      responseType: 'blob', signal: undefined,
+    });
+  } finally {
+    Object.assign(process.env, { NODE_ENV: previousNodeEnv });
+    if (previousHosted === undefined) delete process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV;
+    else process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV = previousHosted;
+    if (previousLocal === undefined) delete process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT;
+    else process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT = previousLocal;
+  }
+});

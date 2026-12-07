@@ -8,7 +8,8 @@ import {
 } from '../models/invoice';
 
 export const development = process.env.NODE_ENV === 'development' && process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT === 'true';
-const apiBase = () => development ? '' : (process.env.REACT_APP_BASE_URL ?? '').replace(/\/+$/, '');
+const hostedDevelopment = process.env.NODE_ENV === 'development' && process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV === 'true';
+const apiBase = () => development || hostedDevelopment ? '' : (process.env.REACT_APP_BASE_URL ?? '').replace(/\/+$/, '');
 const knownError: Record<number, string> = {
   401: 'Sign in to continue.', 403: 'Access denied.', 404: 'That record was not found.',
   409: 'This record changed. Reload and try again.', 413: 'The request exceeds the supported size.',
@@ -25,7 +26,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
   if (!/^\/[a-z0-9]/i.test(path) || path.includes('\\')) throw new Error('Invalid InvoiceLedger API path.');
   const base = apiBase();
-  if (!development && !base) throw new Error('Configure the InvoiceLedger API URL.');
+  if (!development && !hostedDevelopment && !base) throw new Error('Configure the InvoiceLedger API URL.');
   const headers: Record<string, string> = {};
   if (!development) {
     const token = (await getSession())?.getIdToken().getJwtToken();
@@ -105,7 +106,7 @@ function signedUrl(value: string) {
       !/^invoice-ledger-[a-z0-9-]+\.s3\.us-east-1\.amazonaws\.com$/.test(url.hostname)) {
     throw new Error('The file URL is outside InvoiceLedger storage.');
   }
-  return url.href;
+  return hostedDevelopment ? '/__invoice-ledger/storage/' + url.hostname + url.pathname + url.search : url.href;
 }
 
 export async function sendFile(upload: Upload, blob: Blob) {

@@ -13,4 +13,6 @@ The React and TypeScript CRA client uses HashRouter, Axios, Zod, React Hook Form
 
 The advocate expense bill is the default of six templates. React PDF builds searchable A4 or Letter output with linked contact fields, optional branded images and continued line-item tables. PDF.js renders it in the browser and audits blank pages. Monetary input is stored as decimal strings and calculated in integer minor units.
 
-The loopback server runs the nine Lambda route groups with memory stores. CRA uses `localhost:3000` and proxies to `localhost:8000`. Browser drafts are stored by verified owner and document ID. Sign-out removes that owner's cached edits.
+For hosted local development, CRA on `localhost:3000` forwards authenticated API requests and signed-file requests to the deployed API Gateway and private S3 storage in `us-east-1`. The browser signs in to Cognito and requests the API through its localhost origin.
+
+For isolated development and Playwright, CRA forwards API requests to the Python loopback server on `localhost:8000`. The loopback server runs the nine Lambda route groups with memory stores. Browser drafts are stored by verified owner and document ID. Sign-out removes that owner's cached edits.

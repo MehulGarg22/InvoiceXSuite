@@ -156,3 +156,16 @@ Phase 2 is complete. Phase 3 was approved and its final status appears below.
 - Final results were 69 passing backend tests, 17 passing Jest tests, a clean TypeScript check, and 6 passing Playwright scenarios on localhost:3000 and localhost:8000. SAM lint passed in us-east-1. The build script and standalone verifier passed for ten Linux x86-64 Python 3.13 ZIPs and 42 REST API routes.
 - The owner runs `npm run build` manually from `frontend`. No production frontend build or AWS mutation took place. Deployed Cognito and AWS smoke checks remain for a separately approved Free-plan deployment. See [Deployment](invoice-ledger-deployment.md) and the [release checklist](invoice-ledger-checklist.md).
 
+## One-command local development
+
+- `npm.cmd start` from `frontend` runs the React workspace on `http://localhost:3000` and uses its deployed API and private S3 storage in `us-east-1`. The launcher reads public client settings from the gitignored `frontend/.env.production.local`. Cognito sign-in uses the real per-user workspace.
+- `npm.cmd run start:local` uses the in-memory Python backend on port 8000. Playwright starts both isolated services.
+- Hosted verification returned HTTP 200 for the React shell with port 8000 unbound. An unauthenticated request through `/api/session` reached API Gateway and received its Cognito 401. TypeScript, all 18 Jest tests, and all six isolated Playwright scenarios passed. A mocked S3 relay verified that signed paths and upload headers were preserved.
+- Live verification used unauthenticated requests. No AWS resources were changed and no production frontend build ran.
+
+## Localhost authenticated session investigation
+
+- Reproduced the signed-in localhost failure. Cognito issues an unexpired ID token for the deployed pool and public client. Both raw and Bearer authorization headers reach the expected session Lambda and receive its 401 response.
+- Prepared a shared auth change accepting finite decimal and exponent-form numeric expiry claims. Existing integer expiry values remain supported. Regression checks reject expired, boolean, non-finite, and malformed values. The live authorizer expiry representation remains unverified.
+- Full backend suite passed with 69 tests and the existing legacy fixture warning. Linux Python 3.13 packaging and artifact verification passed for nine functions, one layer, and 42 routes. SAM lint passed.
+- Deployment was blocked at artifact upload because the ddg AWS session expired. The other authenticated profile is root and was excluded. No stack change was applied. Refresh the ddg non-root session, prepare and inspect the stack change set, then deploy and verify the existing browser session before declaring this issue resolved.

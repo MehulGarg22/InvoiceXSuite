@@ -23,7 +23,7 @@ export default defineConfig({
       url: 'http://localhost:' + backendPort + '/api/session', reuseExistingServer: false, timeout: 90_000,
     },
     {
-      command: 'npm start', url: frontendUrl,
+      command: 'npm run start:local', url: frontendUrl,
       env: { BROWSER: 'none', HOST: 'localhost', PORT: frontendPort, INVOICE_LEDGER_E2E_BACKEND_PORT: backendPort, REACT_APP_INVOICE_LEDGER_DEVELOPMENT: 'true' }, reuseExistingServer: false, timeout: 180_000,
     },
   ],

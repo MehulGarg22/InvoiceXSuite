@@ -3,6 +3,7 @@
 import os
 import re
 import time
+from decimal import Decimal, InvalidOperation
 from hmac import compare_digest
 
 SUBJECT = re.compile(r"[a-zA-Z0-9_-]{1,128}")
@@ -24,8 +25,9 @@ def require_owner(event: dict) -> str:
     subject = claims.get("sub")
     expiry = claims.get("exp")
     try:
-        valid_expiry = type(expiry) in (int, str) and int(expiry) > time.time()
-    except ValueError:
+        expires = Decimal(str(expiry)) if type(expiry) in (int, float, str) else Decimal('NaN')
+        valid_expiry = expires.is_finite() and expires > Decimal(str(time.time()))
+    except InvalidOperation:
         valid_expiry = False
 
     if (
