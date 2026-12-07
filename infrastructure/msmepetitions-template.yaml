@@ -36,6 +36,20 @@ Resources:
       KeySchema:
         - {AttributeName: PK, KeyType: HASH}
         - {AttributeName: SK, KeyType: RANGE}
+  MsmepetitionsRecoveryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub 'msmepetitions-recovery-table-${Suffix}'
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: PK, AttributeType: S}
+        - {AttributeName: SK, AttributeType: S}
+      KeySchema:
+        - {AttributeName: PK, KeyType: HASH}
+        - {AttributeName: SK, KeyType: RANGE}
   MsmepetitionsCommon:
     Type: AWS::Serverless::LayerVersion
     Properties:
@@ -74,6 +88,37 @@ Resources:
               - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt MsmepetitionsLog.Arn
+  MsmepetitionsRecoveryLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub 'msmepetitions-recovery-${Suffix}'
+      RetentionInDays: 14
+  MsmepetitionsRecoveryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'msmepetitions-recovery-role-${Suffix}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: msmepetitions-recovery
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt MsmepetitionsRecoveryTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['USER#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt MsmepetitionsRecoveryLog.Arn
   MsmepetitionsApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -137,8 +182,51 @@ Resources:
         Restore:
           Type: Api
           Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup/restore, Method: POST}
+  MsmepetitionsRecovery:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'msmepetitions-recovery-${Suffix}'
+      Runtime: python3.13
+      Architectures: [x86_64]
+      Handler: lambda_function.lambda_handler
+      CodeUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-recovery-linux-x86_64.zip
+      Layers: [!Ref MsmepetitionsCommon]
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Ref FrontendOrigin
+      Events:
+        List:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries, Method: GET}
+        Create:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries, Method: POST}
+        Get:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: GET}
+        Update:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: PUT}
+        Delete:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: DELETE}
+        Backup:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries/backup, Method: GET}
+        Restore:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries/backup/restore, Method: POST}
 Outputs:
   MsmepetitionsApiUrl:
     Value: !Sub 'https://${MsmepetitionsApi}.execute-api.us-east-1.${AWS::URLSuffix}/prod'
   MsmepetitionsTableName:
     Value: !Ref MsmepetitionsTable
+  MsmepetitionsRecoveryTableName:
+    Value: !Ref MsmepetitionsRecoveryTable

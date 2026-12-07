@@ -862,3 +862,144 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .case-register p { orphans: 2; widows: 2; }
   .case-register, .case-register .case-kpis, .case-register .case-table { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Independent recovery register. */
+.recovery-register { min-width: 0; max-width: 100%; }
+.recovery-toolbar { align-items: flex-start; }
+.recovery-toolbar .eyebrow { display: flex; align-items: center; gap: .45rem; }
+.recovery-toolbar .muted { margin-top: .5rem; max-width: 35rem; }
+.recovery-toolbar-actions { justify-content: flex-end; }
+.recovery-desktop-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.recovery-toolbar .recovery-more { display: none; }
+.recovery-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; margin-bottom: 1.25rem; }
+.recovery-kpis > div { display: grid; gap: .4rem; min-width: 0; }
+.recovery-kpis span, .recovery-kpis small { color: var(--muted); font-size: .85rem; }
+.recovery-kpis strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.recovery-kpis > :nth-child(3) { background: var(--info-bg); border-color: var(--info); }
+.recovery-filters { margin-bottom: 1.2rem; }
+.recovery-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); align-items: end; gap: .8rem; }
+.recovery-print-choice { padding-top: .8rem; border-top: 1px solid var(--line); }
+.recovery-print-choice input { flex-shrink: 0; }
+.recovery-register .check { min-height: 44px; }
+.recovery-table-scroll { overflow: auto; width: 100%; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.recovery-table { width: 100%; min-width: 140rem; border-collapse: separate; border-spacing: 0; font-size: .88rem; }
+.recovery-table caption { text-align: left; padding: 1rem; font-weight: 700; color: var(--text); }
+.recovery-table th, .recovery-table td { padding: .85rem; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.recovery-table thead th { position: sticky; top: 0; z-index: 1; background: var(--subtle); }
+.recovery-table tbody tr:nth-child(even) { background: var(--subtle); }
+.recovery-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.recovery-table th:nth-child(2) { min-width: 15rem; }
+.recovery-table th:nth-child(5) { min-width: 26rem; }
+.recovery-client-name { display: block; color: var(--muted); font-weight: 400; font-size: .86rem; margin-bottom: .35rem; }
+.recovery-particulars, .recovery-excluded { display: block; font-weight: 400; margin-top: .2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recovery-excluded { color: var(--error); font-size: .8rem; }
+.recovery-status { display: inline-block; font-size: .82rem; padding: .25rem .6rem; border-radius: 999px; background: var(--chip); color: var(--text); border: 1px solid var(--border-strong); }
+.recovery-status[data-status='recovered'], .recovery-status[data-status='settled'] { background: var(--ok-bg); color: var(--ok); }
+.recovery-status[data-status='bounced'] { background: var(--error-bg); color: var(--error); }
+.recovery-history { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.recovery-history > li { display: grid; grid-template-columns: 6.5rem minmax(5rem, 1fr) auto; align-items: start; gap: .6rem; padding-bottom: .6rem; border-bottom: 1px solid var(--line); break-inside: avoid; }
+.recovery-history > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.recovery-history > li > * { min-width: 0; overflow-wrap: anywhere; }
+.recovery-row-actions { display: grid; gap: .6rem; min-width: 9rem; }
+.recovery-empty { display: grid; gap: .8rem; justify-items: center; border: 1px solid var(--line); border-radius: 14px; }
+.recovery-mobile-cards, .recovery-print-header { display: none; }
+.recovery-register :where(button, input, select, summary):focus-visible, .recovery-table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.recovery-form, .recovery-form fieldset, .recovery-form .field-grid > *, .recovery-print-choice { min-width: 0; }
+.recovery-form > fieldset { border: 0; padding: 0; margin: 0; }
+.recovery-form input, .recovery-form select, .recovery-form textarea { font-size: 16px; }
+.recovery-form .field-grid { align-items: end; }
+.recovery-payment { border: 1px solid var(--line); border-left: 3px solid var(--info); border-radius: 12px; background: var(--subtle); padding: 1rem; margin: 0; }
+.recovery-payment legend { background: var(--info-bg); color: var(--info); padding: .2rem .6rem; border-radius: 999px; font-weight: 600; }
+.recovery-fee-section, .recovery-petition-picker { border: 1px solid var(--line); background: var(--subtle); padding: 1rem; border-radius: 12px; }
+.recovery-form-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.recovery-form-totals > p { background: var(--info-bg); border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
+.recovery-form-totals strong { display: block; margin-top: .3rem; overflow-wrap: anywhere; }
+.recovery-linked { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+@media (max-width: 900px) {
+  .recovery-register { padding: 1.25rem 1rem 2rem; }
+  .recovery-toolbar { display: grid; gap: 1rem; }
+  .recovery-toolbar > .recovery-toolbar-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+  .recovery-toolbar .recovery-desktop-new, .recovery-toolbar .recovery-desktop-actions { display: none; }
+  .recovery-toolbar .recovery-more { display: inline-flex; }
+  .recovery-toolbar .eyebrow { display: none; }
+  .recovery-register button, .recovery-form button, .recovery-payment-details > summary, .recovery-fee-details > summary { min-height: 44px; }
+  .recovery-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .recovery-kpis .panel { padding: .85rem; }
+  .recovery-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recovery-table-scroll { display: none; }
+  .recovery-mobile-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+  .recovery-mobile-cards > li { min-width: 0; padding: 1rem; border-radius: 15px; overflow-wrap: anywhere; }
+  .recovery-mobile-cards header { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: 1rem; font-size: .85rem; }
+  .recovery-mobile-cards h2 { font-size: 1.1rem; line-height: 1.5; }
+  .recovery-card-meta, .recovery-card-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0; }
+  .recovery-card-meta dt, .recovery-card-totals dt { font-size: .82rem; color: var(--muted); }
+  .recovery-card-meta dd, .recovery-card-totals dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; }
+  .recovery-card-totals { background: var(--subtle); padding: .8rem; border: 1px solid var(--line); border-radius: 10px; }
+  .recovery-card-totals > div { min-width: 0; }
+  .recovery-card-remaining { grid-column: 1 / -1; color: var(--info); font-weight: 600; }
+  .recovery-payment-details, .recovery-fee-details { border-top: 1px solid var(--line); padding-block: .5rem; }
+  .recovery-payment-details > summary, .recovery-fee-details > summary { align-content: center; font-weight: 600; }
+  .recovery-history > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .4rem; padding-block: .6rem; }
+  .recovery-history > li > :nth-child(2) { grid-column: 1; }
+  .recovery-history > li > :last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; }
+  .recovery-row-actions { grid-template-columns: minmax(0, 1fr) auto; min-width: 0; margin-top: .75rem; }
+  .recovery-mobile-cards .recovery-row-actions button { min-width: 0; white-space: normal; }
+}
+@media (max-width: 600px) {
+  .recovery-filter-grid, .recovery-form .field-grid, .recovery-form-totals { grid-template-columns: minmax(0, 1fr); }
+  .recovery-form-dialog { max-width: calc(100vw - 1rem); }
+  .recovery-payment { padding: .8rem; }
+  .recovery-filters { padding: .85rem; }
+}
+@media print {
+  @page msme-recovery-report { size: A3 landscape; margin: 12mm 10mm 16mm;
+    @bottom-left { content: 'MSME Recovery | Recovery register'; font: 8pt Arial, sans-serif; color: #52627b; }
+    @bottom-right { content: 'Page ' counter(page) ' of ' counter(pages); font: 8pt Arial, sans-serif; color: #52627b; }
+  }
+  html:has(.recovery-register), body:has(.recovery-register), body:has(.recovery-register) #root,
+  body:has(.recovery-register) .workspace, body:has(.recovery-register) .workspace-content { page: msme-recovery-report; height: auto; min-height: 0; max-height: none; overflow: visible; background: white !important; color-scheme: light; }
+  body:has(.recovery-register) { margin: 0; }
+  body:has(.recovery-register) .workspace, body:has(.recovery-register) .workspace-content { display: block; margin: 0; width: 100%; }
+  body:has(.recovery-register) > :not(#root), body:has(.recovery-register) .workspace > :not(.workspace-content), body:has(.recovery-register) .workspace-content > :not(.recovery-register),
+  .recovery-toolbar, .recovery-filters, .recovery-register .notice, .recovery-actions-column, .recovery-mobile-cards { display: none !important; }
+  .recovery-register { padding: 0; margin: 0; width: 100%; max-width: none; color: #17243b; font: 9pt/1.45 Ledger, Arial, sans-serif; }
+  .recovery-register[data-include-fees='false'] .recovery-internal { display: none !important; }
+  .recovery-print-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3mm 10mm; border-bottom: 1.5pt solid #263d5e; padding-bottom: 5mm; margin-bottom: 5mm; break-inside: avoid; break-after: avoid; }
+  .recovery-print-header > :nth-child(2) { align-self: end; text-align: right; font-size: 8pt; }
+  .recovery-print-header h2 { font-size: 24pt; color: #172b49; margin-block: 2mm; }
+  .recovery-print-header h3 { font-size: 14pt; color: #172b49; }
+  .recovery-print-scope { grid-column: 1 / -1; font-size: 8pt; }
+  .recovery-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm; margin-bottom: 5mm; break-inside: avoid; }
+  .recovery-register[data-include-fees='true'] .recovery-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .recovery-kpis > .panel { padding: 3mm; border: .5pt solid #c8d1dd; border-radius: 0; background: #f5f7fa !important; color: #17243b; }
+  .recovery-kpis span, .recovery-kpis small { font-size: 8pt; color: #52627b; }
+  .recovery-kpis strong { color: #172b49; font-size: 12pt; }
+  .recovery-table-scroll { display: block; overflow: visible; max-height: none; border: 0; border-radius: 0; }
+  .recovery-table { min-width: 0; width: 100%; border-collapse: collapse; font-size: 8.5pt; color: #17243b; }
+  .recovery-table caption { padding: 0 0 3mm; color: #172b49; }
+  .recovery-table th, .recovery-table td { padding: 2.5mm 2mm; border: 0; border-bottom: .6pt solid #d4dce6; background: white; color: #17243b; }
+  .recovery-table thead { display: table-header-group; }
+  .recovery-table thead th { position: static; min-width: 0; border-block: 1pt solid #aebdce; background: #edf1f6; font-size: 8pt; }
+  .recovery-table tbody tr:nth-child(even) > * { background: #f7f9fc; }
+  .recovery-table tr { break-inside: avoid; }
+  .recovery-table th:nth-child(2) { width: 15%; }
+  .recovery-table th:nth-child(5) { width: 30%; }
+  .recovery-table .recovery-history > li { grid-template-columns: 19mm minmax(20mm, 1fr) auto; gap: 2mm; }
+  .recovery-table .recovery-history > li > :nth-child(n) { grid-column: auto; grid-row: auto; }
+  .recovery-status { padding: 0; border: 0; background: transparent !important; color: #17243b !important; }
+  .recovery-client-name, .recovery-excluded { color: #52627b; font-size: 7.5pt; }
+  .recovery-register { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+@media (max-width: 900px) { .recovery-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media print {
+  .recovery-register { --surface: #fff; --subtle: #f7f9fc; --text: #17243b; --muted: #52627b; --line: #d4dce6; --border-strong: #aebdce; background: white !important; }
+  .recovery-register .recovery-table-scroll { background: white !important; }
+  .recovery-register .recovery-kpis, .recovery-register[data-include-fees='true'] .recovery-kpis { grid-template-columns: repeat(auto-fit, minmax(30mm, 1fr)); }
+  .recovery-register .recovery-kpis > .panel { grid-column: auto; }
+  /* A party may have hundreds of payments: split its history across pages,
+     while keeping each individual payment together and repeating the headings. */
+  .recovery-register .recovery-table tr { break-inside: auto; page-break-inside: auto; }
+  .recovery-register .recovery-history { display: block; }
+  .recovery-register .recovery-history > li { break-inside: avoid; page-break-inside: avoid; margin-bottom: 2mm; }
+}

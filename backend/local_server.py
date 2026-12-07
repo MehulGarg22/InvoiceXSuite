@@ -60,6 +60,8 @@ class Workspace:
         self.repo, self.files = Memory(), LocalFiles()
         from invoice_ledger_common.msmepetitions import ROUTES as case_routes, dispatch as case_dispatch
         self.case_routes, self.case_dispatch = case_routes, case_dispatch
+        from invoice_ledger_common.msmerecoveries import ROUTES as recovery_routes, dispatch as recovery_dispatch
+        self.recovery_routes, self.recovery_dispatch, self.recovery_repo = recovery_routes, recovery_dispatch, Memory()
         self.routes = {}
         for domain in DOMAINS:
             path = Path(__file__).parent / "lambdas" / f"invoice-ledger-{domain}" / "lambda_function.py"
@@ -170,7 +172,7 @@ def handler_for(workspace):
                     return self.respond(status, data, headers)
                 subject = self.headers.get("X-Invoice-Ledger-Dev-User", DEFAULT_SUBJECT)
                 route = next((
-                    (template, params) for entry in {**workspace.routes, **workspace.case_routes}
+                    (template, params) for entry in {**workspace.routes, **workspace.case_routes, **workspace.recovery_routes}
                     for method, template in [entry.split(" ", 1)]
                     if method == self.command and (params := http.path_match(template, url.path)) is not None
                 ), (None, None))
@@ -182,8 +184,9 @@ def handler_for(workspace):
                         "sub": subject, "aud": CLIENT, "token_use": "id", "exp": int(time.time()) + 300,
                     }}},
                 }
-                with http.use_stores(workspace.repo, workspace.files):
-                    result = workspace.case_dispatch(event) if url.path.startswith("/api/msmepetitions/") else http.dispatch(event, workspace.routes)
+                is_recovery = url.path == "/api/msmepetitions/recoveries" or url.path.startswith("/api/msmepetitions/recoveries/")
+                with http.use_stores(workspace.recovery_repo if is_recovery else workspace.repo, workspace.files):
+                    result = workspace.recovery_dispatch(event) if is_recovery else workspace.case_dispatch(event) if url.path.startswith("/api/msmepetitions/") else http.dispatch(event, workspace.routes)
                 if self.command == "OPTIONS" and result["statusCode"] == 204:
                     result["headers"]["Access-Control-Allow-Headers"] += ", X-Invoice-Ledger-Dev-User"
                 self.respond(result["statusCode"], result["body"].encode(), result["headers"])

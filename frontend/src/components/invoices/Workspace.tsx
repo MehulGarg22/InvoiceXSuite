@@ -3,7 +3,7 @@ import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Scale, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
+import { Menu, Scale, Banknote, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -127,6 +127,7 @@ export function Workspace() {
       <nav aria-label="Document navigation">
         <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
+        <Link to="/recoveries" aria-current={route.pathname === '/recoveries' ? 'page' : undefined}><Banknote size={19} />MSME Recovery</Link>
       </nav>
       <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">

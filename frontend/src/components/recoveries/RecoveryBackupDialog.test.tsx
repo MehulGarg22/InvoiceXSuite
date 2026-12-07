@@ -1,0 +1,31 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import sample from './recovery-parity.json';
+import { RecoveryBackupDialog } from './RecoveryBackupDialog';
+import { recoveryApi } from './recoveryApi';
+import { inspectRecoveryArchive, restoreRecoveryArchive } from './recoveryArchive';
+jest.mock('./recoveryApi', () => ({ recoveryApi: { backup: jest.fn() } }));
+jest.mock('./recoveryArchive', () => ({ exportRecoveryArchive: jest.fn(), inspectRecoveryArchive: jest.fn(), restoreBatches: jest.fn(), restoreRecoveryArchive: jest.fn() }));
+jest.mock('../../services/api', () => ({ errorText: (e: Error) => e.message, downloadBlob: jest.fn() }));
+beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open',''); }; HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; });
+test('requires explicit confirmation and resets it when changing the restore mode', async () => {
+  const restored=jest.fn().mockResolvedValue(undefined);
+  (inspectRecoveryArchive as jest.Mock).mockResolvedValue({ schemaVersion:1, createdAt:sample.createdAt, recoveries:[sample] });
+  (restoreRecoveryArchive as jest.Mock).mockResolvedValue({ restored:1,skipped:0 });
+  render(<RecoveryBackupDialog close={jest.fn()} restored={restored} />);
+  fireEvent.change(screen.getByLabelText('Restore Backup from ZIP'), { target:{files:[new File(['synthetic'],'example.zip')]} });
+  await screen.findByLabelText('What should happen to existing recoveries?');
+  const button=screen.getByRole('button',{name:'Restore Backup from ZIP'}) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('I want to restore these recoveries to my current account.'));
+  fireEvent.change(screen.getByLabelText('What should happen to existing recoveries?'),{target:{value:'replace'}});
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('I want to restore these recoveries to my current account.')); fireEvent.click(button);
+  await waitFor(()=>expect(restored).toHaveBeenCalledTimes(1)); expect(restoreRecoveryArchive).toHaveBeenCalledWith(expect.anything(),'replace',expect.any(Function));
+});
+test('shows file errors and never starts a restore for a damaged backup', async () => {
+  (inspectRecoveryArchive as jest.Mock).mockRejectedValue(new Error('The backup file is damaged. Choose another copy.'));
+  render(<RecoveryBackupDialog close={jest.fn()} restored={jest.fn()} />);
+  fireEvent.change(screen.getByLabelText('Restore Backup from ZIP'), {target:{files:[new File(['synthetic'],'bad.zip')]}});
+  expect((await screen.findByRole('alert')).textContent).toContain('damaged'); expect(restoreRecoveryArchive).not.toHaveBeenCalled();
+  expect(recoveryApi.backup).not.toHaveBeenCalled();
+});

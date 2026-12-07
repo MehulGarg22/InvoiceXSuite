@@ -31,4 +31,4 @@ $argsList = @('deploy','--template-file',$template,'--stack-name',$Stack,'--prof
 if ($ArtifactBucket) { $argsList += @('--s3-bucket',$ArtifactBucket) } else { $argsList += '--resolve-s3' }
 if ($PreviewChangeset) { $argsList += @('--no-execute-changeset','--no-confirm-changeset') } else { $argsList += '--confirm-changeset' }
 & sam @argsList
-if ($LASTEXITCODE) { throw 'MSME Petitions deployment failed.' }
+if ($LASTEXITCODE) { throw 'MSME Petitions and Recovery deployment failed.' }

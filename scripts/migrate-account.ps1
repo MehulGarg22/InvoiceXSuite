@@ -17,7 +17,7 @@ if (!$CreateUserPool -and ($ExternalCognitoPoolId -notmatch '^us-east-1_[A-Za-z0
 if ($CreateUserPool -and ($ExternalCognitoPoolId -or $ExternalCognitoClientId)) { throw 'Choose existing Cognito or new Cognito, not both.' }
 $invoiceStack = "invoice-ledger-$Suffix"
 $caseStack = "msmepetitions-$Suffix"
-Write-Output "Plan: build Linux artifacts, deploy $invoiceStack and $caseStack in us-east-1, print Netlify settings, run read-only smoke checks. Source account is never deleted."
+Write-Output "Plan: build Linux artifacts, deploy $invoiceStack and $caseStack in us-east-1, include Petitions + Recovery, print Netlify settings, run read-only smoke checks. Source account is never deleted."
 if (!$Execute) { Write-Output 'No AWS calls or mutations performed. Review the runbook, obtain owner approval, then add Execute and ApprovedFreeAccount.'; return }
 if (!$ApprovedFreeAccount) { throw 'Explicit owner approval is required before migration.' }
 . (Join-Path $PSScriptRoot 'invoice-ledger-aws.ps1')
@@ -59,7 +59,7 @@ if ($ArtifactBucket) { $samArgs += @('--s3-bucket',$ArtifactBucket) } else { $sa
 & sam @samArgs
 if ($LASTEXITCODE) { throw 'InvoiceLedger target deployment failed. Source account is untouched; review the target stack before retrying.' }
 & (Join-Path $PSScriptRoot 'msmepetitions-deploy.ps1') -Profile $Profile -Stack $caseStack -Suffix $Suffix -ExternalCognitoPoolId $ExternalCognitoPoolId -ExternalCognitoClientId $ExternalCognitoClientId -ArtifactBucket $ArtifactBucket -ResolveS3:$ResolveS3 -FrontendOrigin $FrontendOrigin -ApprovedFreeAccount
-if ($LASTEXITCODE) { throw 'MSME Petitions target deployment failed.' }
+if ($LASTEXITCODE) { throw 'MSME Petitions / Recovery target deployment failed.' }
 $invoice = Get-InvoiceLedgerOutputs $invoiceStack $Profile
 $case = Invoke-InvoiceLedgerAws @('cloudformation','describe-stacks','--stack-name',$caseStack,'--output','json') $Profile | ConvertFrom-Json
 $caseUrl = ($case.Stacks[0].Outputs | Where-Object OutputKey -eq 'MsmepetitionsApiUrl').OutputValue
@@ -72,5 +72,5 @@ REACT_APP_MSME_PETITIONS_BASE_URL=$caseUrl
 REACT_APP_GMAIL_ACCOUNT=$GmailAccount
 "@
 & (Join-Path $PSScriptRoot 'invoice-ledger-smoke.ps1') -Profile $Profile -Stack $invoiceStack
-& (Join-Path $PSScriptRoot 'msmepetitions-smoke.ps1') -Profile $Profile -Stack $caseStack
-Write-Output 'Infrastructure is ready. The owner builds/publishes the frontend, verifies email/sign-in, then restores the two ZIPs as documented. No data was copied automatically.'
+& (Join-Path $PSScriptRoot 'msmepetitions-smoke.ps1') -Profile $Profile -Stack $caseStack -FrontendOrigin $FrontendOrigin
+Write-Output 'Infrastructure is ready. The owner builds/publishes the frontend, verifies email/sign-in, then restores the three ZIPs as documented. No data was copied automatically.'

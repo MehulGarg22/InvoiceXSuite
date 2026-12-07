@@ -17,8 +17,9 @@ def main():
         raise ValueError('Artifact output must be a regular project directory.')
     destination.mkdir(exist_ok=True)
     shutil.copyfile(source, destination / 'msmepetitions-common-linux-x86_64.zip')
-    with ZipFile(destination / 'msmepetitions-cases-linux-x86_64.zip', 'w', ZIP_DEFLATED) as archive:
-        archive.write(ROOT / 'backend/lambdas/msmepetitions-cases/lambda_function.py', 'lambda_function.py')
+    for domain in ('cases', 'recovery'):
+        with ZipFile(destination / f'msmepetitions-{domain}-linux-x86_64.zip', 'w', ZIP_DEFLATED) as archive:
+            archive.write(ROOT / f'backend/lambdas/msmepetitions-{domain}/lambda_function.py', 'lambda_function.py')
 
 if __name__ == '__main__':
     main()

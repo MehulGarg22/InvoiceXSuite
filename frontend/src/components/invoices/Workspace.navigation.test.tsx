@@ -27,14 +27,14 @@ async function open() {
 test('drawer exposes every sidebar action, traps a native modal, and dismisses on Escape with focus restored', async () => {
   const { button, drawer } = await open();
   expect(button.getAttribute('aria-expanded')).toBe('true'); expect(drawer.getAttribute('aria-modal')).toBe('true');
-  for (const name of ['Create a document', 'All documents', 'MSME Petitions', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
+  for (const name of ['Create a document', 'All documents', 'MSME Petitions', 'MSME Recovery', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
   expect(within(drawer).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button); expect(document.body.style.overflow).toBe('auto');
 });
-test.each([['Create a document', '/dashboard?action=new'], ['All documents', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
+test.each([['Create a document', '/dashboard?action=new'], ['All documents', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
   const { drawer } = await open();
   fireEvent.click(within(drawer).getByRole('link', { name }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByTestId('location').textContent).toBe(expected);

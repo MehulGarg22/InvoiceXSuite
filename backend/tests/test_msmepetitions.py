@@ -112,7 +112,8 @@ def test_template_route_and_iam_parity():
             path = line.split('Path: ', 1)[1].split(', Method:', 1)[0].strip("'\"")
             method = line.split('Method: ', 1)[1].rstrip('}').strip()
             routes.add(method + ' ' + path)
-    assert routes == set(ROUTES)
+    from invoice_ledger_common.msmerecoveries import ROUTES as recovery_routes
+    assert routes == set(ROUTES) | set(recovery_routes)
     assert 'dynamodb:Scan' not in template
     assert 'dynamodb:ConditionCheckItem' in template
     assert 'dynamodb:TransactWriteItems' not in template

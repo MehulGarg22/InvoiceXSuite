@@ -1,4 +1,4 @@
-# Move InvoiceLedger and MSME Petitions to a new AWS account
+# Move InvoiceLedger, MSME Petitions and MSME Recovery to a new AWS account
 
 Run this before the source account or its credits expire. Six months is a planning reminder, not a scheduled AWS operation. No recurring deployment, account deletion or automatic billing action is installed.
 
@@ -11,7 +11,7 @@ The remaining sections are for the administrator or the AI assisting with an acc
 ## Prepare a recoverable copy
 
 1. In the source account, download **Documents → Backup & restore** ZIP. It contains invoices, immutable revisions, original files, exported PDFs, logos, signatures and stamps. Inspect the ZIP in the existing restore screen. The existing InvoiceLedger restore supports at most 99 metadata records / 2 MiB per archive; that limit is unchanged. If your invoice archive exceeds it, resolve that limitation before relying on an account move. Do not delete the old account.
-2. Download **MSME Petitions → Backup & restore ZIP**. This archive contains `msmepetitions-backup.json` and a SHA-256 digest, up to 10,000 cases / 16 MiB expanded. It contains no owner/sub binding; the target API derives ownership from its verified Cognito ID token. Store both ZIPs privately, separately from source control. SHA-256 detects corruption; it is not encryption or a signature.
+2. Download **MSME Petitions → Backup & restore ZIP**. This archive contains `msmepetitions-backup.json` and a SHA-256 digest, up to 10,000 cases / 16 MiB expanded. It contains no owner/sub binding; the target API derives ownership from its verified Cognito ID token. Store these ZIPs privately, separately from source control. SHA-256 detects corruption; it is not encryption or a signature.
 3. Keep the tested source checkout, lockfiles and Linux Lambda ZIPs. Browser-local client entries/deletions and the preferred default-profile ID are not cross-device settings. Named default profiles themselves are included in InvoiceLedger presets. Rebuild local client entries from restored invoices or save them again.
 
 ## Prerequisites and review
@@ -38,7 +38,7 @@ The script builds and verifies **both** Linux artifact sets, validates both temp
 
 Update Netlify environment values and any manually maintained CSP `connect-src` to allow the target Cognito, both target API origins and presigned S3 endpoints. The owner runs the production frontend build and publishes it. Confirm sign-in, email verification, refresh and the new MSME route before restoring data. No script runs `npm run build`.
 
-## Restore the two workspaces
+## Restore the three workspaces
 
 1. Sign into the **new** account. Open **Documents → Backup & restore**, inspect the InvoiceLedger ZIP and restore it. Verify invoice counts, original bytes, archived PDFs, branding and default profile. Existing InvoiceLedger safeguards/limits remain in force.
 2. Open **MSME Petitions → Backup & restore ZIP**, inspect the case ZIP, review the count and choose **merge** (insert missing IDs) or **replace** (overwrite matching IDs). Neither mode deletes unrelated target cases. Each batch is one conditional DynamoDB transaction, at most 100 distinct keys, 320 KiB/item, and below request/transaction size limits. A larger archive is multiple transactions, not a globally atomic restore. The progress/error message reports completed cases. Prefer merge when retrying a partially completed insertion; replace is intentionally overwriting.
@@ -51,7 +51,23 @@ Use the existing loopback development server on port 8000 and CRA on port 3000 w
 
 ## AI Migration Prompt
 
-> Inspect AGENTS.md and docs/account-migration-guide.md. Prepare to move InvoiceLedger and MSME Petitions to my new AWS profile, which I will provide privately. Do not expose or commit live IDs, tokens, URLs or ZIPs. First verify the two private data backups and their supported restore limits, run local pytest, SAM lint, Linux artifact verification, typecheck and Jest, and show the exact target resources/change sets. Do not run a frontend build. Ask for explicit owner approval before any AWS mutation, then verify non-root identity, active Free plan, positive unexpired credits and us-east-1. Reuse existing target Cognito or create it only if I explicitly approve. Use scripts/migrate-account.ps1 to deploy both stacks, give me the five Netlify settings, run read-only smoke checks, and walk me through signing into the new user and restoring both ZIPs. Verify tenant isolation and data totals. Never delete the source account or stacks without a separate explicit request. Report any unsupported large InvoiceLedger archive before proceeding.
+> Inspect AGENTS.md and docs/account-migration-guide.md. Prepare to move InvoiceLedger, MSME Petitions and MSME Recovery to my new AWS profile, which I will provide privately. Do not expose or commit live IDs, tokens, URLs or ZIPs. First verify the three private data backups and their supported restore limits, run local pytest, SAM lint, Linux artifact verification, typecheck and Jest, and show the exact target resources/change sets. Do not run a frontend build. Ask for explicit owner approval before any AWS mutation, then verify non-root identity, active Free plan, positive unexpired credits and us-east-1. Reuse existing target Cognito or create it only if I explicitly approve. Use scripts/migrate-account.ps1 to deploy both stacks, give me the Netlify settings, run read-only smoke checks, and walk me through signing into the new user and restoring all three ZIPs. Verify tenant isolation and data totals. Never delete the source account or stacks without a separate explicit request. Report any unsupported large InvoiceLedger archive before proceeding.
+
+## MSME Recovery: a separate third backup
+
+Open **MSME Recovery → More → Backup & restore → Download Recovery Backup (ZIP)** before moving accounts. Restore with **Restore Backup from ZIP**. **Add New Only (Merge)** adds missing records and keeps matching records unchanged. **Replace Existing** overwrites matching records; unrelated records remain untouched. Review the file, choose the mode, and confirm your signed-in account before restoring.
+
+The recovery ZIP is private office data: it always contains payments, advocate fees, notes and optional petition links, regardless of the client-print setting. It contains a recovery manifest and a SHA-256 digest, with a 16 MiB expanded limit and 10,000 records. It is not encrypted or signed. Store this third ZIP separately from source control and keep the source account until all three restores have been checked.
+
+Restore Petitions before Recovery so preserved petition IDs refer to the restored petitions. A link copies petition details once; it never updates the original petition or synchronizes its recovered amount. Standalone recovery records work without a petition. Recovery uses its own retained on-demand table, dedicated Python 3.13 function, role and short-retention log group inside the existing separate case stack. All new resource names start with msmepetitions- and include recovery. The existing InvoiceLedger template, routes and resources are unchanged.
+
+The existing migration command builds/verifies the common layer, petition function and recovery function, validates both templates, and deploys the two stacks only after explicit approval and the existing non-root, Free-plan/credits and region checks. Both registers use the same REACT_APP_MSME_PETITIONS_BASE_URL, so no new frontend environment variable is needed. The smoke script checks anonymous denial and CORS for both registers; pass -FrontendOrigin when using a custom approved origin. It does not write production data.
+
+Recovery restores use conditional atomic batches of at most 100 records, 320 KiB per record and the existing transaction/request byte limits. A large archive uses multiple transactions; interruption can leave completed batches saved. Progress reports how many records completed. Prefer Merge when retrying. Ownership always comes from the target sign-in, never the file. New target records start at version 1; replacements increment the current target version. Verify counts, credited/excluded payment history, due balances, fee overrides, fee settlement and tenant isolation after restoring. No source deletion is automated.
+
+In the UI, client remaining balance is due minus credited recoveries; negative values appear as overpayments. The summary shows unpaid balances and overpayments separately rather than offsetting one party against another. Fee percentages use two decimal places and fees round half up to the nearest paisa; a fee override can record an agreed whole-rupee amount. Fee balance is never negative and becomes zero when marked settled. Status is chosen explicitly by the advocate. A returned cheque counts only when Include in total is selected. Client print/CSV defaults exclude every advocate fee field; office copies require explicitly enabling the fee option. Backups always retain all fields.
+
+For local development, restart the existing in-memory backend after updating code; export existing local work first. Recovery routes are composed separately from the unchanged 42 invoice routes and seven petition routes, with a separate recovery memory store. The hosted localhost proxy already covers the shared /api/msmepetitions prefix. Hosted Recovery endpoints require the updated separate stack to be deployed with owner approval; this implementation performs no AWS deployment.
 
 ## Infrastructure reference
 
