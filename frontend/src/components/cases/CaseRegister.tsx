@@ -1,3 +1,4 @@
+import { ContentLoading } from '../invoices/ContentLoading';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CalendarPlus, Download, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Scale, Trash2 } from 'lucide-react';
@@ -97,8 +98,9 @@ function Register({ owner }: { owner: string }) {
         return <label key={key}>{key === 'client' ? 'Client' : key[0].toUpperCase() + key.slice(1)}<select value={filters[key]} onChange={e => patch({ [key]: e.target.value })}><option value="">{key === 'client' ? 'Select a client...' : 'All'}</option>{key === 'client' && <option value={allClients}>All Clients</option>}{values.map(value => <option key={value}>{value}</option>)}</select></label>;
       })}<label>Sort<select value={filters.sort} onChange={e => patch({ sort: e.target.value })}><option value="serial">S. No.</option><option value="client">Client</option><option value="updated">Recently updated</option></select></label>
         <label className="check"><input type="checkbox" checked={filters.priority} onChange={e => patch({ priority: e.target.checked })} />Priority only</label></div>
-      <div className="actions"><p role="status">{loading ? 'Loading petitions…' : !filters.client ? 'Select a client to view petitions.' : shown.length + ' of ' + rows.length + ' cases'}</p><button onClick={() => setFilters(empty)}>Clear filters</button></div>
+      <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="petitions" compact /> : <p role="status">{!filters.client ? 'Select a client to view petitions.' : shown.length + ' of ' + rows.length + ' cases'}</p>}<button onClick={() => setFilters(empty)}>Clear filters</button></div>
     </section>
+    {loading && rows.length === 0 && <ContentLoading kind="petitions" />}
     {!loading && !filters.client && <div className="panel empty case-client-prompt"><Scale size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
     {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><Scale size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Backup &amp; restore to bring back saved cases. If you used filters, try Clear filters.</p></div>}
     {shown.length > 0 && <><div className="case-table-frame"><div className="case-table-display-heading">

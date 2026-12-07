@@ -1,3 +1,4 @@
+import { ContentLoading } from './ContentLoading';
 import { ClientDirectoryDialog } from './ClientDirectoryDialog';
 import { applyClient, clientName, deleteClient, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
 import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
@@ -194,7 +195,7 @@ export function Dashboard() {
       </div>
     )}
     <section id={'documents-panel-' + filter} role="tabpanel" aria-labelledby={'documents-tab-' + filter}>
-      {!shown ? <p role="status">{loadFailure ? 'Documents could not be loaded.' : 'Loading documents…'}</p>
+      {!shown ? loadFailure ? <p role="status">Documents could not be loaded.</p> : <ContentLoading kind="bills" />
         : shown.length === 0 ? <div className="panel empty"><span className="empty-icon" aria-hidden="true"><FolderOpen size={32} /></span><h2>No matching documents</h2>
           <p>{hasFilters ? 'Try a different search or clear the filters.' : filter === 'archived' ? 'Archived documents appear here.' : 'Create an invoice or expense bill to get started.'}</p></div>
         : <ul className={'document-cards ' + config.layout}>

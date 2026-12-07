@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import sample from './recovery-parity.json';
 import { recoverySchema } from './model';
 import { RecoveryRegister } from './RecoveryRegister';
@@ -82,4 +82,15 @@ test('canceling or dismissing fee confirmation keeps client copies, and disablin
   expect(choice.checked).toBe(false); expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(document.querySelector('.recovery-register')?.getAttribute('data-include-fees')).toBe('false');
   fireEvent.click(choice); expect(dialog()).toBeTruthy(); expect(choice.checked).toBe(false);
+});
+
+test('shows a preparation card before recoveries arrive without flashing the empty state', async () => {
+  let finish!: (value: typeof row[]) => void;
+  (recoveryApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
+  render(<RecoveryRegister />);
+  expect(screen.getByRole('heading', { name: 'Preparing your recovery register' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
+  await act(async () => { finish([row]); });
+  await screen.findByRole('heading', { name: 'Choose a client' });
+  expect(screen.queryByRole('heading', { name: 'Preparing your recovery register' })).toBeNull();
 });

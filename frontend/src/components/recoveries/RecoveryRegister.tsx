@@ -1,3 +1,4 @@
+import { ContentLoading } from '../invoices/ContentLoading';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banknote, Download, MoreHorizontal, Plus, Printer, RefreshCw } from 'lucide-react';
@@ -60,8 +61,9 @@ function Register({ owner }: { owner: string }) {
         <label>Sort<select value={filters.sort} onChange={e => patch({ sort: e.target.value })}><option value="serial">S. No.</option><option value="client">Client</option><option value="remaining">Highest Remaining Due</option><option value="updated">Recently Updated</option></select></label>
         <label className="check"><input type="checkbox" checked={filters.priority} onChange={e => patch({ priority: e.target.checked })} />Priority Only</label></div>
       <label className="check recovery-print-choice"><input type="checkbox" checked={includeFees} onChange={e => { if (e.target.checked) setConfirmFees(true); else setIncludeFees(false); }} />Include 10% Advocate Fee &amp; Balance in Print / CSV</label><p className="muted">Off creates a client copy. On also includes the fee percentage, advocate fee, part payment and fee balance. Your payment history stays unchanged.</p>
-      <div className="actions"><p role="status">{loading ? 'Loading recoveries…' : !filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p><button onClick={() => setFilters(emptyFilters)}>Clear filters</button></div>
+      <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="recoveries" compact /> : <p role="status">{!filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p>}<button onClick={() => setFilters(emptyFilters)}>Clear filters</button></div>
     </section>
+    {loading && rows.length === 0 && <ContentLoading kind="recoveries" />}
     {!loading && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
     {!loading && !!filters.client && !shown.length && <div className="panel empty recovery-empty"><h2>No matching recoveries</h2><p>Try another search or add a new recovery. Payments can be entered even without a linked petition.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
     {!!shown.length && <><div className="recovery-table-scroll" role="region" aria-label="Recovery register table" tabIndex={0}><table className="recovery-table"><caption>Recovery details · INR</caption><thead><tr>

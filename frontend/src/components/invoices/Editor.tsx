@@ -1,3 +1,4 @@
+import { ContentLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useState } from 'react';
@@ -101,7 +102,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   }
 
   if (!state || !snapshot) return <main className="page" id="main" tabIndex={-1}>
-    {draft.failure ? <p role="alert" className="notice error">{draft.failure}</p> : <p role="status">Opening document…</p>}
+    {draft.failure ? <p role="alert" className="notice error">{draft.failure}</p> : <ContentLoading kind="document" />}
   </main>;
   const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';

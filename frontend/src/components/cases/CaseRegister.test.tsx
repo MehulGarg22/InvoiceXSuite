@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import sample from './case-parity.json';
 import { allClients, caseSchema } from './model';
 import { CaseRegister } from './CaseRegister';
@@ -157,4 +157,15 @@ test('compact desktop Delete keeps the existing confirmation and cancellation be
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(screen.getByRole('table')).toBeTruthy();
   expect(caseApi.delete).not.toHaveBeenCalled();
+});
+
+test('shows a preparation card before petitions arrive without flashing the empty state', async () => {
+  let finish!: (value: typeof row[]) => void;
+  (caseApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
+  render(<CaseRegister />);
+  expect(screen.getByRole('heading', { name: 'Preparing your petition register' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
+  await act(async () => { finish([row]); });
+  await screen.findByRole('heading', { name: 'Choose a client' });
+  expect(screen.queryByRole('heading', { name: 'Preparing your petition register' })).toBeNull();
 });

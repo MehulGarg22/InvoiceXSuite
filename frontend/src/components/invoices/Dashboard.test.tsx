@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { invoiceSchema, newDraft, type Invoice } from '../../models/invoice';
 import { invoices } from '../../services/api';
@@ -155,4 +155,22 @@ test('a status conflict refreshes the document before retrying with its latest v
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save status' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(invoices.update).toHaveBeenLastCalledWith('early', 2, expect.objectContaining({ name: latest.name }));
+});
+
+test('shows a preparation card while bills load and replaces it with saved results', async () => {
+  let finish!: (value: Invoice[]) => void;
+  (invoices.list as jest.Mock).mockImplementationOnce(() => new Promise<Invoice[]>(resolve => { finish = resolve; }));
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(screen.getByRole('heading', { name: 'Preparing your bills' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'No matching documents' })).toBeNull();
+  await act(async () => { finish(rows); });
+  await screen.findByRole('listitem', { name: 'early' });
+  expect(screen.queryByRole('heading', { name: 'Preparing your bills' })).toBeNull();
+});
+
+test('failed bill loading retains the error and retry guidance without a stuck preparation card', async () => {
+  (invoices.list as jest.Mock).mockRejectedValueOnce(new Error('Synthetic network failure'));
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect((await screen.findByRole('alert')).textContent).toContain('Use Refresh to try again');
+  expect(screen.queryByRole('heading', { name: 'Preparing your bills' })).toBeNull();
 });
