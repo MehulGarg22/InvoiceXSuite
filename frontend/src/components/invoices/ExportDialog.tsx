@@ -31,7 +31,7 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
   }
 
   async function sharePdf(channel: ShareChannel, blob: Blob, filename: string) {
-    const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    const clean = (value: string) => value.replace(/\p{Cc}+/gu, ' ').trim();
     const title = clean(name) || 'InvoiceLedger document';
     const number = snapshot?.metadata.invoiceNumber || snapshot?.metadata.number;
     const client = snapshot?.recipient.clientName || snapshot?.recipient.name || snapshot?.recipient.organization;
