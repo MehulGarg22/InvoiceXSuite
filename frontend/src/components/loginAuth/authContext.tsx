@@ -38,13 +38,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     if (development || !owner) return;
-    let active = true;
-    const timer = window.setInterval(() => {
-      void auth.getSession().then(session => { if (active && !session) reauthenticate(); }).catch(e => {
+    let active = true, checking = false;
+    const check = () => {
+      if (!active) return;
+      const expiresAt = auth.getSessionExpiresAt();
+      if (expiresAt !== null && Date.now() >= expiresAt) {
+        reauthenticate();
+        void auth.getSession().catch(() => undefined);
+        return;
+      }
+      if (checking) return;
+      checking = true;
+      void auth.getSession().then(session => {
+        if (active && !session) reauthenticate();
+      }).catch(e => {
+        // A temporary offline/network error must not discard the user's session.
         if (active && (e?.name === 'NotAuthorizedException' || e?.name === 'UserNotFoundException')) reauthenticate();
-      });
-    }, 60_000);
-    return () => { active = false; window.clearInterval(timer); };
+      }).finally(() => { checking = false; });
+    };
+    const visible = () => { if (document.visibilityState === 'visible') check(); };
+    const stored = (event: StorageEvent) => {
+      if (event.key === auth.sessionDeadlineKey || event.key === null) check();
+    };
+    const timer = window.setInterval(check, 60_000);
+    const deadline = auth.getSessionExpiresAt();
+    const expiry = deadline === null ? undefined : window.setTimeout(check, Math.max(0, deadline - Date.now()));
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('focus', check); window.addEventListener('online', check); window.addEventListener('storage', stored);
+    return () => {
+      active = false; window.clearInterval(timer); window.clearTimeout(expiry);
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('focus', check); window.removeEventListener('online', check); window.removeEventListener('storage', stored);
+    };
   }, [owner]);
 
   async function finish(result: Promise<auth.Challenge | null>) {

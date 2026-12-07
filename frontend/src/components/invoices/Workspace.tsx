@@ -3,7 +3,7 @@ import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
+import { Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -83,7 +83,7 @@ export function WorkspaceBootstrap({ children }: { children: ReactNode }) {
 export function Workspace() {
   const auth = useAuth();
   const route = useLocation();
-  const currentStatus = new URLSearchParams(route.search).get('status');
+  const isDashboard = route.pathname === '/dashboard';
   const { owner, config, setConfig } = useWorkspace();
   const [profileOpen, setProfileOpen] = useState(false);
   const [themeFailure, setThemeFailure] = useTimedMessage();
@@ -97,9 +97,7 @@ export function Workspace() {
       <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
       <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
       <nav aria-label="Document navigation">
-        <Link to="/dashboard?status=all" aria-current={!currentStatus || currentStatus === 'active' || currentStatus === 'all' ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
-        <Link to="/dashboard?status=draft" aria-current={currentStatus === 'draft' ? 'page' : undefined}><FilePenLine size={19} />Drafts</Link>
-        <Link to="/dashboard?status=archived" aria-current={currentStatus === 'archived' ? 'page' : undefined}><Archive size={19} />Archived</Link>
+        <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
       </nav>
       <button type="button" className="sidebar-profile" onClick={() => setProfileOpen(true)}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">
@@ -110,7 +108,7 @@ export function Workspace() {
     <div className="workspace-content">
       <header className="app-bar">
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
-        <nav aria-label="Main"><Link to="/dashboard"><FolderOpen size={16} />Documents</Link></nav>
+        <nav aria-label="Main"><Link className="home-link" to="/dashboard"><Home size={17} />Home</Link></nav>
         <div className="app-tools"><button type="button" className="mobile-profile" onClick={() => setProfileOpen(true)}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
           <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
             setThemeFailure('');

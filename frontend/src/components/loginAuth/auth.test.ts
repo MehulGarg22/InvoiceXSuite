@@ -1,6 +1,7 @@
 import type { IAuthenticationCallback } from 'amazon-cognito-identity-js';
 
 const mockUser = {
+  getSession: jest.fn(), refreshSession: jest.fn(),
   getUsername: jest.fn(() => 'sample@example.com'),
   setAuthenticationFlowType: jest.fn(),
   authenticateUser: jest.fn(),
@@ -14,10 +15,12 @@ const mockUser = {
 };
 
 const mockSignUp = jest.fn();
+const mockPoolOptions = jest.fn();
+const mockUserOptions = jest.fn();
 
 jest.mock('amazon-cognito-identity-js', () => ({
-  CognitoUser: function () { return mockUser; },
-  CognitoUserPool: function () { return { getCurrentUser: () => mockUser, signUp: mockSignUp }; },
+  CognitoUser: function (options: unknown) { mockUserOptions(options); return mockUser; },
+  CognitoUserPool: function (options: unknown) { mockPoolOptions(options); return { getCurrentUser: () => mockUser, signUp: mockSignUp }; },
   AuthenticationDetails: jest.fn(),
   CognitoUserAttribute: function (data: { Name: string; Value: string }) { return { getName: () => data.Name, getValue: () => data.Value }; },
 }));
@@ -29,7 +32,7 @@ async function loadAuth() {
   return import('./auth');
 }
 afterAll(() => { process.env = savedEnv; });
-afterEach(() => { localStorage.clear(); sessionStorage.clear(); jest.clearAllMocks(); });
+afterEach(() => { localStorage.clear(); sessionStorage.clear(); jest.restoreAllMocks(); jest.clearAllMocks(); });
 
 test('uses SRP and continues Cognito new-password and both MFA challenges', async () => {
   const auth = await loadAuth();
@@ -43,6 +46,8 @@ test('uses SRP and continues Cognito new-password and both MFA challenges', asyn
     cb.onSuccess({} as never);
   });
   const challenge = await auth.signIn('sample@example.com', 'old password');
+  expect(mockPoolOptions).toHaveBeenCalledWith(expect.objectContaining({ Storage: localStorage }));
+  expect(mockUserOptions).toHaveBeenCalledWith(expect.objectContaining({ Storage: localStorage }));
   expect(mockUser.setAuthenticationFlowType).toHaveBeenCalledWith('USER_SRP_AUTH');
   if (challenge?.kind !== 'password') throw new Error('Expected a password challenge.');
   const mfa = await auth.completeNewPassword(challenge, 'new password', { name: 'Example User' });
@@ -107,4 +112,96 @@ test('surfaces disabled self-registration and preserves Cognito password and ver
   await expect(auth.confirmSignUp('sample@example.test', 'wrong')).rejects.toBe(codeError);
   mockUser.resendConfirmationCode.mockImplementation(done => done(codeError));
   await expect(auth.resendSignUpCode('sample@example.test')).rejects.toBe(codeError);
+});
+
+function session(expiration = Date.now() / 1000 + 3600, authenticatedAt = Date.now() / 1000) {
+  return { getIdToken: () => ({ getExpiration: () => expiration, getIssuedAt: () => authenticatedAt,
+    decodePayload: () => ({ auth_time: authenticatedAt }) }), getRefreshToken: () => 'synthetic-refresh' };
+}
+async function signedIn() {
+  const auth = await loadAuth();
+  mockUser.authenticateUser.mockImplementation((_details, cb) => cb.onSuccess({}));
+  await auth.signIn('sample@example.test', '123456');
+  return auth;
+}
+
+test('persists a fixed 190-minute session across reloads and expires it even with valid JWTs', async () => {
+  const now = Date.now(), clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+  const auth = await signedIn();
+  expect(auth.sessionWindowMs).toBe(190 * 60 * 1000);
+  const deadline = now + auth.sessionWindowMs;
+  expect(localStorage.getItem(auth.sessionDeadlineKey)).toBe(String(deadline));
+  expect(sessionStorage.getItem(auth.sessionDeadlineKey)).toBeNull();
+  mockUser.getSession.mockImplementation(done => done(null, session(deadline / 1000 + 3600)));
+  clock.mockReturnValue(deadline - 1);
+  await expect(auth.getSession()).resolves.toBeTruthy();
+  expect(auth.getSessionExpiresAt()).toBe(deadline);
+  localStorage.setItem('CognitoIdentityServiceProvider.test-client.LastAuthUser', 'sample');
+  // Import a fresh module to simulate restarting the app in another tab.
+  jest.resetModules(); const restored = await loadAuth();
+  await expect(restored.getSession()).resolves.toBeTruthy();
+  expect(restored.getSessionExpiresAt()).toBe(deadline);
+  clock.mockReturnValue(deadline);
+  await expect(restored.getSession()).resolves.toBeNull();
+  expect(localStorage.getItem('CognitoIdentityServiceProvider.test-client.LastAuthUser')).toBeNull();
+  expect(restored.getSessionExpiresAt()).toBeNull();
+});
+
+test('refreshes five minutes early, deduplicates concurrent calls and never extends the window', async () => {
+  const auth = await signedIn(), deadline = auth.getSessionExpiresAt();
+  const current = session(Date.now() / 1000 + 300), refreshed = session();
+  mockUser.getSession.mockImplementation(done => done(null, current));
+  let done!: (error: null, value: unknown) => void;
+  mockUser.refreshSession.mockImplementation((_token, callback) => { done = callback; });
+  const first = auth.getSession(), second = auth.getSession();
+  expect(first).toBe(second);
+  expect(mockUser.refreshSession).toHaveBeenCalledTimes(1);
+  done(null, refreshed);
+  await expect(first).resolves.toBe(refreshed);
+  expect(auth.getSessionExpiresAt()).toBe(deadline);
+});
+
+test('a temporary refresh failure preserves persistent credentials for recovery', async () => {
+  const auth = await signedIn(), deadline = auth.getSessionExpiresAt();
+  localStorage.setItem('CognitoIdentityServiceProvider.test-client.LastAuthUser', 'sample');
+  mockUser.getSession.mockImplementation(done => done(null, session(Date.now() / 1000 + 30)));
+  const network = new Error('Network unavailable');
+  mockUser.refreshSession.mockImplementation((_token, done) => done(network));
+  await expect(auth.getSession()).rejects.toBe(network);
+  expect(auth.getSessionExpiresAt()).toBe(deadline);
+  expect(localStorage.getItem('CognitoIdentityServiceProvider.test-client.LastAuthUser')).toBe('sample');
+  mockUser.refreshSession.mockImplementation((_token, done) => done(null, session()));
+  await expect(auth.getSession()).resolves.toBeTruthy();
+});
+
+test.each(['NotAuthorizedException', 'UserNotFoundException'])('clears rejected credentials for %s', async name => {
+  const auth = await signedIn();
+  localStorage.setItem('CognitoIdentityServiceProvider.test-client.LastAuthUser', 'sample');
+  mockUser.getSession.mockImplementation(done => done(null, session(Date.now() / 1000 + 30)));
+  mockUser.refreshSession.mockImplementation((_token, done) => done(Object.assign(new Error('Rejected'), { name })));
+  await expect(auth.getSession()).rejects.toMatchObject({ name });
+  expect(auth.getSessionExpiresAt()).toBeNull();
+  expect(localStorage.getItem('CognitoIdentityServiceProvider.test-client.LastAuthUser')).toBeNull();
+});
+
+test('sign out clears this app local and legacy session tokens while preserving unrelated clients', async () => {
+  mockUser.signOut.mockImplementation((done: () => void) => done());
+  const auth = await signedIn();
+  for (const storage of [localStorage, sessionStorage]) {
+    storage.setItem('CognitoIdentityServiceProvider.test-client.sample.idToken', 'synthetic');
+    storage.setItem('CognitoIdentityServiceProvider.other-client.sample.idToken', 'other');
+  }
+  await auth.signOut();
+  expect(auth.getSessionExpiresAt()).toBeNull();
+  for (const storage of [localStorage, sessionStorage]) {
+    expect(storage.getItem('CognitoIdentityServiceProvider.test-client.sample.idToken')).toBeNull();
+    expect(storage.getItem('CognitoIdentityServiceProvider.other-client.sample.idToken')).toBe('other');
+  }
+});
+
+test('legacy sessions use original authentication time rather than extending the session on reload', async () => {
+  const auth = await loadAuth(), now = Date.now();
+  mockUser.getSession.mockImplementation(done => done(null, session(now / 1000 + 3600, (now - 180 * 60 * 1000) / 1000)));
+  await auth.getSession();
+  expect(auth.getSessionExpiresAt()).toBe(now + 10 * 60 * 1000);
 });

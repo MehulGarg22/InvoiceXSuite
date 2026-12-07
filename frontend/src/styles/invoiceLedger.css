@@ -531,3 +531,36 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .client-directory-actions { width: 100%; justify-content: stretch; }
   .client-directory-actions button { flex: 1 1 9rem; }
 }
+
+/* Readable form sections with quiet hierarchy across all workspace themes. */
+.editor-fields details { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); min-width: 0; }
+.editor-fields details > summary { min-height: 52px; padding: .6rem .35rem; font-size: 1.12rem; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.editor-fields details > summary::marker { color: var(--accent); }
+.editor-fields details[open] { border-color: var(--border-strong); }
+.editor-fields details[open] > summary { border-bottom: 1px solid var(--line); padding-bottom: .9rem; }
+.editor-fields details[open] > :not(summary) { margin-top: 1.1rem; }
+.editor-fields label { font-size: 1.05rem; line-height: 1.5; }
+.editor-fields input, .editor-fields select, .editor-fields textarea { font-size: 16px; line-height: 1.5; min-width: 0; }
+.editor-fields input:not([type='checkbox']):not([type='radio']), .editor-fields select { min-height: 46px; }
+.editor-fields .line-item { --item-accent: var(--accent); padding: 1rem; background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-left: 4px solid var(--item-accent); border-radius: 12px; }
+.editor-fields .line-item-green { --item-accent: var(--ok); background: color-mix(in srgb, var(--ok) 5%, var(--surface)); border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); border-left-color: var(--item-accent); }
+.editor-fields .line-item > legend { display: table; max-width: 100%; padding: .3rem .8rem; border: 1px solid var(--item-accent); border-radius: 999px;
+  background: var(--surface); color: var(--item-accent); font-size: 1rem; font-weight: 700; line-height: 1.5; }
+.editor-fields .line-item .reorder { margin-bottom: 1rem; flex-wrap: wrap; }
+.home-link { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; min-height: 44px; padding: .45rem .8rem;
+  border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; }
+.home-link:hover { background: var(--subtle); }
+.home-link:focus-visible, .editor-fields summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .editor-fields details { padding: .8rem; }
+  .editor-fields details > summary { min-height: 52px; font-size: 1.08rem; }
+  .editor-fields label, .editor-fields input, .editor-fields select, .editor-fields textarea { font-size: 16px; }
+  .editor-fields .line-item { padding: .8rem; }
+  .app-bar > nav { min-width: 0; }
+  .app-bar .home-link { padding-inline: .65rem; min-height: 48px; }
+  .app-bar .mobile-brand { min-width: 0; }
+}
+
+/* Keep Home reachable where the older mobile header hid its navigation. */
+.app-bar > nav[aria-label='Main'] { display: flex; flex-shrink: 0; }

@@ -369,9 +369,13 @@ test('redesigned workspace navigation, themes and responsive dashboard remain ac
   await expect(page.getByRole('dialog', { name: 'New invoice / bill' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const navigation = page.getByRole('navigation', { name: 'Document navigation' });
-  await navigation.getByRole('link', { name: 'Drafts', exact: true }).click();
+  await expect(navigation.getByRole('link', { name: 'Drafts', exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole('link', { name: 'Archived', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('tab', { name: 'Draft', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Draft', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await navigation.getByRole('link', { name: 'Archived', exact: true }).click();
+  await page.getByRole('tab', { name: 'Archived', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Archived', exact: true })).toHaveAttribute('aria-selected', 'true');
   await navigation.getByRole('link', { name: 'All documents', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -388,6 +392,10 @@ test('redesigned workspace navigation, themes and responsive dashboard remain ac
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.app-sidebar')).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'New invoice / bill', exact: true })).toBeVisible();
   await page.screenshot({ path: resolve(__dirname, '..', '..', '.invoice-ledger-artifacts', 'ui-dashboard-mobile.png'), fullPage: true });

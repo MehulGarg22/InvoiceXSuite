@@ -264,7 +264,7 @@ function SortableRow({ rowId, index, count, move, children }: {
   rowId: string; index: number; count: number; move: (from: number, to: number) => void; children: ReactNode;
 }) {
   const sortable = useSortable({ id: rowId });
-  return <fieldset ref={sortable.setNodeRef} className="line-item" style={{
+  return <fieldset ref={sortable.setNodeRef} className={'line-item line-item-' + (index % 2 === 0 ? 'blue' : 'green')} style={{
     transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? .8 : 1,
   }}><legend>Item {index + 1}</legend>
     <div className="actions reorder">
