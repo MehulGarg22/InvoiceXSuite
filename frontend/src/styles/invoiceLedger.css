@@ -802,10 +802,17 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
     @bottom-left { content: "MSME Petitions | Client case register"; font: 8pt Arial, sans-serif; color: #52627b; }
     @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Arial, sans-serif; color: #52627b; }
   }
+  /* Keep the outer page on the report format too: switching back to an unnamed
+     portrait page after a nested named page can leave an empty trailing sheet. */
+  html:has(.case-register), body:has(.case-register), body:has(.case-register) #root,
+  body:has(.case-register) .workspace, body:has(.case-register) .workspace-content {
+    page: case-register-report; height: auto; min-height: 0; max-height: none; overflow: visible;
+  }
   html:has(.case-register), body:has(.case-register) { background: white !important; color-scheme: light; }
   body:has(.case-register) { margin: 0; }
-  body:has(.case-register) .workspace { min-height: 0; background: white; }
-  body:has(.case-register) .workspace-content { min-height: 0; overflow: visible; }
+  body:has(.case-register) .workspace, body:has(.case-register) .workspace-content { display: block; background: white; }
+  body:has(.case-register) .skip-link, body:has(.case-register) > :not(#root),
+  body:has(.case-register) .workspace-content > :not(.case-register) { display: none !important; }
   .case-register { page: case-register-report; width: 100%; max-width: none; margin: 0; padding: 0; font: 9pt/1.45 Ledger, Arial, sans-serif; color: #17243b; }
   .case-register .case-toolbar, .case-register .case-screen-only { display: none !important; }
   .case-register .case-print-only { display: inline; }
