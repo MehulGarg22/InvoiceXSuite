@@ -72,3 +72,27 @@ test('an unknown client link stays unselected and blocks export',async()=>{
 test('unavailable optional letterhead uses a safe heading and does not block the report',async()=>{
   (loadDefaultProfile as jest.Mock).mockRejectedValue(new Error('Synthetic profile failure'));await open();expect(screen.getByText(/default profile could not be loaded/)).toBeTruthy();expect(download().disabled).toBe(false);
 });
+
+
+test('the entire section card toggles its checkbox while retaining the client-safe PDF data',async()=>{
+  await open();
+  const choice=screen.getByLabelText('Include MSME Recoveries') as HTMLInputElement;
+  fireEvent.click(choice.closest('label')!);
+  expect(choice.checked).toBe(false);
+  const preview=screen.getByRole('region',{name:'Client-safe report preview'});
+  expect(preview.textContent).not.toContain('MSME Recoveries');
+  expect(preview.textContent).toContain('Not included');
+  fireEvent.click(download());
+  await waitFor(()=>expect(downloadBlob).toHaveBeenCalledTimes(1));
+  const data=(renderClientReport as jest.Mock).mock.calls[0][0];
+  expect(data.sections.recoveries).toBe(false);expect(data.recoveries).toEqual([]);
+});
+
+test('the optional period label remains editable without changing the month or calculations',async()=>{
+  await open();
+  fireEvent.click(screen.getByText('Change the period label'));
+  fireEvent.change(screen.getByLabelText('Statement period label (optional)'),{target:{value:'Example monthly review'}});
+  expect(screen.getByRole('region',{name:'Client-safe report preview'}).textContent).toContain('Example monthly review');
+  fireEvent.click(download());await waitFor(()=>expect(downloadBlob).toHaveBeenCalledTimes(1));
+  const data=(renderClientReport as jest.Mock).mock.calls[0][0];expect(data.periodLabel).toBe('Example monthly review');expect(data.month).toBe('2026-12');expect(data.summary.recovered).toBe('100.00');
+});
