@@ -19,7 +19,7 @@ function nativeShare(share: jest.Mock | undefined, canShare: jest.Mock | undefin
 beforeEach(() => {
   jest.clearAllMocks();
   (pdfName as jest.Mock).mockReset().mockReturnValue('test.pdf');
-  (capturePdf as jest.Mock).mockReset().mockResolvedValue({ blob: new Blob(['pdf'], { type: 'application/pdf' }), blankPages: [], pageCount: 1 });
+  (capturePdf as jest.Mock).mockReset().mockImplementation(async snapshot => ({ snapshot, blob: new Blob(['pdf'], { type: 'application/pdf' }), blankPages: [], pageCount: 1 }));
   (revisions.create as jest.Mock).mockReset().mockResolvedValue({ id: 'revision-test' });
   (uploadExport as jest.Mock).mockReset().mockResolvedValue(undefined);
   nativeShare(undefined, undefined);
