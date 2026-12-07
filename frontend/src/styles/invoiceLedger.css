@@ -472,7 +472,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .export-share-button { min-width: 0; min-height: 56px; padding: .7rem .85rem; justify-content: flex-start; gap: .75rem; background: var(--surface); border-color: var(--border-strong); color: var(--text); text-align: left; line-height: 1.4; }
 .export-share-button:hover:not(:disabled) { background: var(--subtle); border-color: var(--accent); }
 .export-share-logo { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; }
-.export-share-email { background: var(--mark); color: var(--accent); }
+.export-share-gmail { background: var(--subtle); box-shadow: inset 0 0 0 1px var(--line); }
 .export-share-whatsapp { background: var(--ok-bg); color: var(--ok); }
 .export-share-logo svg { display: block; flex: none; }
 .export-share-button:focus-visible, .export-share-app-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

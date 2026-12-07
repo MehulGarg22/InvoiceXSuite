@@ -7,7 +7,7 @@ import { Dialog, Notice } from './Controls';
 import { capturePdf, type Capture } from './preview';
 import type { BrandingImages } from './pdf';
 
-type ShareChannel = 'email' | 'whatsapp';
+type ShareChannel = 'gmail' | 'whatsapp';
 type ExportAction = 'download' | 'archive' | ShareChannel;
 
 export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, beforeExport }: {
@@ -30,6 +30,14 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
     return { result, filename: pdfName(name) };
   }
 
+  function offerAttachment(channel: ShareChannel, blob: Blob, filename: string, url: string) {
+    downloadBlob(blob, filename);
+    setShareFallback({ channel, url });
+    setNotice('Attach the downloaded PDF (' + filename + ') to your ' + (channel === 'gmail' ? 'Gmail message' : 'WhatsApp message') + '. If the app did not open, use the link below.');
+    try { window.open(url, '_blank', 'noopener,noreferrer'); }
+    catch { /* Keep the user-activated app link available when automatic opening is blocked. */ }
+  }
+
   async function sharePdf(channel: ShareChannel, blob: Blob, filename: string) {
     const clean = (value: string) => value.replace(/\p{Cc}+/gu, ' ').trim();
     const title = clean(name) || 'InvoiceLedger document';
@@ -41,6 +49,19 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
       ...(client ? ['Client: ' + clean(client)] : []),
       'PDF: ' + clean(filename),
     ].join('\n');
+    if (channel === 'gmail') {
+      const account = process.env.REACT_APP_GMAIL_ACCOUNT?.trim();
+      if (!account) throw new Error('The official Gmail sender is not configured. Set REACT_APP_GMAIL_ACCOUNT before sending via Gmail.');
+      if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(account)) {
+        throw new Error('Configure one official email address in REACT_APP_GMAIL_ACCOUNT.');
+      }
+      const recipient = snapshot?.recipient.email.trim();
+      const url = 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(account) + '&view=cm&fs=1'
+        + (recipient ? '&to=' + encodeURIComponent(clean(recipient)) : '')
+        + '&su=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(summary);
+      offerAttachment(channel, blob, filename, url);
+      return;
+    }
     const file = new File([blob], filename, { type: 'application/pdf' });
     let canShareFile = false;
     try {
@@ -58,14 +79,7 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
         if (!['NotAllowedError', 'NotSupportedError', 'TypeError'].includes(reason)) throw error;
       }
     }
-    downloadBlob(blob, filename);
-    const url = channel === 'email'
-      ? 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(summary)
-      : 'https://wa.me/?text=' + encodeURIComponent(summary);
-    setShareFallback({ channel, url });
-    setNotice('Attach the downloaded PDF (' + filename + ') to your ' + (channel === 'email' ? 'email' : 'WhatsApp message') + '. If the app did not open, use the link below.');
-    try { window.open(url, '_blank', 'noopener,noreferrer'); }
-    catch { /* Keep the user-activated app link available when automatic opening is blocked. */ }
+    offerAttachment(channel, blob, filename, 'https://wa.me/?text=' + encodeURIComponent(summary));
   }
 
   async function run(action: ExportAction) {
@@ -74,7 +88,7 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
     setBusy(true); setFailure(''); setNotice(''); setShareFallback(undefined);
     try {
       const { result, filename } = await preparePdf();
-      if (action === 'email' || action === 'whatsapp') {
+      if (action === 'gmail' || action === 'whatsapp') {
         await sharePdf(action, result.blob, filename);
         return;
       }
@@ -85,7 +99,8 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
       }
       const identity = exportIdentity.current ??= { revision: id(), file: id(), label };
       const revision = await revisions.create(invoiceId, { id: identity.revision, name: 'PDF export', snapshot });
-      await uploadExport(invoiceId, { id: identity.file, revisionId: revision.id, filename, pageCount: result.pageCount,
+      await uploadExport(invoiceId, {
+        id: identity.file, revisionId: revision.id, filename, pageCount: result.pageCount,
         label: identity.label, templateVersion: snapshot.templateVersion, rendererVersion: snapshot.rendererVersion,
       }, result.blob);
       exportIdentity.current = undefined;
@@ -108,11 +123,11 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
         <FileArchive size={17} />{retry ? 'Retry archive upload' : 'Save exact PDF to archive'}</button>
       <section className="export-share" aria-label="Share PDF">
         <h3>Share your document</h3>
-        <p className="export-share-hint" id="export-share-hint">Choose an app in your device's share sheet, or attach the downloaded PDF to your message.</p>
+        <p className="export-share-hint" id="export-share-hint">Gmail opens a compose tab. WhatsApp uses your device's share sheet when available. Attach the PDF if it downloads.</p>
         <div className="export-share-actions">
           <button type="button" className="export-share-button" disabled={busy || !snapshot || !ready}
-            aria-describedby="export-share-hint" onClick={() => void run('email')}>
-            <span className="export-share-logo export-share-email"><EmailLogo /></span><span>Send via email</span>
+            aria-describedby="export-share-hint" onClick={() => void run('gmail')}>
+            <span className="export-share-logo export-share-gmail"><GmailLogo /></span><span>Send via Gmail</span>
           </button>
           <button type="button" className="export-share-button" disabled={busy || !snapshot || !ready}
             aria-describedby="export-share-hint" onClick={() => void run('whatsapp')}>
@@ -124,15 +139,19 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
       <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       <Notice message={notice} onDismiss={() => setNotice('')} />
       {notice && shareFallback && <a className="export-share-app-link" href={shareFallback.url} target="_blank" rel="noopener noreferrer">
-        {shareFallback.channel === 'email' ? 'Open email app' : 'Open WhatsApp'}
+        {shareFallback.channel === 'gmail' ? 'Open Gmail' : 'Open WhatsApp'}
       </a>}
     </div>
   </Dialog>;
 }
 
-function EmailLogo() {
-  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <rect x="2.5" y="4.5" width="19" height="15" rx="3" /><path d="m3.5 6 8.5 6.5L20.5 6" />
+function GmailLogo() {
+  return <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path fill="#4285f4" d="M3 19h3V9.8L2 6.8V18c0 .55.45 1 1 1Z" />
+    <path fill="#34a853" d="M18 19h3c.55 0 1-.45 1-1V6.8l-4 3V19Z" />
+    <path fill="#fbbc04" d="m18 9.8 4-3V5.5c0-1.4-1.6-2.2-2.7-1.4L18 5.1v4.7Z" />
+    <path fill="#ea4335" d="m6 9.8 6 4.5 6-4.5V5.1l-6 4.5L6 5.1v4.7Z" />
+    <path fill="#c5221f" d="M2 5.5v1.3l4 3V5.1L4.7 4.1C3.6 3.3 2 4.1 2 5.5Z" />
   </svg>;
 }
 
