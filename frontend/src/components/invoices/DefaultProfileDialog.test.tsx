@@ -18,9 +18,10 @@ beforeEach(() => {
   (presets.create as jest.Mock).mockImplementation(async data => presetSchema.parse({ ...data, id: 'saved', createdAt: '2026-01-01T00:00:00Z' }));
 });
 const templates = { 'advocate-expense-bill': 'Advocate expense bill', 'classic-tax': 'Classic tax invoice', 'modern-saas': 'Modern service invoice', minimalist: 'Minimalist', 'compact-freelance': 'Compact', 'detailed-ledger': 'Detailed' };
-async function open() {
+async function open(edit = true) {
   render(<DefaultProfileDialog owner="owner-test" templates={templates} close={() => {}} />);
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Save default profile' }) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Edit profile' }) as HTMLButtonElement).disabled).toBe(false));
+  if (edit) fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
 }
 test('edits letterhead, completes branding upload, and persists the default preset', async () => {
   await open();
@@ -35,6 +36,8 @@ test('edits letterhead, completes branding upload, and persists the default pres
   expect(presets.create).toHaveBeenCalledWith(expect.objectContaining({ name: defaultProfileName, template: 'classic-tax', logoAssetId: 'logo',
     issuer: expect.objectContaining({ businessName: 'Example Advocate', name: 'Example Advocate', designation: 'Advocate', logoAssetId: 'logo', stampLines: ['Example Firm', 'Advocate'] }) }));
   expect(localStorage.getItem('invoice-ledger:default-profile:owner-test')).toBe('saved');
+  expect((screen.getByRole('group', { name: 'Letterhead details' }) as HTMLFieldSetElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Save default profile' }) as HTMLButtonElement).disabled).toBe(true);
 });
 test('invalid profile values surface an error without leaving the form busy', async () => {
   await open();
@@ -42,4 +45,20 @@ test('invalid profile values surface an error without leaving the form busy', as
   fireEvent.submit(screen.getByRole('button', { name: 'Save default profile' }).closest('form')!);
   await screen.findByRole('alert'); expect(presets.create).not.toHaveBeenCalled();
   await waitFor(() => expect((screen.getByRole('button', { name: 'Save default profile' }) as HTMLButtonElement).disabled).toBe(false));
+});
+
+
+test('opens locked, blocks saving and uploads, then enables every field after explicit Edit', async () => {
+  await open(false);
+  const fields = screen.getByRole('group', { name: 'Letterhead details' }) as HTMLFieldSetElement;
+  expect(fields.disabled).toBe(true);
+  for (const field of fields.querySelectorAll('input, select, textarea')) expect(field.matches(':disabled')).toBe(true);
+  const save = screen.getByRole('button', { name: 'Save default profile' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.submit(save.closest('form')!); expect(presets.create).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Upload logo'), { target: { files: [new File(['image'], 'synthetic.png', { type: 'image/png' })] } });
+  expect(createAsset).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+  expect(fields.disabled).toBe(false); expect(save.disabled).toBe(false);
+  for (const field of fields.querySelectorAll('input, select, textarea')) expect(field.matches(':disabled')).toBe(false);
 });

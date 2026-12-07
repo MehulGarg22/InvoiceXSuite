@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LockKeyhole, Pencil } from 'lucide-react';
 import { assetFields, assetSizeFields, newDraft, snapshotSchema, templateIds, type Asset, type AssetKind, type Snapshot, type TemplateId } from '../../models/invoice';
 import { assets, createAsset, errorText } from '../../services/api';
 import { Dialog, Notice } from './Controls';
@@ -11,6 +12,7 @@ export function DefaultProfileDialog({ owner, templates, close }: { owner: strin
   const [value, setValue] = useState(newDraft().snapshot);
   const [catalogue, setCatalogue] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [failure, setFailure] = useTimedMessage();
   const [notice, setNotice] = useTimedMessage();
   useEffect(() => { if (!profile.loading && !profile.failure) setValue(applyDefaultProfile(newDraft(), profile.profile).snapshot); }, [profile.loading, profile.failure, profile.profile]);
@@ -32,15 +34,19 @@ export function DefaultProfileDialog({ owner, templates, close }: { owner: strin
   }
   return <Dialog title="My Default Profile" close={close} busy={busy}>
     <form className="stack profile-form" onSubmit={event => {
-      event.preventDefault(); if (busy || profile.loading || profile.failure) return;
+      event.preventDefault(); if (!editing || busy || profile.loading || profile.failure) return;
       setBusy(true); setFailure(''); setNotice('');
-      void (async () => saveDefaultProfile(owner, snapshotSchema.parse(value)))().then(() => setNotice('Default profile saved. It will apply to newly created bills on your signed-in devices.'))
+      void (async () => saveDefaultProfile(owner, snapshotSchema.parse(value)))().then(() => { setEditing(false); setNotice('Default profile saved. It will apply to newly created bills on your signed-in devices.'); })
         .catch(error => setFailure(errorText(error))).finally(() => setBusy(false));
     }}>
       <p className="muted">Your letterhead is applied to new bills. Existing documents keep their saved details.</p>
       {profile.loading && <p role="status">Loading your default profile…</p>}
       {profile.failure && <div className="stack"><Notice kind="error" message={profile.failure} /><button type="button" onClick={profile.retry}>Retry profile</button></div>}
-      <fieldset className="profile-fields stack" disabled={busy || profile.loading || Boolean(profile.failure)}>
+      <div className="profile-edit-controls">
+        <p className="muted" role="status"><LockKeyhole size={16} aria-hidden="true" />{editing ? 'Editing enabled. Save when you are finished.' : 'Fields are locked to prevent accidental changes.'}</p>
+        <button type="button" aria-controls="default-profile-fields" disabled={editing || busy || profile.loading || Boolean(profile.failure)} onClick={() => { setFailure(''); setNotice(''); setEditing(true); }}><Pencil size={16} aria-hidden="true" />Edit profile</button>
+      </div>
+      <fieldset id="default-profile-fields" className="profile-fields stack" disabled={!editing || busy || profile.loading || Boolean(profile.failure)}>
         <legend>Letterhead details</legend>
         <div className="field-grid">
           {([
@@ -67,7 +73,7 @@ export function DefaultProfileDialog({ owner, templates, close }: { owner: strin
               {options.map(asset => <option key={asset.id} value={asset.id}>{asset.name || 'Saved ' + kind}</option>)}
             </select></label>
             <label>Upload {kind}<input type="file" accept="image/png,image/jpeg" onChange={event => {
-              const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+              const file = event.target.files?.[0]; event.target.value = ''; if (!file || !editing || busy || profile.loading || profile.failure) return;
               setBusy(true); setFailure('');
               void createAsset(file, kind).then(asset => {
                 setCatalogue(rows => [...rows, asset]); setValue(current => branding(current, kind, asset.id));
@@ -86,7 +92,7 @@ export function DefaultProfileDialog({ owner, templates, close }: { owner: strin
       <Notice kind="error" message={failure} onDismiss={() => setFailure('')} />
       <Notice message={notice} onDismiss={() => setNotice('')} />
       <div className="actions dialog-actions"><button type="button" disabled={busy} onClick={close}>Close</button>
-        <button className="primary" disabled={busy || profile.loading || Boolean(profile.failure)}>{busy ? 'Saving…' : 'Save default profile'}</button></div>
+        <button className="primary" disabled={!editing || busy || profile.loading || Boolean(profile.failure)}>{busy ? 'Saving…' : 'Save default profile'}</button></div>
     </form>
   </Dialog>;
 }

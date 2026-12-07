@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banknote, Download, MoreHorizontal, Plus, Printer, RefreshCw } from 'lucide-react';
 import { asScaled } from '../../models/invoice';
@@ -21,6 +21,8 @@ function Remaining({ value }: { value: bigint }) { return <span>{value < 0n ? 'O
 export function RecoveryRegister() { const { owner } = useWorkspace(); return <Register key={owner} owner={owner} />; }
 function Register({ owner }: { owner: string }) {
   const [rows, setRows] = useState<RecoveryRecord[]>([]), [loading, setLoading] = useState(true), [failure, setFailure] = useState('');
+  const feeConfirmationDescription = useId();
+  const [confirmFees, setConfirmFees] = useState(false);
   const [filters, setFilters] = useState<RecoveryFilters>(emptyFilters), [includeFees, setIncludeFees] = useState(false), [reportDate, setReportDate] = useState(() => new Date());
   const [editing, setEditing] = useState<{ record?: RecoveryRecord }>(), [deleting, setDeleting] = useState<RecoveryRecord>(), [deleteError, setDeleteError] = useState(''), [backup, setBackup] = useState(false), [more, setMore] = useState(false);
   const [notice, setNotice] = useTimedMessage(), pending = useRef<(() => void) | null>(null), alive = useRef(true);
@@ -57,7 +59,7 @@ function Register({ owner }: { owner: string }) {
         <label>Payment Mode<select value={filters.mode} onChange={e => patch({ mode: e.target.value })}><option value="">All payment modes</option>{modes.map(mode => <option key={mode}>{mode}</option>)}</select></label>
         <label>Sort<select value={filters.sort} onChange={e => patch({ sort: e.target.value })}><option value="serial">S. No.</option><option value="client">Client</option><option value="remaining">Highest Remaining Due</option><option value="updated">Recently Updated</option></select></label>
         <label className="check"><input type="checkbox" checked={filters.priority} onChange={e => patch({ priority: e.target.checked })} />Priority Only</label></div>
-      <label className="check recovery-print-choice"><input type="checkbox" checked={includeFees} onChange={e => setIncludeFees(e.target.checked)} />Include 10% Advocate Fee &amp; Balance in Print / CSV</label><p className="muted">Off creates a client copy. On also includes the fee percentage, advocate fee, part payment and fee balance. Your payment history stays unchanged.</p>
+      <label className="check recovery-print-choice"><input type="checkbox" checked={includeFees} onChange={e => { if (e.target.checked) setConfirmFees(true); else setIncludeFees(false); }} />Include 10% Advocate Fee &amp; Balance in Print / CSV</label><p className="muted">Off creates a client copy. On also includes the fee percentage, advocate fee, part payment and fee balance. Your payment history stays unchanged.</p>
       <div className="actions"><p role="status">{loading ? 'Loading recoveries…' : !filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p><button onClick={() => setFilters(emptyFilters)}>Clear filters</button></div>
     </section>
     {!loading && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
@@ -74,6 +76,16 @@ function Register({ owner }: { owner: string }) {
       <details className="recovery-payment-details"><summary>Payment history ({row.recoveries.length})</summary><PaymentHistory row={row} /></details>
       <details className="recovery-internal recovery-fee-details"><summary>Advocate fee · Office only</summary><dl className="recovery-card-totals"><div><dt>Advocate Fee ({row.feePercent}%)</dt><dd>INR {inr(t.feeAmount)}</dd></div><div><dt>Part payment at petition time</dt><dd>INR {inr(asScaled(row.lessPartPayment, 2)!)}</dd></div><div><dt>Fee Balance</dt><dd>{row.feeSettled ? 'Settled' : 'INR ' + inr(t.feeBalance)}</dd></div></dl></details>{actions(row)}
     </li>; })}</ul></>}
+    {confirmFees && <Dialog title="Include advocate fees in exports?" role="alertdialog" describedBy={feeConfirmationDescription} close={() => setConfirmFees(false)}>
+      <div className="stack">
+        <p id={feeConfirmationDescription}>Print / PDF and CSV copies will include the fee percentage, advocate fee, part payment and fee balance. Only include these details if you want the person receiving the copy to see them.</p>
+        <p className="muted">Your payment history stays unchanged. You can turn this option off at any time.</p>
+        <div className="actions dialog-actions">
+          <button type="button" autoFocus onClick={() => setConfirmFees(false)}>Cancel</button>
+          <button type="button" className="primary" onClick={() => { setIncludeFees(true); setConfirmFees(false); }}>Yes, include fee details</button>
+        </div>
+      </div>
+    </Dialog>}
     {more && <Dialog title="Recovery actions" close={() => setMore(false)} className="case-actions-dialog"><div className="case-action-list"><button onClick={() => choose(() => setEditing({}))}><Plus size={17} />New recovery</button>{secondary}</div></Dialog>}
     {editing && <RecoveryFormDialog owner={owner} rows={rows} record={editing.record} close={() => setEditing(undefined)} saved={row => { setRows(current => [...current.filter(r => r.id !== row.id), row]); if (!editing.record && !filters.client) setFilters({ ...emptyFilters, client: row.clientName }); setNotice('Recovery saved.'); }} />}
     {deleting && <DeleteDialog title="Delete recovery" name={deleting.partyName} description="This recovery record, its payment history and advocate fee details will be permanently deleted." confirmLabel="Delete recovery" error={deleteError} clearError={() => setDeleteError('')} close={() => setDeleting(undefined)} onConfirm={async () => { try { await recoveryApi.delete(deleting); setRows(current => current.filter(row => row.id !== deleting.id)); setDeleting(undefined); setNotice('Recovery deleted.'); } catch (e) { setDeleteError(errorText(e)); } }} />}

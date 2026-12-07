@@ -1132,3 +1132,10 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .sidebar-clients { overflow-wrap: anywhere; line-height: 1.5; }
   .sidebar-clients > svg { flex-shrink: 0; }
 }
+
+.profile-edit-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem;
+  padding: .85rem; background: var(--subtle); border: 1px solid var(--line); border-radius: 11px; }
+.profile-edit-controls p { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1 1 15rem; font-size: .88rem; }
+.profile-edit-controls p svg { flex-shrink: 0; }
+.profile-edit-controls button { min-height: 44px; }
+.profile-fields:disabled :is(input, select, textarea) { opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); background: var(--subtle); cursor: not-allowed; }

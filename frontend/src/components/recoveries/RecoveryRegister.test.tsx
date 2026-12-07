@@ -36,7 +36,17 @@ test('client copy is the default and the explicit fee choice controls exported C
   const blob = (downloadBlob as jest.Mock).mock.calls.slice(-1)[0][0] as Blob;
   const text = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(blob); });
   expect(text).not.toContain('Advocate Fee');
-  fireEvent.click(choice); expect(document.querySelector('.recovery-register')?.getAttribute('data-include-fees')).toBe('true');
+  fireEvent.click(choice);
+  expect(choice.checked).toBe(false);
+  const confirmation = screen.getByRole('alertdialog', { name: 'Include advocate fees in exports?' });
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Yes, include fee details' }));
+  expect(choice.checked).toBe(true);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(document.querySelector('.recovery-register')?.getAttribute('data-include-fees')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Download spreadsheet (CSV)' }));
+  const officeBlob = (downloadBlob as jest.Mock).mock.calls.slice(-1)[0][0] as Blob;
+  const officeText = await new Promise<string>(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(officeBlob); });
+  expect(officeText).toContain('Advocate Fee');
   expect(screen.getByText('Office copy')).toBeTruthy();
 });
 test('More closes before backup opens and deletion requires confirmation', async () => {
@@ -52,4 +62,24 @@ test('delete failure keeps the confirmation and record available', async () => {
   const dialog = screen.getByRole('alertdialog', { name: 'Delete recovery' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete recovery' }));
   await waitFor(() => expect(within(dialog).getByRole('alert')).toBeTruthy()); expect(screen.getByRole('table')).toBeTruthy();
+});
+
+
+test('canceling or dismissing fee confirmation keeps client copies, and disabling fees needs no confirmation', async () => {
+  await open();
+  const choice = screen.getByLabelText('Include 10% Advocate Fee & Balance in Print / CSV') as HTMLInputElement;
+  const dialog = () => screen.getByRole('alertdialog', { name: 'Include advocate fees in exports?' });
+  fireEvent.click(choice);
+  fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+  expect(choice.checked).toBe(false); expect(screen.queryByRole('alertdialog')).toBeNull();
+  fireEvent.click(choice); fireEvent(dialog(), new Event('cancel', { bubbles: false, cancelable: true }));
+  expect(choice.checked).toBe(false); expect(screen.queryByRole('alertdialog')).toBeNull();
+  fireEvent.click(choice); fireEvent.click(within(dialog()).getByRole('button', { name: 'Close dialog' }));
+  expect(choice.checked).toBe(false); expect(screen.queryByRole('alertdialog')).toBeNull();
+  fireEvent.click(choice); fireEvent.click(within(dialog()).getByRole('button', { name: 'Yes, include fee details' }));
+  expect(choice.checked).toBe(true);
+  fireEvent.click(choice);
+  expect(choice.checked).toBe(false); expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(document.querySelector('.recovery-register')?.getAttribute('data-include-fees')).toBe('false');
+  fireEvent.click(choice); expect(dialog()).toBeTruthy(); expect(choice.checked).toBe(false);
 });
