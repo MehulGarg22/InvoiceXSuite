@@ -1,3 +1,5 @@
+import { useTimedMessage } from './invoices/useTimedMessage';
+import { LoadingScreen } from './invoices/LoadingScreen';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './loginAuth/authContext';
@@ -10,10 +12,10 @@ export default function LandingPage() {
   const location = useLocation();
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useTimedMessage();
   const [recovery, setRecovery] = useState<'request' | 'confirm' | null>(null);
   const [resetEmail, setResetEmail] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useTimedMessage();
   const destination = location.state?.from;
   if (auth.owner) return <Navigate replace to={typeof destination === 'string' && /^\/invoices\/[\w-]+$/.test(destination) ? destination : '/dashboard'} />;
 
@@ -43,7 +45,7 @@ export default function LandingPage() {
     finally { setBusy(false); }
   }
 
-  if (auth.isLoading) return <Screen title="Opening InvoiceLedger…" />;
+  if (auth.isLoading) return <LoadingScreen />;
   if (development && auth.error) return <Screen title="Local API unavailable"><p role="alert">{auth.error}</p></Screen>;
   if (recovery) return <Screen title="Reset your password">
     <form key={recovery} onSubmit={submit} className="login-form">
@@ -73,9 +75,9 @@ export default function LandingPage() {
       {challenge && challenge.kind !== 'password' && <label className="field">
         {challenge.kind === 'SMS_MFA' ? 'Text message code' : 'Authenticator code'}
         <input name="code" autoComplete="one-time-code" inputMode="numeric" required /></label>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
       {(failure || auth.error) && <p className="notice error" role="alert">{failure || auth.error}</p>}
-      <button className="primary" disabled={busy}>{challenge ? 'Continue' : 'Sign in'}</button>
+      <button className="primary" disabled={busy}>{busy ? 'Please wait…' : challenge ? 'Continue' : 'Sign in'}</button>
       {!challenge && <button type="button" disabled={busy} onClick={() => { setRecovery('request'); setFailure(''); }}>Forgot password?</button>}
       {challenge && <button type="button" disabled={busy} onClick={() => { setChallenge(null); setFailure(''); }}>Back to sign in</button>}
     </form>

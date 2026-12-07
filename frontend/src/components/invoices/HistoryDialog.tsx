@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { id, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
@@ -18,8 +19,8 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
   const [showPreview, setShowPreview] = useState(false);
   const [removing, setRemoving] = useState<{ type: 'export' | 'source'; id: string; name: string }>();
   const [renaming, setRenaming] = useState<{ id: string; label: string }>();
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useTimedMessage();
+  const [notice, setNotice] = useTimedMessage();
   const [busy, setBusy] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const navigate = useNavigate();

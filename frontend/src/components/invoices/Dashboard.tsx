@@ -1,6 +1,7 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Search, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck } from 'lucide-react';
+import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Search, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { defaultTemplate, newDraft, templateIds, type Invoice, type TemplateId } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
@@ -53,8 +54,9 @@ function compare(a: Invoice, b: Invoice, sort: Sort) {
 export function Dashboard() {
   const { owner, config, setConfig, refreshConfig } = useWorkspace();
   const [documents, setDocuments] = useState<Invoice[]>();
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [loadFailure, setLoadFailure] = useState('');
+  const [failure, setFailure] = useTimedMessage();
+  const [notice, setNotice] = useTimedMessage();
   const [dialog, setDialog] = useState<'new' | 'backup'>();
   const [busy, setBusy] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -75,6 +77,11 @@ export function Dashboard() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Invoice>();
+  const [statusTarget, setStatusTarget] = useState<Invoice>();
+  const [nextStatus, setNextStatus] = useState<Invoice['snapshot']['metadata']['status']>('draft');
+  function openStatus(item: Invoice) {
+    setFailure(''); setStatusTarget(item); setNextStatus(item.snapshot.metadata.status);
+  }
   const searchInput = useRef<HTMLInputElement>(null);
   const companies = useMemo(() => [...new Set(documents?.flatMap(item => [item.name, item.snapshot.issuer.businessName,
     item.snapshot.issuer.name, item.snapshot.recipient.organization]).filter(Boolean) ?? [])].sort(collator.compare), [documents]);
@@ -85,8 +92,8 @@ export function Dashboard() {
   const navigate = useNavigate();
   useEffect(() => {
     let active = true;
-    setDocuments(undefined);
-    invoices.list().then(items => { if (active) setDocuments(items); }).catch(error => { if (active) setFailure(errorText(error)); });
+    setDocuments(undefined); setLoadFailure('');
+    invoices.list().then(items => { if (active) setDocuments(items); }).catch(error => { if (active) setLoadFailure(errorText(error)); });
     return () => { active = false; };
   }, [owner]);
   const shown = useMemo(() => documents?.filter(item =>
@@ -107,7 +114,7 @@ export function Dashboard() {
   }
 
   return <main className="page dashboard" id="main" tabIndex={-1} onKeyDown={event => {
-    if (event.key === '/' && !dialog && !deleteTarget && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    if (event.key === '/' && !dialog && !deleteTarget && !statusTarget && !event.ctrlKey && !event.metaKey && !event.altKey &&
         event.target instanceof HTMLElement && !event.target.closest('input, textarea, select, [contenteditable="true"]')) {
       event.preventDefault(); searchInput.current?.focus();
     }
@@ -162,17 +169,18 @@ export function Dashboard() {
       <div className="dashboard-results">
         <p role="status">{documents && `${shown?.length ?? 0} of ${documents.length} documents`}</p>
         {hasFilters && <button className="clear-filters" onClick={resetFilters}>Clear filters</button>}
-        <button className="refresh-documents" disabled={busy} onClick={() => void run(async () => { setDocuments(await invoices.list()); setNotice('Documents refreshed.'); })}><RefreshCw size={16} />Refresh</button>
+        <button className="refresh-documents" disabled={busy} onClick={() => void run(async () => { setDocuments(await invoices.list()); setLoadFailure(''); setNotice('Documents refreshed.'); })}><RefreshCw size={16} />Refresh</button>
         <details className="shortcut-help"><summary>Keyboard shortcuts</summary>
           <p>Press / to search. Tab to a document card, then use Enter to open, D to duplicate, A to archive or unarchive,
-            H for history, X to export, or Delete to review deletion. Shortcuts pause while typing.</p>
+            H for history, X to export, S to change status, or Delete to review deletion. Shortcuts pause while typing.</p>
         </details>
       </div>
     </div>
-    {failure && !deleteTarget && <p className="notice error" role="alert">{failure}</p>}
+    {loadFailure && <p className="notice error" role="alert">{loadFailure} Use Refresh to try again.</p>}
+    {failure && !deleteTarget && !statusTarget && <p className="notice error" role="alert">{failure}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     <section id={'documents-panel-' + filter} role="tabpanel" aria-labelledby={'documents-tab-' + filter}>
-      {!shown ? <p role="status">Loading documents…</p>
+      {!shown ? <p role="status">{loadFailure ? 'Documents could not be loaded.' : 'Loading documents…'}</p>
         : shown.length === 0 ? <div className="panel empty"><span className="empty-icon" aria-hidden="true"><FolderOpen size={32} /></span><h2>No matching documents</h2>
           <p>{hasFilters ? 'Try a different search or clear the filters.' : filter === 'archived' ? 'Archived documents appear here.' : 'Create an invoice or expense bill to get started.'}</p></div>
         : <ul className={'document-cards ' + config.layout}>
@@ -180,15 +188,16 @@ export function Dashboard() {
             const { metadata, recipient } = item.snapshot;
             const sum = amountFor(item);
             return <li className="panel document-card" key={item.id} tabIndex={0} aria-label={item.name + (item.archived ? ', archived' : '')}
-              aria-keyshortcuts="Enter Delete D A H X" onKeyDown={event => {
+              aria-keyshortcuts="Enter Delete D A H X S" onKeyDown={event => {
                 if (event.target !== event.currentTarget || busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
                 const key = event.key.toLowerCase();
-                if (!['enter', 'delete', 'd', 'a', 'h', 'x'].includes(key)) return;
+                if (!['enter', 'delete', 'd', 'a', 'h', 'x', 's'].includes(key)) return;
                 event.preventDefault();
                 if (key === 'delete') { setFailure(''); setDeleteTarget(item); }
                 if (key === 'enter') navigate('/invoices/' + item.id);
                 if (key === 'd') void run(async () => navigate('/invoices/' + (await invoices.duplicate(item.id)).id));
                 if (key === 'a') void run(() => toggleArchive(item));
+                if (key === 's') openStatus(item);
                 if (key === 'h') navigate('/invoices/' + item.id + '?dialog=history');
                 if (key === 'x') navigate('/invoices/' + item.id + '?dialog=export');
               }}>
@@ -208,6 +217,8 @@ export function Dashboard() {
                   void run(async () => navigate('/invoices/' + (await invoices.duplicate(item.id)).id))}><Copy size={15} />Duplicate</button>
                 <button disabled={busy} title="Archive or unarchive (A when the card is focused)" aria-label={(item.archived ? 'Unarchive ' : 'Archive ') + item.name} onClick={() =>
                   void run(() => toggleArchive(item))}>{item.archived ? 'Unarchive' : 'Archive'}</button>
+                <button disabled={busy} aria-label={'Change status for ' + item.name} title="Change status (S when the card is focused)"
+                  onClick={() => openStatus(item)}><SlidersHorizontal size={15} />Status</button>
                 <button className="danger" disabled={busy} aria-label={'Delete ' + item.name} title="Delete (Delete when the card is focused)" onClick={() => { setFailure(''); setDeleteTarget(item); }}><Trash2 size={15} />Delete</button>
               </div>
             </li>;
@@ -215,6 +226,42 @@ export function Dashboard() {
         </ul>}
     </section>
     </div>
+    {statusTarget && <Dialog title="Change document status" close={() => setStatusTarget(undefined)} busy={busy}>
+      <form className="stack" onSubmit={event => {
+        event.preventDefault();
+        if (busy || nextStatus === statusTarget.snapshot.metadata.status) return;
+        void run(async () => {
+          try {
+            const updated = await invoices.update(statusTarget.id, statusTarget.version, {
+              ...invoiceDraft(statusTarget), snapshot: { ...statusTarget.snapshot,
+                metadata: { ...statusTarget.snapshot.metadata, status: nextStatus } },
+            });
+            setDocuments(rows => rows?.map(row => row.id === updated.id ? updated : row));
+            setStatusTarget(undefined); setNotice('Document status updated.');
+          } catch (error) {
+            if (error instanceof Error && 'status' in error && error.status === 409) {
+              const latest = await invoices.get(statusTarget.id);
+              setStatusTarget(latest);
+              setDocuments(rows => rows?.map(row => row.id === latest.id ? latest : row));
+            }
+            throw error;
+          }
+        });
+      }}>
+        <p className="status-document-name">{statusTarget.name}</p>
+        <label>Document status<select autoFocus value={nextStatus} disabled={busy}
+          onChange={event => setNextStatus(event.target.value as typeof nextStatus)}>
+          <option value="draft">Draft</option><option value="issued">Issued (unpaid)</option>
+          <option value="paid">Paid</option><option value="void">Void</option>
+        </select></label>
+        <p className="muted">Use Issued for a document awaiting payment. This saves the status immediately.</p>
+        {failure && <p className="notice error" role="alert">{failure}</p>}
+        <div className="actions dialog-actions">
+          <button type="button" disabled={busy} onClick={() => setStatusTarget(undefined)}>Cancel</button>
+          <button className="primary" disabled={busy || nextStatus === statusTarget.snapshot.metadata.status}>{busy ? 'Saving…' : 'Save status'}</button>
+        </div>
+      </form>
+    </Dialog>}
     {deleteTarget && <Dialog title="Delete document" close={() => setDeleteTarget(undefined)} busy={busy}>
       <p>Delete {deleteTarget.name} and hide its attachments from the workspace? This action cannot be undone.</p>
       {failure && <p className="notice error" role="alert">{failure}</p>}
@@ -237,7 +284,7 @@ export function Dashboard() {
 }
 
 function NewDialog({ close, currency }: { close: () => void; currency: string }) {
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useTimedMessage();
   const navigate = useNavigate();
   const { register, handleSubmit, formState: { isSubmitting } } = useForm<{ name: string; template: TemplateId }>({
     defaultValues: { name: '', template: defaultTemplate },

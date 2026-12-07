@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { useEffect, useRef, useState } from 'react';
@@ -59,7 +60,7 @@ export function PdfViewer({ blob, pending = false, error }: { blob?: Blob; pendi
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState<'width' | 'page' | 'manual'>('width');
   const [viewport, setViewport] = useState({ width: 520, height: 680 });
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useTimedMessage();
   useEffect(() => {
     setDocument(undefined);
     setFailure('');

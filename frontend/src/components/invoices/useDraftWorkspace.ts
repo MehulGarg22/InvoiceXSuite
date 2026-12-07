@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useState } from 'react';
 import { draftSchema, invoiceSchema, type Draft, type Invoice } from '../../models/invoice';
 import { ApiError, errorText, invoices } from '../../services/api';
@@ -21,7 +22,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
   const key = draftKey(owner, invoiceId);
   const [state, setState] = useState<History>();
   const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useTimedMessage();
   const [conflict, setConflict] = useState<Invoice | null>(null);
   const [offline, setOffline] = useState(!navigator.onLine);
   useEffect(() => {

@@ -29,3 +29,9 @@ Save sends a conditional version. Unsaved edits are cached in the browser for th
 ## Back up and restore
 
 From **Documents → Backup & restore**, download a ZIP with saved documents, revisions, presets, settings, PDFs, originals, and branding images. Treat it as private financial data. On restore, check the archive preview before confirming a mode. Merge keeps matching stored records. Replace updates matching mutable records and leaves other records in place. The current atomic operation handles at most 99 archive records plus settings and is subject to the metadata, transaction, and file size limits.
+
+## Status actions, notifications, and Android phones
+
+- On a document card, select Status (or focus the card and press S), choose Draft, Issued (unpaid), Paid, or Void, then select Save status. Issued represents a document awaiting payment. A conflicting update refreshes the document before you retry.
+- Transient notifications close automatically after six seconds. Loading errors, validation feedback, and save-conflict recovery remain visible when action is needed.
+- On an Android phone, cards and forms adapt to the available width. Swipe the document status tabs to reach additional filters. In the editor, use Editor and Preview to switch panes; PDF controls wrap to fit the screen. All existing creation, history, import, export, and backup actions remain available.

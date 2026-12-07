@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useState } from 'react';
 import { errorText, importer, type ImportReview } from '../../services/api';
 import { asScaled, snapshotSchema, type Snapshot } from '../../models/invoice';
@@ -23,8 +24,8 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
 }) {
   const [text, setText] = useState('');
   const [review, setReview] = useState<ImportReview>();
-  const [attached, setAttached] = useState('');
-  const [failure, setFailure] = useState('');
+  const [attached, setAttached] = useTimedMessage();
+  const [failure, setFailure] = useTimedMessage();
   const [busy, setBusy] = useState(false);
   async function run(work: () => Promise<void>) {
     setBusy(true); setFailure(''); setReview(undefined); setAttached('');

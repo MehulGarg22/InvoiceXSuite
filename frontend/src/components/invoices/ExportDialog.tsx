@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useRef, useState } from 'react';
 import { Download, FileArchive } from 'lucide-react';
 import { id, type Snapshot } from '../../models/invoice';
@@ -10,8 +11,8 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close }
   invoiceId: string; name: string; snapshot?: Snapshot; images: BrandingImages; ready: boolean; close: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useTimedMessage();
+  const [notice, setNotice] = useTimedMessage();
   const [retry, setRetry] = useState(false);
   const [label, setLabel] = useState('');
   const capture = useRef<Capture | undefined>(undefined);

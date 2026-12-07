@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useState } from 'react';
 import { Download, FolderArchive } from 'lucide-react';
 import { collections, exportPrivateArchive, inspectPrivateArchive, recordCount, restorePrivateArchive, type PrivateArchive } from '../../services/archive';
@@ -6,8 +7,8 @@ import { Dialog, formatDate } from './Controls';
 
 export function BackupDialog({ close, restored }: { close: () => void; restored: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useTimedMessage();
+  const [notice, setNotice] = useTimedMessage();
   const [archive, setArchive] = useState<PrivateArchive>();
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [confirmed, setConfirmed] = useState(false);

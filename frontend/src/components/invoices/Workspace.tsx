@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Outlet, useOutletContext, useLocation } from 'react-router-dom';
+import { LoadingScreen } from './LoadingScreen';
+import { useTimedMessage } from './useTimedMessage';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
@@ -18,32 +20,50 @@ export function Footer() {
 }
 
 export function Screen({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="entry"><main className="shell" id="main">
-    <Link className="brand" to="/"><FileText size={21} />InvoiceLedger</Link><h1>{title}</h1>{children}
+  return <div className="entry"><main className="entry-layout" id="main">
+    <section className="entry-story" aria-label="About InvoiceLedger">
+      <Link className="brand" to="/"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
+      <div className="entry-intro"><p className="eyebrow">INVOICES. EXPENSES. IN ORDER.</p>
+        <h2>Less paperwork.<br />More clarity.</h2>
+        <p>A focused workspace for your invoices and expense bills, from the first draft to the final payment.</p>
+      </div>
+      <div className="entry-feature-grid">
+        <div><FolderOpen size={21} /><h3>Everything in place</h3><p>Find documents, track their status, and pick up where you left off.</p></div>
+        <div><FilePenLine size={21} /><h3>Ready to share</h3><p>Create branded documents and export polished PDFs.</p></div>
+        <div><Archive size={21} /><h3>A record you can trust</h3><p>Keep revision history and manage your backups in one workspace.</p></div>
+      </div>
+      <p className="entry-device-note">At your desk. On your phone. Wherever work happens.</p>
+    </section>
+    <section className="shell entry-form"><p className="eyebrow">YOUR WORKSPACE</p><h1>{title}</h1>
+      <p className="entry-form-description muted">Your documents, ready for the next step.</p>{children}
+    </section>
   </main><Footer /></div>;
 }
 
 type WorkspaceState = { owner: string; config: Settings; setConfig: (value: Settings) => Promise<void>; refreshConfig: () => Promise<void> };
-export const useWorkspace = () => useOutletContext<WorkspaceState>();
+const WorkspaceContext = createContext<WorkspaceState | undefined>(undefined);
+export function useWorkspace() {
+  const context = useContext(WorkspaceContext);
+  if (!context) throw new Error('InvoiceLedger workspace is unavailable.');
+  return context;
+}
 
-export function Workspace() {
+export function WorkspaceBootstrap({ children }: { children: ReactNode }) {
   const auth = useAuth();
-  const route = useLocation();
-  const currentStatus = new URLSearchParams(route.search).get("status");
   const owner = auth.owner;
   const [result, setResult] = useState<{ owner: string; value: Settings }>();
   const [failure, setFailure] = useState('');
-  const [themeFailure, setThemeFailure] = useState('');
   useEffect(() => {
-    if (!owner) return;
+    if (!owner) { setResult(undefined); setFailure(''); return; }
     let active = true;
     setFailure('');
     settings.get().then(value => { if (active) setResult({ owner, value }); })
       .catch(error => { if (active) setFailure(errorText(error)); });
     return () => { active = false; };
   }, [owner]);
-  if (failure) return <Screen title="Workspace unavailable"><p role="alert">{failure}</p><button onClick={() => location.reload()}>Retry</button></Screen>;
-  if (!owner || result?.owner !== owner) return <Screen title="Opening your workspace…" />;
+  if (owner && failure) return <Screen title="Workspace unavailable"><p role="alert">{failure}</p><button onClick={() => location.reload()}>Retry</button></Screen>;
+  if (auth.isLoading || (owner && result?.owner !== owner)) return <LoadingScreen />;
+  if (!owner || !result) return <>{children}</>;
   const config = result.value;
   const setConfig = async (value: Settings) => {
     try { setResult({ owner, value: await settings.update(value) }); }
@@ -54,6 +74,16 @@ export function Workspace() {
       throw error;
     }
   };
+  return <WorkspaceContext.Provider value={{ owner, config, setConfig,
+    refreshConfig: async () => setResult({ owner, value: await settings.get() }) }}>{children}</WorkspaceContext.Provider>;
+}
+
+export function Workspace() {
+  const auth = useAuth();
+  const route = useLocation();
+  const currentStatus = new URLSearchParams(route.search).get('status');
+  const { config, setConfig } = useWorkspace();
+  const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
   return <div className="workspace" data-theme={config.theme}>
     <a className="skip-link" href="#main" onClick={event => {
@@ -86,7 +116,7 @@ export function Workspace() {
         {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
       </header>
       {themeFailure && <p className="page notice error" role="alert">{themeFailure}</p>}
-      <Outlet context={{ owner, config, setConfig, refreshConfig: async () => setResult({ owner, value: await settings.get() }) } satisfies WorkspaceState} />
+      <Outlet />
       <Footer />
     </div>
   </div>;

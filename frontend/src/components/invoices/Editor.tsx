@@ -1,3 +1,4 @@
+import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, FileInput, History, Redo2, Save, Undo2 } from 'lucide-react';
@@ -31,8 +32,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const state = draft.state;
   const [catalogue, setCatalogue] = useState<Asset[]>([]);
   const [brandPresets, setBrandPresets] = useState<Preset[]>([]);
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useTimedMessage();
+  const [notice, setNotice] = useTimedMessage();
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('content');
   const [pane, setPane] = useState<Pane>('editor');

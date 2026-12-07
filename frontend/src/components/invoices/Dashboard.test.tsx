@@ -4,7 +4,7 @@ import { invoiceSchema, newDraft, type Invoice } from '../../models/invoice';
 import { invoices } from '../../services/api';
 import { Dashboard } from './Dashboard';
 
-jest.mock('../../services/api', () => ({ invoices: { list: jest.fn(), delete: jest.fn(), duplicate: jest.fn(), update: jest.fn() }, errorText: String }));
+jest.mock('../../services/api', () => ({ invoices: { list: jest.fn(), get: jest.fn(), delete: jest.fn(), duplicate: jest.fn(), update: jest.fn() }, errorText: String }));
 jest.mock('./Workspace', () => ({
   useWorkspace: () => ({ owner: 'test-owner', config: { layout: 'grid', defaultCurrency: 'INR' }, setConfig: jest.fn(), refreshConfig: jest.fn() }),
   templateNames: {},
@@ -100,4 +100,58 @@ test('create navigation opens the existing dialog and consumes the action URL', 
   const dialog = await screen.findByRole('dialog', { name: 'New invoice / bill' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('card status action saves only the chosen status with the current version', async () => {
+  const updated = { ...rows[0], version: 2, snapshot: { ...rows[0].snapshot, metadata: { ...rows[0].snapshot.metadata, status: 'paid' } } };
+  (invoices.update as jest.Mock).mockResolvedValue(updated);
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Change status for early' }));
+  const dialog = screen.getByRole('dialog', { name: 'Change document status' });
+  fireEvent.change(within(dialog).getByLabelText('Document status'), { target: { value: 'paid' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save status' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(invoices.update).toHaveBeenCalledWith('early', 1, {
+    schemaVersion: rows[0].schemaVersion, name: rows[0].name, archived: rows[0].archived, snapshot: updated.snapshot,
+  });
+  expect(within(screen.getByRole('listitem', { name: 'early' })).getByText('Paid')).toBeTruthy();
+});
+
+test('status shortcut allows cancellation and never fires while typing', async () => {
+  await open();
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search documents' }), { key: 's' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(screen.getByRole('listitem', { name: 'early' }), { key: 's' });
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(invoices.update).not.toHaveBeenCalled();
+});
+
+test('failed status changes preserve the document and keep the dialog available for retry', async () => {
+  (invoices.update as jest.Mock).mockRejectedValue(new Error('Try again.'));
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Change status for early' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Document status'), { target: { value: 'issued' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save status' }));
+  await within(dialog).findByRole('alert');
+  expect(within(screen.getByRole('listitem', { name: 'early' })).getByText('Draft')).toBeTruthy();
+});
+
+test('a status conflict refreshes the document before retrying with its latest version', async () => {
+  const latest = { ...rows[0], name: 'Renamed elsewhere', version: 2 };
+  const conflict = Object.assign(new Error('Reload and try again.'), { status: 409 });
+  (invoices.update as jest.Mock).mockRejectedValueOnce(conflict).mockResolvedValueOnce({ ...latest, version: 3 });
+  (invoices.get as jest.Mock).mockResolvedValue(latest);
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Change status for early' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText('Document status'), { target: { value: 'paid' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save status' }));
+  await within(dialog).findByRole('alert');
+  expect(screen.getByRole('listitem', { name: latest.name })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save status' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(invoices.update).toHaveBeenLastCalledWith('early', 2, expect.objectContaining({ name: latest.name }));
 });
