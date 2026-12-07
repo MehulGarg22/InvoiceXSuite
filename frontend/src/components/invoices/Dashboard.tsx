@@ -202,6 +202,9 @@ export function Dashboard() {
           {shown.map(item => {
             const { metadata, recipient } = item.snapshot;
             const sum = amountFor(item);
+            const organization = recipient.organization.trim();
+            const contact = recipient.clientName.trim() || recipient.name.trim();
+            const recipientLabel = organization || contact;
             return <li className="panel document-card" key={item.id} tabIndex={0} aria-label={item.name + (item.archived ? ', archived' : '')}
               aria-keyshortcuts="Enter Delete D A H X S" onKeyDown={event => {
                 if (event.target !== event.currentTarget || busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -217,8 +220,8 @@ export function Dashboard() {
                 if (key === 'x') navigate('/invoices/' + item.id + '?dialog=export');
               }}>
               <div className="document-heading"><span className="document-glyph" aria-hidden="true"><FileText size={21} /></span><Link to={'/invoices/' + item.id}>{item.name}</Link><Status value={metadata.status} /></div>
-              {companyName(item) && <p className="document-company">{companyName(item)}</p>}
-              <p className="muted">{recipient.clientName || recipient.name || 'Client pending'}</p>
+              {recipientLabel ? <p className="document-company">{recipientLabel}</p> : <p className="muted">No client added. <Link to={'/invoices/' + item.id} title="Open this bill and add a client name or organization in Recipient">Add client details</Link></p>}
+              {organization && contact && companyKey(organization) !== companyKey(contact) && <p className="muted">Contact: {contact}</p>}
               <dl>
                 <div><dt>Number</dt><dd>{metadata.invoiceNumber || metadata.number || '—'}</dd></div>
                 <div><dt>Bill date</dt><dd className="numeric">{formatDate(metadata.issueDate)}</dd></div>

@@ -174,3 +174,36 @@ test('failed bill loading retains the error and retry guidance without a stuck p
   expect((await screen.findByRole('alert')).textContent).toContain('Use Refresh to try again');
   expect(screen.queryByRole('heading', { name: 'Preparing your bills' })).toBeNull();
 });
+
+
+test('recognizes organization-only clients without suggesting anything is pending', async () => {
+  const bill = record('company-client', '', null);
+  bill.snapshot.recipient.organization = 'Example Company';
+  (invoices.list as jest.Mock).mockResolvedValue([bill]);
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  const card = await screen.findByRole('listitem', { name: 'company-client' });
+  expect(within(card).getByText('Example Company')).toBeTruthy();
+  expect(within(card).queryByText('Client pending')).toBeNull();
+  expect(within(card).queryByRole('link', { name: 'Add client details' })).toBeNull();
+});
+
+test('avoids duplicate client names and explains how to add a missing client', async () => {
+  const company = record('named-client', '', null), missing = record('missing-client', '', null);
+  company.snapshot.recipient.organization = 'Example Company'; company.snapshot.recipient.clientName = 'Example Company';
+  (invoices.list as jest.Mock).mockResolvedValue([company, missing]);
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  const card = await screen.findByRole('listitem', { name: 'named-client' });
+  expect(within(card).getAllByText('Example Company')).toHaveLength(1);
+  const missingCard = screen.getByRole('listitem', { name: 'missing-client' });
+  expect(within(missingCard).getByText(/No client added/)).toBeTruthy();
+  expect(within(missingCard).getByRole('link', { name: 'Add client details' }).getAttribute('href')).toBe('/invoices/missing-client');
+});
+
+test('shows a distinct contact separately from the client organization', async () => {
+  const bill = record('company-contact', '', null);
+  bill.snapshot.recipient.organization = 'Example Company'; bill.snapshot.recipient.clientName = 'Example Contact';
+  (invoices.list as jest.Mock).mockResolvedValue([bill]);
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  const card = await screen.findByRole('listitem', { name: 'company-contact' });
+  expect(within(card).getByText('Contact: Example Contact')).toBeTruthy();
+});

@@ -1,9 +1,10 @@
+import { NyayDeskMark } from './NyayDeskMark';
 import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Scale, Banknote, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
+import { Menu, Scale, Banknote, Home, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -24,7 +25,7 @@ export function Footer() {
 export function Screen({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="entry"><main className="entry-layout" id="main">
     <section className="entry-story" aria-label="About NyayDesk">
-      <Link className="brand" to="/"><span className="brand-mark"><FileText size={23} /></span>NyayDesk</Link>
+      <Link className="brand" to="/"><span className="brand-mark"><NyayDeskMark size={26} /></span>NyayDesk</Link>
       <div className="entry-intro"><p className="eyebrow">YOUR CHAMBER. IN ORDER.</p>
         <h2>Less paperwork.<br />More clarity.</h2>
         <p>Bills, MSME petitions and recoveries, together in one clear chamber workspace.</p>
@@ -123,7 +124,7 @@ export function Workspace() {
   </>;
   const profileControl = <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button>;
   const navigation = <>
-      <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>NyayDesk</Link>
+      <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><NyayDeskMark size={26} /></span>NyayDesk</Link>
       <nav aria-label="Document navigation">
         <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />Bills &amp; Invoices</Link>
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
@@ -161,7 +162,7 @@ export function Workspace() {
       <header className="app-bar">
         <button ref={menuButton} type="button" className="navigation-toggle icon" aria-label="Open navigation menu"
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
-        <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />NyayDesk</Link>
+        <Link className="brand mobile-brand" to="/dashboard"><NyayDeskMark size={23} />NyayDesk</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
         <div className="app-tools" role="group" aria-label="Chamber utilities">{profileControl}{appearanceControls}</div>
       </header>
