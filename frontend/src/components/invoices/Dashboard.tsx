@@ -1,3 +1,4 @@
+import { ClientDirectoryDialog } from './ClientDirectoryDialog';
 import { applyClient, clientName, deleteClient, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
 import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
 import { useTimedMessage } from './useTimedMessage';
@@ -276,7 +277,7 @@ export function Dashboard() {
         setDocuments(rows => rows?.filter(row => row.id !== deleteTarget.id));
         setDeleteTarget(undefined); setNotice('Document deleted.'); searchInput.current?.focus();
       })} />}
-    {dialog === 'clients' && <Dialog title="Saved Company Clients" close={() => setDialog(undefined)}>
+    {dialog === 'clients' && <ClientDirectoryDialog key={owner} owner={owner} close={() => { setClientToDelete(undefined); setClientQuery(''); setDialog(undefined); }}>
       <div className="stack"><p className="muted">Contacts are combined from your bills and the client entries saved on this device.</p>
         <label>Search saved clients<input type="search" value={clientQuery} onChange={event => setClientQuery(event.target.value)} /></label>
         <ul className="client-directory">{clients.filter(client => [client.name, client.recipient.email, client.recipient.mobile].join(' ').toLowerCase().includes(clientQuery.trim().toLowerCase())).map(client => <li key={client.key}>
@@ -299,7 +300,7 @@ export function Dashboard() {
         {!clients.length && <p>No saved clients yet. Add a company when creating a bill, or use Save client in Recipient.</p>}
         <button className="primary" onClick={() => { setInitialClient('__new__'); setDialog('new'); }}>New company client</button>
       </div>
-    </Dialog>}
+    </ClientDirectoryDialog>}
     {dialog === 'new' && <NewDialog owner={owner} clients={clients} documents={documents ?? []} initialClient={initialClient} currency={config.defaultCurrency} close={() => { setDialog(undefined); setInitialClient(''); }} />}
     {dialog === 'backup' && <BackupDialog close={() => setDialog(undefined)} restored={() => void run(async () => {
       const [documents] = await Promise.all([invoices.list(), refreshConfig()]);

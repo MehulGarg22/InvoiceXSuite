@@ -1,3 +1,4 @@
+import { verifyCurrentPassword } from '../loginAuth/auth';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { invoiceSchema, newDraft, presetSchema } from '../../models/invoice';
@@ -6,6 +7,7 @@ import { Dashboard } from './Dashboard';
 import { defaultProfileName } from './defaultProfile';
 import { readSavedClients } from './clientDirectory';
 
+jest.mock('../loginAuth/auth', () => ({ verifyCurrentPassword: jest.fn() }));
 jest.mock('../../services/api', () => ({ invoices: { list: jest.fn(), create: jest.fn() }, presets: { list: jest.fn() }, errorText: String }));
 jest.mock('./Workspace', () => ({ useWorkspace: () => ({ owner: 'owner-test', config: { layout: 'grid', defaultCurrency: 'INR' }, setConfig: jest.fn(), refreshConfig: jest.fn() }), templateNames: {} }));
 jest.mock('./BackupDialog', () => ({ BackupDialog: () => null }));
@@ -18,10 +20,19 @@ beforeAll(() => {
 });
 beforeEach(() => {
   jest.clearAllMocks(); localStorage.clear();
+  (verifyCurrentPassword as jest.Mock).mockResolvedValue(undefined);
   (invoices.list as jest.Mock).mockResolvedValue([source]);
   (invoices.create as jest.Mock).mockImplementation(async draft => ({ ...source, ...draft, id: 'created' }));
   (presets.list as jest.Mock).mockResolvedValue([]);
 });
+async function unlockDirectory() {
+  const directory = await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  fireEvent.click(within(directory).getByRole('button', { name: 'Show client list' }));
+  fireEvent.change(within(directory).getByLabelText('Sign-in password'), { target: { value: 'synthetic-password' } });
+  fireEvent.submit(within(directory).getByRole('form', { name: 'Unlock saved clients' }));
+  await within(directory).findByLabelText('Search saved clients');
+  return directory;
+}
 async function open() { render(<MemoryRouter><Dashboard /></MemoryRouter>); await screen.findByRole('listitem', { name: source.name }); }
 
 test('client card shortcut suggests the next number and copies rows only after explicit opt-in', async () => {
@@ -59,7 +70,7 @@ test('new company creation starts at one, saves its directory entry, and applies
 test('deletes a bill-derived client only after confirmation and keeps it absent after reload', async () => {
   const rendered = render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
   await screen.findByRole('listitem', { name: source.name });
-  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  await unlockDirectory();
   fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
   expect(screen.getByRole('alertdialog').textContent).toContain('Existing bills');
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
@@ -71,7 +82,7 @@ test('deletes a bill-derived client only after confirmation and keeps it absent 
   expect(screen.getByRole('listitem', { name: source.name })).toBeTruthy();
   rendered.unmount();
   render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
-  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  await unlockDirectory();
   expect(screen.queryByRole('button', { name: 'Delete client Example Company' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
   fireEvent.click(screen.getByRole('button', { name: 'New invoice / bill' }));
@@ -84,7 +95,7 @@ test('deletes a bill-derived client only after confirmation and keeps it absent 
 test('client deletion storage failure stays open for retry', async () => {
   render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
   await screen.findByRole('listitem', { name: source.name });
-  await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  await unlockDirectory();
   fireEvent.click(screen.getByRole('button', { name: 'Delete client Example Company' }));
   const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage blocked'); });
   try {
@@ -99,7 +110,7 @@ test('client deletion storage failure stays open for retry', async () => {
 
 test('shared client navigation opens the existing directory without a duplicate dashboard action', async () => {
   render(<MemoryRouter initialEntries={['/dashboard?action=clients']}><Dashboard /></MemoryRouter>);
-  const directory = await screen.findByRole('dialog', { name: 'Saved Company Clients' });
+  const directory = await unlockDirectory();
   expect(screen.queryByRole('button', { name: 'Saved Company Clients' })).toBeNull();
   expect(within(directory).getByLabelText('Search saved clients')).toBeTruthy();
   expect(within(directory).getByRole('button', { name: 'New company client' })).toBeTruthy();

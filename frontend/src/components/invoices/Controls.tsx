@@ -35,8 +35,8 @@ export function Notice({ message, kind = 'notice', onDismiss, floating = false, 
   );
 }
 
-export function Dialog({ title, children, close, busy = false, className = '', describedBy, role = 'dialog' }: {
-  title: string; children: ReactNode; close: () => void; busy?: boolean; className?: string; describedBy?: string; role?: 'dialog' | 'alertdialog';
+export function Dialog({ title, children, close, busy = false, className = '', describedBy, role = 'dialog', headerActions }: {
+  title: string; children: ReactNode; headerActions?: ReactNode; close: () => void; busy?: boolean; className?: string; describedBy?: string; role?: 'dialog' | 'alertdialog';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef(document.activeElement);
@@ -63,6 +63,7 @@ export function Dialog({ title, children, close, busy = false, className = '', d
     if (!busy) close();
   }}>
     <header className="dialog-heading"><h2 id={label}>{title}</h2>
+      {headerActions}
       <button className="icon" aria-label="Close dialog" disabled={busy} onClick={close}><X size={18} /></button>
     </header>
     <div className="dialog-body">{children}</div>

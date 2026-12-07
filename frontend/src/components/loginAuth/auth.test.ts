@@ -205,3 +205,40 @@ test('legacy sessions use original authentication time rather than extending the
   await auth.getSession();
   expect(auth.getSessionExpiresAt()).toBe(now + 10 * 60 * 1000);
 });
+
+
+function ownerSession(owner = 'synthetic-owner') {
+  return { ...session(), getIdToken: () => ({ ...session().getIdToken(), decodePayload: () => ({ sub: owner, auth_time: Date.now() / 1000 }) }) };
+}
+async function preparePasswordCheck() {
+  mockUser.getUsername.mockReturnValue('sample@example.com');
+  const auth = await signedIn();
+  mockUser.getSession.mockImplementation(done => done(null, ownerSession()));
+  return auth;
+}
+test('verifies the current password in isolated storage without replacing tokens or extending the session', async () => {
+  const auth = await preparePasswordCheck();
+  const deadline = auth.getSessionExpiresAt();
+  const tokenKey = 'CognitoIdentityServiceProvider.test-client.synthetic.idToken';
+  localStorage.setItem(tokenKey, 'existing-synthetic-token');
+  mockUser.authenticateUser.mockImplementation((_details, cb) => cb.onSuccess(ownerSession()));
+  await expect(auth.verifyCurrentPassword('synthetic-password', 'synthetic-owner')).resolves.toBeUndefined();
+  const options = mockUserOptions.mock.calls.slice(-1)[0][0];
+  expect(options.Username).toBe('sample@example.com'); expect(options.Storage).not.toBe(localStorage);
+  expect(options.Storage).not.toBe(sessionStorage);
+  expect(localStorage.getItem(tokenKey)).toBe('existing-synthetic-token');
+  expect(auth.getSessionExpiresAt()).toBe(deadline);
+});
+test('rejects incorrect passwords, mismatched owners and unresolved Cognito challenges', async () => {
+  const auth = await preparePasswordCheck();
+  const failure = Object.assign(new Error('Wrong password'), { name: 'NotAuthorizedException' });
+  mockUser.authenticateUser.mockImplementation((_details, cb) => cb.onFailure(failure));
+  await expect(auth.verifyCurrentPassword('wrong', 'synthetic-owner')).rejects.toBe(failure);
+  mockUser.authenticateUser.mockImplementation((_details, cb) => cb.onSuccess(ownerSession('another-owner')));
+  await expect(auth.verifyCurrentPassword('synthetic-password', 'synthetic-owner')).rejects.toThrow('session changed');
+  mockUser.authenticateUser.mockImplementation((_details, cb) => cb.mfaRequired('SMS_MFA', {}));
+  await expect(auth.verifyCurrentPassword('synthetic-password', 'synthetic-owner')).rejects.toThrow('additional sign-in step');
+  mockUser.authenticateUser.mockClear();
+  await expect(auth.verifyCurrentPassword('synthetic-password', 'another-owner')).rejects.toThrow('Sign in again');
+  expect(mockUser.authenticateUser).not.toHaveBeenCalled();
+});

@@ -1139,3 +1139,11 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .profile-edit-controls p svg { flex-shrink: 0; }
 .profile-edit-controls button { min-height: 44px; }
 .profile-fields:disabled :is(input, select, textarea) { opacity: 1; color: var(--text); -webkit-text-fill-color: var(--text); background: var(--subtle); cursor: not-allowed; }
+
+.client-access-dialog .dialog-heading h2 { flex: 1; }
+.client-access-dialog .dialog-heading > button { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+.client-access-message { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--subtle); }
+.client-access-message > svg { color: var(--text); }
+.client-access-locked form { min-width: 0; }
+.client-access-locked .dialog-actions { flex-wrap: wrap; }
+.client-access-locked .dialog-actions button { min-height: 44px; white-space: normal; }

@@ -60,6 +60,43 @@ export function signIn(email: string, password: string) {
   return authenticate(user, callbacks => user.authenticateUser(details, callbacks));
 }
 
+// Recheck credentials without replacing the active session or extending its deadline.
+export async function verifyCurrentPassword(password: string, owner: string): Promise<void> {
+  if (!password || !owner) throw new Error('Enter your sign-in password.');
+  const session = await getSession();
+  const current = getCurrentUser();
+  if (!current || !session || session.getIdToken().decodePayload().sub !== owner) {
+    throw new Error('Sign in again before viewing saved clients.');
+  }
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+    clear: () => { values.clear(); },
+  };
+  const isolatedPool = new CognitoUserPool({ UserPoolId: poolId!, ClientId: clientId!, Storage: storage });
+  const user = new CognitoUser({ Username: current.getUsername(), Pool: isolatedPool, Storage: storage });
+  user.setAuthenticationFlowType('USER_SRP_AUTH');
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const challenge = () => reject(new Error('Your account requires an additional sign-in step that is not supported in this password check. Your client list will stay hidden.'));
+      user.authenticateUser(new AuthenticationDetails({ Username: current.getUsername(), Password: password }), {
+        onSuccess: verified => {
+          const deadline = getSessionExpiresAt();
+          if (verified.getIdToken().decodePayload().sub !== owner || deadline === null || Date.now() >= deadline
+            || getCurrentUser()?.getUsername() !== current.getUsername()) {
+            reject(new Error('Your session changed. Sign in again before viewing saved clients.'));
+          } else resolve();
+        },
+        onFailure: reject,
+        newPasswordRequired: challenge, mfaRequired: challenge, totpRequired: challenge,
+        customChallenge: challenge, selectMFAType: challenge, mfaSetup: challenge,
+      });
+    });
+  } finally { values.clear(); }
+}
+
 export function completeNewPassword(challenge: Extract<Challenge, { kind: 'password' }>, password: string, values: Record<string, string>) {
   const required = Object.fromEntries(challenge.fields.map(name => [name, values[name]]));
   return authenticate(challenge.user, callbacks => challenge.user.completeNewPasswordChallenge(password, required, callbacks));
