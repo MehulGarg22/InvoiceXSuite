@@ -60,7 +60,15 @@ export async function all<S extends z.ZodType>(schema: S, path: string) {
   return result;
 }
 
-export const errorText = (error: unknown) => error instanceof Error ? error.message : 'The request failed. Try again.';
+export function errorText(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    if (!issue) return 'Check the document values.';
+    const field = String(issue.path.at(-1) ?? 'document').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    return 'Check ' + field + '. ' + issue.message;
+  }
+  return error instanceof Error ? error.message : 'The request failed. Try again.';
+}
 const pathId = (value: string) => identifier.parse(value);
 const invoicePath = (invoiceId: string) => '/invoices/' + pathId(invoiceId);
 const childPath = (invoiceId: string, type: 'exports' | 'originals' | 'revisions', child?: string) =>
@@ -210,7 +218,7 @@ const backupCollections = {
   invoices: invoiceSchema, revisions: revisionSchema, exports: exportSchema,
   originals: originalSchema, assets: assetSchema, presets: presetSchema,
 };
-const manifest = z.strictObject({ schemaVersion: z.literal(1), createdAt: z.iso.datetime({ offset: true }), settings: settingsSchema });
+const manifest = z.strictObject({ schemaVersion: z.literal(1), createdAt: z.string().datetime({ offset: true }), settings: settingsSchema });
 type Stage =
   | { asset: Pick<AssetForStage, 'id' | 'mime' | 'size' | 'checksum' | 'kind'> }
   | { original: z.input<typeof originalRequestSchema>; invoiceId: string }

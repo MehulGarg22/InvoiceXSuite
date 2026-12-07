@@ -169,3 +169,56 @@ Phase 2 is complete. Phase 3 was approved and its final status appears below.
 - Prepared a shared auth change accepting finite decimal and exponent-form numeric expiry claims. Existing integer expiry values remain supported. Regression checks reject expired, boolean, non-finite, and malformed values. The live authorizer expiry representation remains unverified.
 - Full backend suite passed with 69 tests and the existing legacy fixture warning. Linux Python 3.13 packaging and artifact verification passed for nine functions, one layer, and 42 routes. SAM lint passed.
 - Deployment was blocked at artifact upload because the ddg AWS session expired. The other authenticated profile is root and was excluded. No stack change was applied. Refresh the ddg non-root session, prepare and inspect the stack change set, then deploy and verify the existing browser session before declaring this issue resolved.
+
+## Authentication patch deployed
+
+- Refreshed ddg credentials verified as non-root. Free plan remained ACTIVE with positive credits and a future expiration date.
+- Reviewed the CloudFormation change set, then applied the shared expiry-parsing patch to invoice-ledger-stack in us-east-1. The stack reached UPDATE_COMPLETE.
+- The earlier localhost browser session was unavailable after navigating between sites. Localhost displays the sign-in form. Authenticated verification requires the owner to sign in again before the live rejection can be declared resolved.
+
+## Live authentication and Netlify correction
+
+- Audited all nine deployed Lambda handler sources and all shared-layer Python modules against local source before changes. They matched. Netlify's published Cognito source matched; its API differences were limited to localhost-only proxy behavior.
+- Safe temporary Lambda diagnostics identified the rejected expiry value as API Gateway's UTC date string. The previously deployed numeric parser did not support that representation. Added explicit UTC-date parsing with regression coverage. Removed diagnostic code from the live session handler after collecting the result.
+- Added the exact Netlify origin alongside CloudFront for Lambda CORS and S3 CORS. Replaced single-origin mock preflights with 32 public OPTIONS integrations using the existing nine handlers. The 42 application routes retain Cognito authorization. Gateway-generated errors echo the request origin without credential support.
+- All 70 backend tests passed with the existing frozen-fixture warning. Lambda artifacts passed verification. Deployment and authenticated browser verification are in progress.
+
+## Verified localhost and Netlify recovery
+
+- The corrected deployment reached UPDATE_COMPLETE in us-east-1. All nine functions use the same new shared layer, whose Python source bytes match local source. The live session handler matches its source and temporary diagnostics were removed.
+- Observed authenticated Documents dashboards at localhost:3000 and https://mybillers.netlify.app. Netlify session, settings, and invoices requests returned 200 after refreshing cached preflights.
+- The deployment smoke script passed for all 42 REST application routes, Cognito ID-token authorization, CloudFront shell, preflight, and gateway error CORS headers. All 32 resource preflights passed for both Netlify and CloudFront origins. Private S3 CORS contains those exact origins.
+- Backend tests passed with 70 tests and the existing frozen-fixture warning. SAM lint and Linux Python 3.13 artifact verification passed. The owner-run production frontend build gate was preserved.
+
+## Bill dashboard shortcuts and filters
+
+- Added Open and confirmed Delete actions to each card, plus focused-card shortcuts for Enter, D, A, H, X, and Delete. The slash key focuses search. Typing in fields and repeated or modified keystrokes do not trigger card actions. Successful deletion clears that owner's cached draft, and failed deletion keeps the card with an error in the dialog.
+- Search includes issuer/company names and ISO, DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, and displayed bill dates. Added company suggestions, inclusive bill-date range filters, company sorting, both bill-date orders with undated bills last, All status, result counts, Clear filters, and Refresh.
+- Verified TypeScript and the full Jest suite, including five dashboard regressions. Reviewed filters and card action wrapping in the running localhost dashboard. Live bills were preserved during verification.
+- These frontend changes are available through npm start. Netlify publication awaits the owner's manual production build and frontend deployment. Updated the user guide with shortcut and filter behavior.
+
+## Editor date validation correction
+
+- Reproduced the error in the actual CRA browser bundle. z.iso.date() created a Date-type validator there, although Node and Jest accepted ISO strings. Switched date-only and timestamp validation to string-native methods and removed temporary browser diagnostics.
+- Browser probes passed for valid and blank dates, impossible dates, due-before-issue dates, monetary strings, optional amounts, numeric design fields, and boolean visibility fields.
+- Added readable schema error messages, a due-date minimum based on issue date, and unit/browser regressions for date round trips and clearing optional dates. Isolated browser verification is running on temporary ports 3110 and 8110 to preserve the owner's workspace on port 3000.
+
+### Date fix verification complete
+
+- TypeScript and all 25 Jest tests passed. All seven isolated Playwright workflows passed, including date save/reload/clear behavior, all PDF layouts, all branding assets, imports and exact archives, revisions and offline/conflict recovery, backup/restore, and mobile keyboard/axe checks.
+- The broader browser run was repeated from frontend after correcting its test-only working directory so Python fixtures resolved. All temporary schema probes were removed from source.
+- The fix is available in the local development frontend. Publishing the updated frontend on Netlify awaits the owner's manual production build and deployment.
+
+## Enterprise interface redesign
+
+- Reviewed current Carbon and GOV.UK guidance for grouped data tools, predictable navigation, accessible controls, and task-focused forms. Sources include https://www.carbondesignsystem.com/building-blocks/core/components/data-table/specifications and https://design-system.service.gov.uk/patterns/.
+- Rebuilt the desktop shell with persistent document navigation, create and backup shortcuts, and responsive mobile behavior. Navigation and overview counts use real document filters and preserve existing creation dialogs.
+- Applied a blue enterprise visual system across light/dark themes, document library, cards, forms, editor, preview toolbar, login, and dialogs. Added clearer save feedback and keyboard focus, larger controls, and reduced-motion support. Existing wire contracts and PDF design settings are preserved.
+- TypeScript and all 27 Jest tests passed, including route/filter and create-dialog regressions. Reviewed the running local editor and library. Full browser workflow and accessibility verification is in progress.
+
+### Interface redesign verification complete
+
+- TypeScript and all 27 unit tests passed after the final changes. All eight browser workflows were verified. The first DOCX import attempt hit the existing parser timeout, and its focused rerun passed. The theme selector now has an explicit accessible label.
+- The new navigation, populated document views, expandable company/date filters, visible Refresh and Clear filters, light/dark WCAG axe scans, and mobile layout without horizontal overflow passed browser verification.
+- Reviewed the captured desktop and mobile screenshots with synthetic draft, issued, and paid bills. Preview files are in the ignored .invoice-ledger-artifacts directory as ui-dashboard-light.png, ui-dashboard-dark.png, and ui-dashboard-mobile.png.
+- Updated the user guide. The redesigned frontend is available through npm start. Netlify publication awaits the owner's manual production build and frontend deployment.

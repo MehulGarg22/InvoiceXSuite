@@ -3,6 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: InvoiceLedger regional REST API and private application origins
 
 Parameters:
+  InvoiceLedgerNetlifyOrigin:
+    Type: String
+    Default: https://mybillers.netlify.app
+    AllowedPattern: '^https://[a-z0-9-]+\.netlify\.app$'
   InvoiceLedgerSuffix:
     Type: String
     Default: app
@@ -32,7 +36,7 @@ Globals:
     Environment:
       Variables:
         INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
-        INVOICE_LEDGER_ORIGIN: !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
+        INVOICE_LEDGER_ORIGIN: !Sub 'https://${InvoiceLedgerDistribution.DomainName},${InvoiceLedgerNetlifyOrigin}'
         INVOICE_LEDGER_TABLE: !Ref InvoiceLedgerTable
         INVOICE_LEDGER_BUCKET: !Ref InvoiceLedgerDataBucket
     Tags:
@@ -180,6 +184,7 @@ Resources:
         CorsRules:
           - AllowedOrigins:
               - !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
+              - !Ref InvoiceLedgerNetlifyOrigin
             AllowedMethods: [GET, HEAD, PUT]
             AllowedHeaders: [Content-Type, If-None-Match, x-amz-checksum-sha256]
             ExposedHeaders: [Content-Disposition, ETag]
@@ -256,23 +261,20 @@ Resources:
         Authorizers:
           CognitoUserPools:
             UserPoolArn: !Sub 'arn:${AWS::Partition}:cognito-idp:us-east-1:${AWS::AccountId}:userpool/${ExternalCognitoPoolId}'
-      Cors:
-        AllowOrigin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
-        AllowMethods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
-        AllowHeaders: "'Authorization,Content-Type'"
-        MaxAge: "'300'"
       GatewayResponses:
         DEFAULT_4XX:
           ResponseParameters:
             Headers:
-              Access-Control-Allow-Origin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
               Access-Control-Allow-Headers: "'Authorization,Content-Type'"
               Cache-Control: "'no-store'"
               X-Content-Type-Options: "'nosniff'"
         DEFAULT_5XX:
           ResponseParameters:
             Headers:
-              Access-Control-Allow-Origin: !Sub "'https://${InvoiceLedgerDistribution.DomainName}'"
+              Access-Control-Allow-Origin: method.request.header.Origin
+              Vary: "'Origin'"
               Access-Control-Allow-Headers: "'Authorization,Content-Type'"
               Cache-Control: "'no-store'"
               X-Content-Type-Options: "'nosniff'"
@@ -290,6 +292,14 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: GET
             Path: '/api/session'
+        Preflight1:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/session'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerInvoicesFunction:
     Type: AWS::Serverless::Function
@@ -340,6 +350,38 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: POST
             Path: '/api/invoices/{invoice_id}/copy-sections'
+        Preflight2:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices'
+            Auth:
+              Authorizer: NONE
+        Preflight3:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}'
+            Auth:
+              Authorizer: NONE
+        Preflight4:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/duplicate'
+            Auth:
+              Authorizer: NONE
+        Preflight5:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/copy-sections'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerRevisionsFunction:
     Type: AWS::Serverless::Function
@@ -372,6 +414,30 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: POST
             Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
+        Preflight6:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/revisions'
+            Auth:
+              Authorizer: NONE
+        Preflight7:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
+            Auth:
+              Authorizer: NONE
+        Preflight8:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerAssetsFunction:
     Type: AWS::Serverless::Function
@@ -410,6 +476,38 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: DELETE
             Path: '/api/assets/{asset_id}'
+        Preflight9:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/assets'
+            Auth:
+              Authorizer: NONE
+        Preflight10:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/assets/{asset_id}/complete'
+            Auth:
+              Authorizer: NONE
+        Preflight11:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/assets/{asset_id}/download'
+            Auth:
+              Authorizer: NONE
+        Preflight12:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/assets/{asset_id}'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerPresetsSettingsFunction:
     Type: AWS::Serverless::Function
@@ -448,6 +546,30 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: PUT
             Path: '/api/settings'
+        Preflight13:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/presets'
+            Auth:
+              Authorizer: NONE
+        Preflight14:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/presets/{preset_id}'
+            Auth:
+              Authorizer: NONE
+        Preflight15:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/settings'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerExportsFunction:
     Type: AWS::Serverless::Function
@@ -492,6 +614,38 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: DELETE
             Path: '/api/invoices/{invoice_id}/exports/{export_id}'
+        Preflight16:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/exports'
+            Auth:
+              Authorizer: NONE
+        Preflight17:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/complete'
+            Auth:
+              Authorizer: NONE
+        Preflight18:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/download'
+            Auth:
+              Authorizer: NONE
+        Preflight19:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerOriginalsFunction:
     Type: AWS::Serverless::Function
@@ -530,6 +684,38 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: DELETE
             Path: '/api/invoices/{invoice_id}/originals/{original_id}'
+        Preflight20:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/originals'
+            Auth:
+              Authorizer: NONE
+        Preflight21:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/complete'
+            Auth:
+              Authorizer: NONE
+        Preflight22:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/download'
+            Auth:
+              Authorizer: NONE
+        Preflight23:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerImportFunction:
     Type: AWS::Serverless::Function
@@ -558,6 +744,30 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: POST
             Path: '/api/invoices/{invoice_id}/import/{original_id}'
+        Preflight24:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/import/text'
+            Auth:
+              Authorizer: NONE
+        Preflight25:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/import/file'
+            Auth:
+              Authorizer: NONE
+        Preflight26:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/invoices/{invoice_id}/import/{original_id}'
+            Auth:
+              Authorizer: NONE
 
   InvoiceLedgerBackupMaintenanceFunction:
     Type: AWS::Serverless::Function
@@ -603,6 +813,55 @@ Resources:
             RestApiId: !Ref InvoiceLedgerApi
             Method: POST
             Path: '/api/maintenance/invoices/{invoice_id}'
+
+        Preflight27:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/backup/manifest'
+            Auth:
+              Authorizer: NONE
+        Preflight28:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/backup/{collection}'
+            Auth:
+              Authorizer: NONE
+        Preflight29:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/backup/stage'
+            Auth:
+              Authorizer: NONE
+        Preflight30:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/backup/restore'
+            Auth:
+              Authorizer: NONE
+        Preflight31:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/maintenance/abandoned-uploads'
+            Auth:
+              Authorizer: NONE
+        Preflight32:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Method: OPTIONS
+            Path: '/api/maintenance/invoices/{invoice_id}'
+            Auth:
+              Authorizer: NONE
 
 Outputs:
   InvoiceLedgerApiId:

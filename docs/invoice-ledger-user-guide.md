@@ -8,6 +8,14 @@ Open **Documents** and choose **New invoice / bill**. The first choice, **Advoca
 - **Design** changes the template, paper size, colors, type, margins, spacing, and branding positions. Upload a PNG or JPEG up to 2 MiB per image on **Content**, then reuse it from any same-tenant document. **Brand presets** save issuer details, design, visible fields, and asset references.
 - **Checks** flags missing data, date and arithmetic problems, contrast, and blank PDF pages. On narrow screens, use **Editor** and **Preview** to switch panes.
 
+On desktop, the left navigation opens all documents, drafts, archived records, document creation, and backup/restore. The overview counts also filter the list. On smaller screens, use the document status tabs and the New invoice / bill button. In the editor, use Content for bill details, Design for appearance, and Checks before sharing. Save keeps the latest edits in your workspace.
+
+## Find bills quickly
+
+Open **Company and date filters** and use **Company** for issuer names, recipient organizations, or company names used as document titles. Search also accepts bill dates as YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY. **Bill date from** and **Bill date to** include both endpoints. **All** includes archived documents. Choose **Company A-Z** or either bill-date order under **Sort by**. Bills without dates appear last in date order. **Clear filters** resets search, company, and dates; **Refresh** reloads the list.
+
+Each card has Open, Quick export, History, Duplicate, Archive/Unarchive, and Delete actions. Delete opens a confirmation dialog. Tab to a card to use Enter to open, D to duplicate, A to archive/unarchive, H for history, X for export, and Delete to review deletion. Press / to focus search. Shortcuts do not act while typing in a field.
+
 ## Save safely
 
 Save sends a conditional version. Unsaved edits are cached in the browser for the current account. If the server has a newer copy, choose whether to load it, keep your edits for review before saving, or save them as a separate draft. An already open editor can continue accepting edits when the network drops. Reopen the workspace after reconnecting to recover local edits. Sign out to clear your account's browser draft cache.

@@ -38,3 +38,14 @@ test('spells Indian and international numbers deterministically', () => {
   expect(amountToWords(100_42n, 'indian', 'INR')).toBe('One Hundred and Forty Two Paise Only');
   expect(amountToWords(0n, 'international', 'USD')).toBe('Zero Only');
 });
+
+test('keeps issue and due dates as ISO strings through JSON round trips', () => {
+  const value = snapshotSchema.parse({ metadata: { issueDate: '2026-12-11', dueDate: '2026-12-12' } });
+  expect(value.metadata.issueDate).toBe('2026-12-11');
+  expect(value.metadata.dueDate).toBe('2026-12-12');
+  expect(snapshotSchema.parse(JSON.parse(JSON.stringify(value)))).toEqual(value);
+  expect(snapshotSchema.parse({ metadata: { issueDate: null, dueDate: null } }).metadata.issueDate).toBeNull();
+  expect(snapshotSchema.safeParse({ metadata: { issueDate: new Date('2026-12-11') } }).success).toBe(false);
+  expect(snapshotSchema.safeParse({ metadata: { issueDate: '2028-02-29' } }).success).toBe(true);
+  expect(snapshotSchema.safeParse({ metadata: { dueDate: '2026-02-29' } }).success).toBe(false);
+});

@@ -172,8 +172,9 @@ def dispatch(event, routes):
         if event.get("version") == "2.0" or not isinstance(method, str) or not isinstance(path, str):
             raise HttpError(400, "Expected a REST API v1 proxy event.")
         incoming = {key.lower(): value for key, value in object_field(event, "headers").items()}
-        origin = os.getenv("INVOICE_LEDGER_ORIGIN")
-        allowed_origin = origin and "*" not in origin and incoming.get("origin") == origin
+        origins = {value.strip() for value in os.getenv("INVOICE_LEDGER_ORIGIN", "").split(",")}
+        origin = incoming.get("origin")
+        allowed_origin = bool(origin and origin != "*" and origin in origins)
         if allowed_origin:
             headers["Access-Control-Allow-Origin"] = origin
         candidates = list(route_candidates(event, routes))

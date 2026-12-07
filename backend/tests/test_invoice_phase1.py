@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import time
+from datetime import datetime, timezone
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -220,11 +221,11 @@ def test_pdf_worker_extracts_labeled_fields():
 
 def test_session_rest_auth_and_tenant_identity(services):
     assert require_owner(event("GET", "/api/session", claims=token("owner-b"))) == "owner-b"
-    for expiry in (time.time() + 300, str(time.time() + 300), format(time.time() + 300, '.12e')):
+    for expiry in (datetime.fromtimestamp(time.time() + 300, timezone.utc).strftime("%a %b %d %H:%M:%S UTC %Y"), time.time() + 300, str(time.time() + 300), format(time.time() + 300, '.12e')):
         assert require_owner(event('GET', '/api/session', claims=token('owner-b', exp=expiry))) == 'owner-b'
     assert invoke("session", "GET", "/api/session", 200, query={"userId": "owner-b"}) == {"owner": "owner-a"}
     for bad in ({}, token(token_use="access", client_id=CLIENT), token(aud="other"), token(exp=True),
-                token(exp="1"), token(exp="NaN"), token(exp="Infinity"), token(exp="invalid"), token(sub=""), token(sub="a/b")):
+                token(exp="1"), token(exp="Mon Dec 07 07:15:35 UTC 2020"), token(exp="NaN"), token(exp="Infinity"), token(exp="invalid"), token(sub=""), token(sub="a/b")):
         invoke("session", "GET", "/api/session", 401, claims=bad)
 
 
@@ -351,3 +352,17 @@ def test_layout_rows_keep_party_particular_and_wrapped_cells():
         {"id": "import-2", "partyName": "Vendor Two", "particular": "Design fee", "amount": "8.00"},
     ]
     assert result["total"] == "50.00"
+
+
+def test_rest_cors_allows_each_configured_origin_and_rejects_others(services, monkeypatch):
+    origins = ["https://mybillers.netlify.app", "https://example.cloudfront.net"]
+    monkeypatch.setenv("INVOICE_LEDGER_ORIGIN", ",".join(origins))
+    routes = {"GET /api/session": (lambda request: {"owner": request.owner}, 200)}
+    for origin in origins:
+        for method, status in (("OPTIONS", 204), ("GET", 200)):
+            response = http.dispatch(event(method, "/api/session", origin=origin), routes)
+            assert response["statusCode"] == status
+            assert response["headers"]["Access-Control-Allow-Origin"] == origin
+    response = http.dispatch(event("OPTIONS", "/api/session", origin="https://untrusted.test"), routes)
+    assert response["statusCode"] == 403
+    assert "Access-Control-Allow-Origin" not in response["headers"]

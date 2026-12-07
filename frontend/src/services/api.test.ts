@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { snapshotSchema } from '../models/invoice';
 import { getSession } from '../components/loginAuth/auth';
-import { ApiError, api, assets, createAsset, invoices } from './api';
+import { ApiError, api, assets, createAsset, invoices, errorText } from './api';
 
 jest.mock('axios', () => ({ __esModule: true, default: { request: jest.fn(), put: jest.fn(), get: jest.fn() } }));
 jest.mock('../components/loginAuth/auth', () => ({ getSession: jest.fn() }));
@@ -96,4 +97,10 @@ test('uses the localhost proxy while keeping Cognito auth in hosted development'
     if (previousLocal === undefined) delete process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT;
     else process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT = previousLocal;
   }
+});
+
+test('explains invalid dates without exposing raw schema JSON', () => {
+  const result = snapshotSchema.safeParse({ metadata: { issueDate: '2026-02-30' } });
+  if (result.success) throw new Error('Invalid date was accepted.');
+  expect(errorText(result.error)).toBe('Check issue date. Enter a valid calendar date.');
 });

@@ -3,6 +3,7 @@
 import os
 import re
 import time
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from hmac import compare_digest
 
@@ -28,7 +29,12 @@ def require_owner(event: dict) -> str:
         expires = Decimal(str(expiry)) if type(expiry) in (int, float, str) else Decimal('NaN')
         valid_expiry = expires.is_finite() and expires > Decimal(str(time.time()))
     except InvalidOperation:
-        valid_expiry = False
+        try:
+            # REST Cognito authorizers serialize NumericDate claims as UTC date strings.
+            expires_at = datetime.strptime(expiry, "%a %b %d %H:%M:%S UTC %Y").replace(tzinfo=timezone.utc)
+            valid_expiry = expires_at.timestamp() > time.time()
+        except (TypeError, ValueError):
+            valid_expiry = False
 
     if (
         valid_expiry and claims.get("token_use") == "id"

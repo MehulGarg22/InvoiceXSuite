@@ -49,7 +49,7 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images 
         {['draft', 'issued', 'paid', 'void'].map(status => <option key={status}>{status}</option>)}
       </select></label>
       <label>Issue date<input type="date" value={meta.issueDate ?? ''} onChange={event => updateMeta({ issueDate: event.target.value || null })} /></label>
-      <label>Due date<input type="date" value={meta.dueDate ?? ''} onChange={event => updateMeta({ dueDate: event.target.value || null })} /></label>
+      <label>Due date<input type="date" min={meta.issueDate ?? undefined} value={meta.dueDate ?? ''} onChange={event => updateMeta({ dueDate: event.target.value || null })} /></label>
       {text('Currency code', meta.currency, value => updateMeta({ currency: value.toUpperCase() }), 3)}
       {text('Reference', meta.reference, value => updateMeta({ reference: value }))}
       {text('Section heading', meta.sectionHeading, value => updateMeta({ sectionHeading: value }))}

@@ -20,9 +20,10 @@ const name = z.string().trim().min(1).pipe(bounded(150));
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const schemaVersion = z.literal(1).default(1);
 const version = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-const timestamp = z.iso.datetime({ offset: true });
+const timestamp = z.string().datetime({ offset: true });
 const checksum = z.string().regex(/^[0-9a-f]{64}$/);
-const isoDate = z.iso.date().nullable().default(null);
+// Date inputs and persisted values use ISO strings in the CRA browser bundle.
+const isoDate = z.string().date({ error: "Enter a valid calendar date." }).nullable().default(null);
 
 // Convert financial inputs to scaled integers without binary floating point.
 export function asScaled(value: string | number, places: number): bigint | null {

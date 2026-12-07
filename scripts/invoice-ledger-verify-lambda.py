@@ -72,7 +72,7 @@ def main():
                       and any(isinstance(t, ast.Name) and t.id == "ROUTES" for t in n.targets))
         route_count += len(routes.keys)
     template = (ROOT / "infrastructure/template.yaml").read_text(encoding="utf-8")
-    require(route_count == template.count("          Type: Api\n"), "Handler and SAM route counts differ.")
+    require(route_count == template.count("          Type: Api\n") - template.count("            Method: OPTIONS\n"), "Handler and SAM route counts differ.")
     for path in paths:
         print(path.name, hashlib.sha256(path.read_bytes()).hexdigest())
     print(f"Verified nine function ZIPs, one Linux x86-64 layer and {route_count} routes.")

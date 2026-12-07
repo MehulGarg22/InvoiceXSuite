@@ -99,7 +99,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <div className="heading editor-heading">
       <div><Link to="/dashboard" className="muted">Documents</Link>
         <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><Status value={snapshot.metadata.status} /></div>
-        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span role="status">{status}</span></p>
+        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state" data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
       </div>
       <div className="actions">
         <button className="icon" aria-label="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
@@ -119,6 +119,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <div className="mobile-tabs"><Tabs label="Workspace pane" items={panes} value={pane} select={setPane} scope="workspace-pane" /></div>
     <div className="editor-grid" data-pane={pane}>
       <section id="workspace-pane-panel-editor" className="panel editor-fields" aria-label="Document editor">
+        <div className="editor-section-heading"><h2>Build your document</h2><p className="muted">Add the details, choose a design, then review before sharing.</p></div>
         <Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" />
         {tabs.map(item => <div id={'document-panel-' + item.value} aria-labelledby={'document-tab-' + item.value}
           role="tabpanel" key={item.value} hidden={item.value !== tab}>
@@ -154,7 +155,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         </div></details>
       </section>
       <div id="workspace-pane-panel-preview" className="preview-panel">
-        {validated && !validated.success && <p className="notice error" role="alert">Check {validated.error.issues[0]?.path.join('.') || 'the document values'}.</p>}
+        {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}
         {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
         <PdfViewer blob={preview.shown?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
       </div>

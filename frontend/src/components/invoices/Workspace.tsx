@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Outlet, useOutletContext } from 'react-router-dom';
-import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { Link, Outlet, useOutletContext, useLocation } from 'react-router-dom';
+import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -28,6 +28,8 @@ export const useWorkspace = () => useOutletContext<WorkspaceState>();
 
 export function Workspace() {
   const auth = useAuth();
+  const route = useLocation();
+  const currentStatus = new URLSearchParams(route.search).get("status");
   const owner = auth.owner;
   const [result, setResult] = useState<{ owner: string; value: Settings }>();
   const [failure, setFailure] = useState('');
@@ -58,19 +60,34 @@ export function Workspace() {
       const main = document.getElementById('main');
       if (main) { event.preventDefault(); main.focus(); main.scrollIntoView(); }
     }}>Skip to content</a>
-    <header className="app-bar">
-      <Link className="brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
-      <nav aria-label="Main"><Link to="/dashboard"><FolderOpen size={16} />Documents</Link></nav>
-      <div className="app-tools"><label className="theme-select"><ThemeIcon size={17} />
-        <span className="sr-only">Theme</span><select value={config.theme} onChange={event => {
-          setThemeFailure('');
-          void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
-        }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-      </label>
-      {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
-    </header>
-    {themeFailure && <p className="page notice error" role="alert">{themeFailure}</p>}
-    <Outlet context={{ owner, config, setConfig, refreshConfig: async () => setResult({ owner, value: await settings.get() }) } satisfies WorkspaceState} />
-    <Footer />
+    <aside className="app-sidebar" aria-label="Workspace navigation">
+      <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
+      <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
+      <nav aria-label="Document navigation">
+        <Link to="/dashboard?status=all" aria-current={!currentStatus || currentStatus === 'active' || currentStatus === 'all' ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
+        <Link to="/dashboard?status=draft" aria-current={currentStatus === 'draft' ? 'page' : undefined}><FilePenLine size={19} />Drafts</Link>
+        <Link to="/dashboard?status=archived" aria-current={currentStatus === 'archived' ? 'page' : undefined}><Archive size={19} />Archived</Link>
+      </nav>
+      <div className="sidebar-bottom">
+        <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
+        <p>Use Save in the editor to keep your latest changes.</p>
+      </div>
+    </aside>
+    <div className="workspace-content">
+      <header className="app-bar">
+        <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
+        <nav aria-label="Main"><Link to="/dashboard"><FolderOpen size={16} />Documents</Link></nav>
+        <div className="app-tools"><label className="theme-select"><ThemeIcon size={17} />
+          <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
+            setThemeFailure('');
+            void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
+          }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        </label>
+        {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
+      </header>
+      {themeFailure && <p className="page notice error" role="alert">{themeFailure}</p>}
+      <Outlet context={{ owner, config, setConfig, refreshConfig: async () => setResult({ owner, value: await settings.get() }) } satisfies WorkspaceState} />
+      <Footer />
+    </div>
   </div>;
 }

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { unzipSync } from 'fflate';
 import { newDraft, templateIds } from '../src/models/invoice';
 
-const python = resolve('..', 'backend', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const python = resolve(__dirname, '..', '..', 'backend', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 function runPython(code: string, input?: Buffer | string) {
   return execFileSync(python, ['-B', '-c', code], { input });
 }
@@ -307,4 +307,75 @@ test('mobile workspace passes axe checks and supports keyboard dialog and pane n
   await expect(page.getByRole('link', { name: 'Mobile document', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Archived', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Mobile document', exact: true })).toBeVisible();
+});
+
+test('issue and due dates survive saving, reloading, and clearing', async ({ page }) => {
+  await create(page, 'Calendar regression');
+  await page.getByLabel('Issue date', { exact: true }).fill('2026-12-11');
+  await page.getByLabel('Due date', { exact: true }).fill('2026-12-12');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Issue date', { exact: true })).toHaveValue('2026-12-11');
+  await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('2026-12-12');
+  await page.getByLabel('Due date', { exact: true }).fill('2026-12-10');
+  await expect(page.getByRole('alert').filter({ hasText: 'Due date must be on or after the issue date.' })).toBeVisible();
+  await page.getByLabel('Due date', { exact: true }).fill('');
+  await page.getByLabel('Issue date', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Issue date', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('');
+});
+
+test('redesigned workspace navigation, themes and responsive dashboard remain accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await dashboard(page);
+  for (const [status, name, organization, total] of [
+    ['draft', 'Office expenses - November', 'Example Manufacturing', '4200.00'],
+    ['issued', 'Professional services', 'Example Trading Company', '12500.00'],
+    ['paid', 'Travel and accommodation', 'Example Services', '8000.00'],
+  ] as const) {
+    const sample = newDraft();
+    sample.name = name;
+    sample.snapshot.recipient.organization = organization;
+    sample.snapshot.recipient.clientName = 'Accounts team';
+    sample.snapshot.metadata.status = status;
+    sample.snapshot.metadata.issueDate = '2026-11-27';
+    sample.snapshot.metadata.invoiceNumber = 'EX-' + status.toUpperCase();
+    sample.snapshot.metadata.number = sample.snapshot.metadata.invoiceNumber;
+    sample.snapshot.total = total;
+    const response = await page.request.post('/api/invoices', { data: { ...sample, id: 'ui-preview-' + status }, headers: { Origin: new URL(page.url()).origin } });
+    expect(response.ok()).toBe(true);
+  }
+  await dashboard(page);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Professional services', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Create a document', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'New invoice / bill' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const navigation = page.getByRole('navigation', { name: 'Document navigation' });
+  await navigation.getByRole('link', { name: 'Drafts', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Draft', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await navigation.getByRole('link', { name: 'Archived', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Archived', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await navigation.getByRole('link', { name: 'All documents', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByText('Company and date filters', { exact: true }).click();
+  await expect(page.getByLabel('Company', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Bill date from', { exact: true })).toBeVisible();
+  await page.getByText('Company and date filters', { exact: true }).click();
+  for (const theme of ['light', 'dark']) {
+    await page.getByLabel('Theme', { exact: true }).selectOption(theme);
+    await expect(page.locator('.workspace')).toHaveAttribute('data-theme', theme);
+    const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(audit.violations.map(item => ({ id: item.id, nodes: item.nodes.map(entry => entry.target) }))).toEqual([]);
+    await page.screenshot({ path: resolve(__dirname, '..', '..', '.invoice-ledger-artifacts', 'ui-dashboard-' + theme + '.png'), fullPage: true });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.app-sidebar')).toBeHidden();
+  expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'New invoice / bill', exact: true })).toBeVisible();
+  await page.screenshot({ path: resolve(__dirname, '..', '..', '.invoice-ledger-artifacts', 'ui-dashboard-mobile.png'), fullPage: true });
 });
