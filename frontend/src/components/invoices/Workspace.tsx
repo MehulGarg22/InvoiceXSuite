@@ -3,7 +3,7 @@ import { LoadingScreen } from './LoadingScreen';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
+import { Scale, Home, FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, Plus, ArrowUpRight, UserRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -98,6 +98,7 @@ export function Workspace() {
       <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
       <nav aria-label="Document navigation">
         <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
+        <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
       </nav>
       <button type="button" className="sidebar-profile" onClick={() => setProfileOpen(true)}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">
@@ -108,7 +109,7 @@ export function Workspace() {
     <div className="workspace-content">
       <header className="app-bar">
         <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
-        <nav aria-label="Main"><Link className="home-link" to="/dashboard"><Home size={17} />Home</Link></nav>
+        <nav aria-label="Main"><Link className="home-link" to="/dashboard"><Home size={17} />Home</Link><Link className="mobile-cases" to="/cases"><Scale size={17} />MSME Petitions</Link></nav>
         <div className="app-tools"><button type="button" className="mobile-profile" onClick={() => setProfileOpen(true)}><UserRound size={17} />My Default Profile</button><label className="theme-select"><ThemeIcon size={17} />
           <span className="sr-only">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
             setThemeFailure('');

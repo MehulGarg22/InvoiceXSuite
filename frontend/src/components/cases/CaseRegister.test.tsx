@@ -1,0 +1,21 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import sample from './case-parity.json';
+import { caseSchema } from './model';
+import { CaseRegister } from './CaseRegister';
+import { caseApi } from './caseApi';
+jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
+jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: () => null }));
+jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => null }));
+jest.mock('./caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
+test('loads case summary and filters by Client and hearing remarks', async () => {
+  const row = caseSchema.parse(sample);
+  (caseApi.list as jest.Mock).mockResolvedValue([row, { ...row, id: 'other', clientName: 'Other Example' }]);
+  render(<CaseRegister />);
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('2 of 2'));
+  fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
+  expect(screen.getByRole('status').textContent).toContain('1 of 2');
+  fireEvent.change(screen.getByLabelText('Search cases'), { target: { value: 'nonexistent synthetic phrase' } });
+  expect(screen.getByRole('heading', { name: 'No matching petitions' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByRole('status').textContent).toContain('2 of 2');
+});

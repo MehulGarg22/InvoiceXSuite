@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Portable tenant-isolated MSME Petitions register
+Parameters:
+  Suffix:
+    Type: String
+    Default: app
+    AllowedPattern: '^[a-z0-9]{3,10}$'
+  ExternalCognitoPoolId:
+    Type: String
+    AllowedPattern: '^us-east-1_[A-Za-z0-9]+$'
+  ExternalCognitoClientId:
+    Type: String
+    AllowedPattern: '^[a-z0-9]{8,128}$'
+  FrontendOrigin:
+    Type: String
+    Default: https://mybillers.netlify.app
+    AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$'
+Rules:
+  RegionRequired:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', us-east-1]
+        AssertDescription: Deploy in us-east-1 only.
+Resources:
+  MsmepetitionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub 'msmepetitions-table-${Suffix}'
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: PK, AttributeType: S}
+        - {AttributeName: SK, AttributeType: S}
+      KeySchema:
+        - {AttributeName: PK, KeyType: HASH}
+        - {AttributeName: SK, KeyType: RANGE}
+  MsmepetitionsCommon:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub 'msmepetitions-common-${Suffix}'
+      ContentUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-common-linux-x86_64.zip
+      CompatibleRuntimes: [python3.13]
+      CompatibleArchitectures: [x86_64]
+  MsmepetitionsLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub 'msmepetitions-cases-${Suffix}'
+      RetentionInDays: 14
+  MsmepetitionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'msmepetitions-lambda-${Suffix}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: msmepetitions-cases
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt MsmepetitionsTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ['USER#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt MsmepetitionsLog.Arn
+  MsmepetitionsApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub 'msmepetitions-api-${Suffix}'
+      StageName: prod
+      EndpointConfiguration: REGIONAL
+      Cors:
+        AllowOrigin: !Sub "'${FrontendOrigin}'"
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Authorization,Content-Type'"
+      Auth:
+        DefaultAuthorizer: CaseUsers
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CaseUsers:
+            UserPoolArn: !Sub 'arn:${AWS::Partition}:cognito-idp:us-east-1:${AWS::AccountId}:userpool/${ExternalCognitoPoolId}'
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${FrontendOrigin}'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+  MsmepetitionsCases:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'msmepetitions-cases-${Suffix}'
+      Runtime: python3.13
+      Architectures: [x86_64]
+      Handler: lambda_function.lambda_handler
+      CodeUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-cases-linux-x86_64.zip
+      Layers: [!Ref MsmepetitionsCommon]
+      Role: !GetAtt MsmepetitionsRole.Arn
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Ref FrontendOrigin
+      Events:
+        List:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/cases, Method: GET}
+        Create:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/cases, Method: POST}
+        Get:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: GET}
+        Update:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: PUT}
+        Delete:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: DELETE}
+        Backup:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup, Method: GET}
+        Restore:
+          Type: Api
+          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup/restore, Method: POST}
+Outputs:
+  MsmepetitionsApiUrl:
+    Value: !Sub 'https://${MsmepetitionsApi}.execute-api.us-east-1.${AWS::URLSuffix}/prod'
+  MsmepetitionsTableName:
+    Value: !Ref MsmepetitionsTable

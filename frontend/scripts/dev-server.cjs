@@ -13,12 +13,25 @@ module.exports = function devServer(proxy) {
   const target = api?.origin ?? (testPort ? 'http://127.0.0.1:' + testPort : proxy[0].target);
   const route = { context: ['/api'], target, changeOrigin: true };
   if (api) route.pathRewrite = { '^/api': api.pathname.replace(/\/+$/, '') + '/api' };
+  const caseUrl = hosted ? process.env.REACT_APP_MSME_PETITIONS_BASE_URL?.trim() : undefined;
+  let caseRoute;
+  if (caseUrl) {
+    if (!/^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com\/prod\/?$/.test(caseUrl)) {
+      throw new Error('The case development proxy requires the regional MSME prod API.');
+    }
+    const cases = new URL(caseUrl);
+    caseRoute = { context: ['/api/msmepetitions'], target: cases.origin, changeOrigin: true,
+      pathRewrite: { '^/api': cases.pathname.replace(/\/+$/, '') + '/api' },
+      // The local-origin middleware validates browser requests first. This is a server-to-server hop.
+      onProxyReq(proxyReq) { proxyReq.removeHeader('origin'); },
+    };
+  }
   return {
     allowedHosts: ['localhost'],
     static: { directory: paths.appPublic, publicPath: '/' },
     historyApiFallback: true,
     client: { overlay: { errors: true, warnings: false } },
-    proxy: [route],
+    proxy: caseRoute ? [caseRoute, route] : [route],
     setupMiddlewares(middlewares) {
       middlewares.unshift({ name: 'invoice-ledger-local-origin', middleware(req, res, next) {
         const origin = req.headers.origin;

@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     const timer = window.setInterval(check, 60_000);
     const deadline = auth.getSessionExpiresAt();
-    const expiry = deadline === null ? undefined : window.setTimeout(check, Math.max(0, deadline - Date.now()));
+    const expiry = typeof deadline === 'number' && Number.isFinite(deadline) ? window.setTimeout(check, Math.max(0, deadline - Date.now())) : undefined;
     document.addEventListener('visibilitychange', visible);
     window.addEventListener('focus', check); window.addEventListener('online', check); window.addEventListener('storage', stored);
     return () => {

@@ -564,3 +564,81 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 
 /* Keep Home reachable where the older mobile header hid its navigation. */
 .app-bar > nav[aria-label='Main'] { display: flex; flex-shrink: 0; }
+
+
+
+
+/* MSME Petitions register */
+.case-register { width: 100%; min-width: 0; max-width: 100%; }
+.case-register .eyebrow { display: flex; align-items: center; gap: .45rem; }
+.case-toolbar { align-items: flex-start; }
+.case-toolbar > .actions { flex-wrap: wrap; justify-content: flex-end; }
+.case-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; margin-bottom: 1.2rem; }
+.case-kpis .panel { padding: 1rem; display: grid; gap: .5rem; min-width: 0; }
+.case-kpis strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.case-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .8rem; align-items: end; }
+.case-filters { margin-bottom: 1rem; }
+.case-table-scroll { max-width: 100%; overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.case-table { min-width: 112rem; width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .85rem; }
+.case-table caption { text-align: left; font-weight: 700; padding: 1rem; color: var(--text); }
+.case-table th, .case-table td { padding: .8rem; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.case-table thead th { position: sticky; top: 0; z-index: 1; background: var(--subtle); color: var(--text); }
+.case-table th:first-child { width: 4rem; }
+.case-table th:nth-child(3) { width: 13rem; }
+.case-table th:last-child { width: 14rem; }
+.case-table tbody tr:nth-child(even) { background: var(--subtle); }
+.case-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.case-order { display: block; white-space: pre-wrap; margin-top: .3rem; font-weight: 400; }
+.case-upcoming { color: var(--info); background: var(--info-bg); border-left: 3px solid var(--info); padding: .35rem; border-radius: 4px; }
+.case-stage { display: inline-block; background: var(--chip); color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; padding: .2rem .6rem; text-transform: capitalize; }
+.case-row-actions { margin-top: .7rem; flex-wrap: wrap; }
+.case-row-actions button { min-height: 44px; }
+.case-mobile-cards { display: none; list-style: none; padding: 0; }
+.case-caption { padding: .8rem; background: var(--subtle); border-left: 3px solid var(--accent); border-radius: 8px; overflow-wrap: anywhere; font-weight: 600; }
+.case-caption span { color: var(--muted); padding-inline: .4rem; }
+.case-hearing { display: grid; gap: .75rem; background: var(--subtle); }
+.case-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; font-variant-numeric: tabular-nums; padding: .8rem; background: var(--subtle); border-radius: 8px; }
+.case-register :where(button, input, select, textarea, a):focus-visible, .case-table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.app-bar .mobile-cases { display: none; }
+@media (max-width: 900px) {
+  .case-table-scroll { display: none; }
+  .case-mobile-cards { display: grid; gap: 1rem; }
+  .case-mobile-cards > li { min-width: 0; overflow-wrap: anywhere; }
+  .case-mobile-cards h2 { font-size: 1.1rem; }
+  .app-bar .mobile-cases { display: inline-flex; padding: .45rem .7rem; min-height: 44px; }
+  .app-bar > nav[aria-label='Main'] { flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .case-toolbar > .actions { display: flex; width: 100%; }
+  .case-toolbar > .actions > button { flex: 1 1 8rem; white-space: normal; }
+  .case-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .case-filter-grid { grid-template-columns: minmax(0, 1fr); }
+  .case-register .case-row-actions > button { flex: 1 1 7rem; white-space: normal; }
+  .case-form input, .case-form textarea, .case-form select { font-size: 16px; }
+  .app-bar > nav[aria-label='Main'] { flex: 1 1 100%; gap: .5rem; }
+}
+@media print {
+  @page { size: A3 landscape; margin: 8mm; }
+  body:has(.case-register) { background: white; color: black; }
+  body:has(.case-register) .app-sidebar, body:has(.case-register) .app-bar, body:has(.case-register) .site-footer,
+  .case-register .case-toolbar .actions, .case-filters, .case-row-actions, .case-register .notice, .case-mobile-cards { display: none !important; }
+  body:has(.case-register) .workspace { display: block; }
+  body:has(.case-register) .workspace-content { margin: 0; width: 100%; }
+  .case-register { padding: 0; }
+  .case-table-scroll { display: block; overflow: visible; max-height: none; border: 0; }
+  .case-table { min-width: 0; table-layout: fixed; font-size: 8pt; color: black; }
+  .case-table th, .case-table td { padding: 3px; background: white !important; color: black; border-color: #999; }
+  .case-table th:nth-child(n) { width: auto; }
+  .case-table thead { display: table-header-group; }
+  .case-table thead th { position: static; }
+  .case-table tr { break-inside: avoid; }
+  .case-upcoming, .case-stage { background: white; color: black; }
+  .case-kpis { grid-template-columns: repeat(7, 1fr); }
+  .case-kpis .panel { padding: 4px; border-color: #999; background: white; }
+  .case-kpis strong { font-size: 9pt; }
+}
+
+@media print {
+  body:has(.case-register) .workspace[data-theme] { --text: #000; --muted: #333; --surface: #fff; --subtle: #fff;
+    --line: #999; --border-strong: #777; --chip: #fff; --info: #000; --info-bg: #fff; }
+}

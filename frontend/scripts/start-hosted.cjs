@@ -25,6 +25,13 @@ for (const [key, pattern] of Object.entries(required)) {
   process.env[key] = value;
 }
 
+const caseKey = 'REACT_APP_MSME_PETITIONS_BASE_URL';
+const caseUrl = (process.env[caseKey] ?? settings[caseKey])?.trim();
+if (caseUrl) {
+  if (!required.REACT_APP_BASE_URL.test(caseUrl)) throw new Error('Configure a valid regional MSME Petitions API URL.');
+  process.env[caseKey] = caseUrl;
+}
+
 process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT = 'false';
 process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV = 'true';
 console.log('InvoiceLedger uses the deployed AWS API. Changes affect your signed-in workspace.');

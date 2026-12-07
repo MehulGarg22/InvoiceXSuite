@@ -58,6 +58,8 @@ class LocalFiles(MemoryFiles):
 class Workspace:
     def __init__(self):
         self.repo, self.files = Memory(), LocalFiles()
+        from invoice_ledger_common.msmepetitions import ROUTES as case_routes, dispatch as case_dispatch
+        self.case_routes, self.case_dispatch = case_routes, case_dispatch
         self.routes = {}
         for domain in DOMAINS:
             path = Path(__file__).parent / "lambdas" / f"invoice-ledger-{domain}" / "lambda_function.py"
@@ -168,7 +170,7 @@ def handler_for(workspace):
                     return self.respond(status, data, headers)
                 subject = self.headers.get("X-Invoice-Ledger-Dev-User", DEFAULT_SUBJECT)
                 route = next((
-                    (template, params) for entry in workspace.routes
+                    (template, params) for entry in {**workspace.routes, **workspace.case_routes}
                     for method, template in [entry.split(" ", 1)]
                     if method == self.command and (params := http.path_match(template, url.path)) is not None
                 ), (None, None))
@@ -181,7 +183,7 @@ def handler_for(workspace):
                     }}},
                 }
                 with http.use_stores(workspace.repo, workspace.files):
-                    result = http.dispatch(event, workspace.routes)
+                    result = workspace.case_dispatch(event) if url.path.startswith("/api/msmepetitions/") else http.dispatch(event, workspace.routes)
                 if self.command == "OPTIONS" and result["statusCode"] == 204:
                     result["headers"]["Access-Control-Allow-Headers"] += ", X-Invoice-Ledger-Dev-User"
                 self.respond(result["statusCode"], result["body"].encode(), result["headers"])
