@@ -267,7 +267,7 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
       </Text> : null}
     {fields.notes && (metadata.notes || s.notes) && <Text style={{ marginBottom: 5 }}>{metadata.notes || s.notes}</Text>}
     {fields.terms && (metadata.terms || s.terms) && <Text style={{ marginBottom: 5 }}>{metadata.terms || s.terms}</Text>}
-    {!advocate(s) && issuer.bankDetails && <Text style={{ marginBottom: 5 }}>{issuer.bankDetails}</Text>}
+    {issuer.bankDetails && <Text style={{ marginBottom: 5 }}>{issuer.bankDetails}</Text>}
     <View wrap={false} style={{ alignItems: 'flex-start' }}>
       {!!issuer.signOffText && <Text style={{ marginBottom: 7 }}>{issuer.signOffText}</Text>}
       {!!issuerName(s) && <Text style={bold}>{issuerName(s)}</Text>}

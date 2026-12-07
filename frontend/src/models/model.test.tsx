@@ -4,7 +4,7 @@ import { amountToWords, decimalAmount, lineAmount, numberToWords, totals } from 
 
 test('accepts Pydantic fixtures for all persisted record types without dropping fields', () => {
   expect(backupSchema.parse(sample)).toEqual(sample);
-  expect(sample.invoices[0].snapshot).toEqual(newDraft().snapshot);
+  expect(sample.invoices[0].snapshot).toEqual(snapshotSchema.parse({}));
   expect(sample.presets[0].template).toBe(defaultTemplate);
   expect(templateIds).toEqual([
     'advocate-expense-bill', 'classic-tax', 'modern-saas', 'minimalist', 'compact-freelance', 'detailed-ledger',
@@ -57,4 +57,10 @@ test('round trips custom column labels, visibility, and per-row cell values', ()
   expect(value.customColumns?.[0].visible).toBe(true);
   expect(snapshotSchema.safeParse({ customColumns: [{ id: 'same', label: 'A' }, { id: 'same', label: 'B' }] }).success).toBe(false);
   expect(snapshotSchema.safeParse({ customColumns: [{ id: 'one', label: '' }] }).success).toBe(false);
+});
+
+test('new bills start with stamps disabled without changing persisted visibility', () => {
+  for (const template of templateIds) expect(newDraft(template).snapshot.fields.stamp).toBe(false);
+  expect(snapshotSchema.parse({ fields: { stamp: true } }).fields.stamp).toBe(true);
+  expect(snapshotSchema.parse({ fields: { stamp: false } }).fields.stamp).toBe(false);
 });

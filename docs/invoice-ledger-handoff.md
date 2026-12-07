@@ -248,3 +248,16 @@ Phase 2 is complete. Phase 3 was approved and its final status appears below.
 - Added Cognito signup, email confirmation, and resend support using the installed SDK callback contracts. Account creation is shown outside development mode and returns to sign-in after confirmation. Password mismatch, verification failures, password-policy failures, and disabled pool self-registration surface clear errors. No Cognito pool or infrastructure configuration was changed.
 - Preserved strict Zod schemas and existing API contracts. Missing mocked presets/assets APIs remain safe for existing frontend tests. No backend or infrastructure files were edited.
 - Verification: npm.cmd run typecheck passed. The complete Jest suite passed with --watchAll=false --runInBand: 86 tests across 19 suites. A single worker was used to avoid the parallel-worker timing issues observed earlier. No production build, Playwright, backend/AWS checks, or deployments were run. Mobile behavior was implemented in responsive CSS and was not browser-tested in this run, as requested.
+
+## Cognito password policy update (7 December 2026)
+
+- Applied the owner's explicit authorization to the configured frontend Cognito user pool in us-east-1. Verified a non-root AWS identity and a matching active Free account with positive, unexpired credits before the mutation.
+- Changed MinimumLength from 8 to 6. Set RequireUppercase, RequireLowercase, RequireNumbers, and RequireSymbols to false, permitting all-number or all-letter passwords of at least six characters. Preserved TemporaryPasswordValidityDays at 7.
+- Backed up the pool configuration outside source control and constructed the update from all existing supported settings. Checked for configuration drift before writing. A fresh DescribeUserPool response confirmed the requested password policy and preservation of every other supported updatable setting.
+- No users were created, no verification emails were sent, and no passwords were reset as part of validation. No frontend build, application deployment, backend code change, or infrastructure-template change was needed. Verification completed at 2026-12-07T11:09:31.861Z.
+
+## Stamp opt-in and bank details (7 December 2026)
+
+- Fresh bills now explicitly start with stamp visibility disabled. Users can enable the existing stamp checkbox; saved document and preset visibility values remain preserved. Strict schemas were not changed.
+- Removed the advocate-template restriction that hid bank details from the shared preview/export renderer. Entered bank details now render for all six templates.
+- Added regression coverage for new-bill defaults, persisted stamp visibility, stamp rendering after enabling, and bank details across every template. Typecheck passed; Jest passed all 94 tests across 20 suites using --watchAll=false --runInBand. No build, Playwright, backend, infrastructure, or AWS changes/checks were performed.

@@ -227,6 +227,7 @@ export function newDraft(template: TemplateId = defaultTemplate): Draft {
     name: template === defaultTemplate ? 'Untitled expense bill' : 'Untitled invoice',
     snapshot: {
       template,
+      fields: { stamp: false },
       metadata: template === defaultTemplate ? {} : { documentKind: 'invoice', sectionHeading: 'Items' },
     },
   });
