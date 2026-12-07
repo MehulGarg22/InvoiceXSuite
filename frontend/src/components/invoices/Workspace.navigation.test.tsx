@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { settingsSchema } from '../../models/invoice';
 import { settings } from '../../services/api';
-import { Workspace, WorkspaceBootstrap } from './Workspace';
+import { Screen, Workspace, WorkspaceBootstrap } from './Workspace';
+import { LoadingScreen } from './LoadingScreen';
 jest.mock('../loginAuth/authContext', () => ({ useAuth: () => ({ owner: 'synthetic-owner', isLoading: false, signOut: jest.fn() }) }));
 jest.mock('../../services/api', () => ({ settings: { get: jest.fn(), update: jest.fn() }, errorText: String }));
 jest.mock('./DefaultProfileDialog', () => ({ DefaultProfileDialog: ({ close }: { close: () => void }) => <div role="dialog" aria-label="My Default Profile"><button onClick={close}>Close profile</button></div> }));
@@ -27,14 +28,14 @@ async function open() {
 test('drawer exposes every sidebar action, traps a native modal, and dismisses on Escape with focus restored', async () => {
   const { button, drawer } = await open();
   expect(button.getAttribute('aria-expanded')).toBe('true'); expect(drawer.getAttribute('aria-modal')).toBe('true');
-  for (const name of ['Create a document', 'All documents', 'MSME Petitions', 'MSME Recovery', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
+  for (const name of ['New Bill', 'Bills & Invoices', 'MSME Petitions', 'MSME Recovery', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
   expect(within(drawer).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button); expect(document.body.style.overflow).toBe('auto');
 });
-test.each([['Create a document', '/dashboard?action=new'], ['All documents', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
+test.each([['New Bill', '/dashboard?action=new'], ['Bills & Invoices', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
   const { drawer } = await open();
   fireEvent.click(within(drawer).getByRole('link', { name }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByTestId('location').textContent).toBe(expected);
@@ -68,4 +69,49 @@ test('theme failures are visible and dismissible inside the mobile drawer', asyn
   expect(screen.getAllByRole('alert')).toHaveLength(1);
   fireEvent.click(within(drawer).getByRole('button', { name: 'Dismiss notification' }));
   expect(within(drawer).queryByRole('alert')).toBeNull();
+});
+
+
+test('NyayDesk branding keeps the existing third-party notices link intact', async () => {
+  const { drawer } = await open();
+  const sidebar = screen.getByRole('complementary', { name: 'Workspace navigation' });
+  expect(within(sidebar).getByRole('link', { name: 'NyayDesk' })).toBeTruthy();
+  expect(within(drawer).getByRole('link', { name: 'NyayDesk' })).toBeTruthy();
+  const footer = screen.getByRole('contentinfo');
+  expect(within(footer).getByText('NyayDesk')).toBeTruthy();
+  expect(within(footer).getByRole('link', { name: 'Third-party notices' }).getAttribute('href')).toBe('/invoice-ledger-third-party-notices.txt');
+});
+
+test('My Default Profile is outside primary navigation and grouped with chamber settings', async () => {
+  const { drawer } = await open();
+  const sidebar = screen.getByRole('complementary', { name: 'Workspace navigation' });
+  expect(within(sidebar).queryByRole('button', { name: 'My Default Profile' })).toBeNull();
+  const primary = drawer.querySelector('.navigation-drawer-links') as HTMLElement;
+  expect(within(primary).queryByRole('button', { name: 'My Default Profile' })).toBeNull();
+  const preferences = within(drawer).getByRole('region', { name: 'Chamber Settings' });
+  expect(within(preferences).getByRole('heading', { name: 'Chamber Settings' })).toBeTruthy();
+  expect(within(preferences).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
+  expect(within(preferences).getByLabelText('Theme')).toBeTruthy();
+  expect(within(preferences).getByRole('button', { name: 'Sign out' })).toBeTruthy();
+});
+
+test('desktop profile control lives in the utility bar and opens the existing profile modal', async () => {
+  const { drawer } = await open();
+  fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
+  const tools = document.querySelector('.app-bar .app-tools') as HTMLElement;
+  const profile = within(tools).getByRole('button', { name: 'My Default Profile' });
+  expect(within(tools).getByLabelText('Theme')).toBeTruthy();
+  expect(within(tools).getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  profile.focus(); fireEvent.click(profile);
+  expect(screen.getByRole('dialog', { name: 'My Default Profile' })).toBeTruthy();
+});
+
+test('login and loading copy describe the NyayDesk chamber workspace', () => {
+  const { unmount } = render(<MemoryRouter><Screen title="Sign in"><p>Synthetic sign-in content</p></Screen></MemoryRouter>);
+  const story = screen.getByRole('region', { name: 'About NyayDesk' });
+  expect(within(story).getByRole('link', { name: 'NyayDesk' })).toBeTruthy();
+  expect(story.textContent).toContain('Bills, MSME petitions and recoveries');
+  unmount(); render(<LoadingScreen />);
+  expect(screen.getByRole('status').textContent).toBe('Opening NyayDesk…');
+  expect(screen.getByText('Preparing your bills, petitions and recoveries.')).toBeTruthy();
 });

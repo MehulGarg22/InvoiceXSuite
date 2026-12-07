@@ -17,27 +17,27 @@ export const templateNames: Record<TemplateId, string> = {
 
 export function Footer() {
   return <footer className="site-footer">
-    <span>InvoiceLedger</span><a href={(process.env.PUBLIC_URL || '') + '/invoice-ledger-third-party-notices.txt'}>Third-party notices</a>
+    <span>NyayDesk</span><a href={(process.env.PUBLIC_URL || '') + '/invoice-ledger-third-party-notices.txt'}>Third-party notices</a>
   </footer>;
 }
 
 export function Screen({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="entry"><main className="entry-layout" id="main">
-    <section className="entry-story" aria-label="About InvoiceLedger">
-      <Link className="brand" to="/"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
-      <div className="entry-intro"><p className="eyebrow">INVOICES. EXPENSES. IN ORDER.</p>
+    <section className="entry-story" aria-label="About NyayDesk">
+      <Link className="brand" to="/"><span className="brand-mark"><FileText size={23} /></span>NyayDesk</Link>
+      <div className="entry-intro"><p className="eyebrow">YOUR CHAMBER. IN ORDER.</p>
         <h2>Less paperwork.<br />More clarity.</h2>
-        <p>A focused workspace for your invoices and expense bills, from the first draft to the final payment.</p>
+        <p>Bills, MSME petitions and recoveries, together in one clear chamber workspace.</p>
       </div>
       <div className="entry-feature-grid">
-        <div><FolderOpen size={21} /><h3>Everything in place</h3><p>Find documents, track their status, and pick up where you left off.</p></div>
-        <div><FilePenLine size={21} /><h3>Ready to share</h3><p>Create branded documents and export polished PDFs.</p></div>
+        <div><FolderOpen size={21} /><h3>Everything in place</h3><p>Manage bills, follow petitions and keep payment histories close at hand.</p></div>
+        <div><FilePenLine size={21} /><h3>Ready to share</h3><p>Create branded bills and share clear PDF reports with your clients.</p></div>
         <div><Archive size={21} /><h3>A record you can trust</h3><p>Keep revision history and manage your backups in one workspace.</p></div>
       </div>
       <p className="entry-device-note">At your desk. On your phone. Wherever work happens.</p>
     </section>
     <section className="shell entry-form"><p className="eyebrow">YOUR WORKSPACE</p><h1>{title}</h1>
-      <p className="entry-form-description muted">Your documents, ready for the next step.</p>{children}
+      <p className="entry-form-description muted">Your chamber, ready for the next step.</p>{children}
     </section>
   </main><Footer /></div>;
 }
@@ -121,15 +121,15 @@ export function Workspace() {
         </label>
         {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}
   </>;
+  const profileControl = <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button>;
   const navigation = <>
-      <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>InvoiceLedger</Link>
-      <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />Create a document</Link>
+      <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><FileText size={23} /></span>NyayDesk</Link>
+      <Link className="sidebar-create" to="/dashboard?action=new"><Plus size={18} />New Bill</Link>
       <nav aria-label="Document navigation">
-        <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />All documents</Link>
+        <Link to="/dashboard?status=all" aria-current={isDashboard ? 'page' : undefined}><FolderOpen size={19} />Bills &amp; Invoices</Link>
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><Scale size={19} />MSME Petitions</Link>
         <Link to="/recoveries" aria-current={route.pathname === '/recoveries' ? 'page' : undefined}><Banknote size={19} />MSME Recovery</Link>
       </nav>
-      <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={19} />My Default Profile</button>
       <div className="sidebar-bottom">
         <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
         <p>Use Save in the editor to keep your latest changes.</p>
@@ -150,7 +150,9 @@ export function Workspace() {
         <div className="navigation-drawer-links" onClick={event => {
           if (event.target instanceof Element && event.target.closest('a')) setMenuOpen(false);
         }}>{navigation}</div>
-        <section className="drawer-preferences" aria-label="Appearance and account">{appearanceControls}
+        <section className="drawer-preferences" aria-labelledby="chamber-settings-heading">
+          <h3 id="chamber-settings-heading">Chamber Settings</h3>
+          {profileControl}{appearanceControls}
           <Notice message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} />
         </section>
       </Dialog>}
@@ -159,9 +161,9 @@ export function Workspace() {
       <header className="app-bar">
         <button ref={menuButton} type="button" className="navigation-toggle icon" aria-label="Open navigation menu"
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
-        <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />InvoiceLedger</Link>
+        <Link className="brand mobile-brand" to="/dashboard"><FileText size={20} />NyayDesk</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
-        <div className="app-tools">{appearanceControls}</div>
+        <div className="app-tools">{profileControl}{appearanceControls}</div>
       </header>
       {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />

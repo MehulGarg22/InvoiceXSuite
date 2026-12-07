@@ -1003,3 +1003,40 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .recovery-register .recovery-history { display: block; }
   .recovery-register .recovery-history > li { break-inside: avoid; page-break-inside: avoid; margin-bottom: 2mm; }
 }
+
+/* Chamber utilities stay separate from primary navigation. */
+@media screen {
+  .app-bar { gap: 1rem; padding: .8rem 1.5rem; flex-wrap: nowrap; }
+  .app-bar .app-tools { width: auto; min-width: 0; margin-left: auto; gap: .65rem; flex-wrap: nowrap;
+    padding-left: .9rem; border-left: 1px solid var(--line); }
+  .app-tools > .sidebar-profile, .drawer-preferences > .sidebar-profile { width: auto; min-height: 44px; padding: .55rem .75rem;
+    gap: .5rem; background: var(--surface); border-color: var(--border-strong); color: var(--text); font-size: .9rem; font-weight: 600; }
+  .app-tools > .sidebar-profile:hover:not(:disabled), .drawer-preferences > .sidebar-profile:hover:not(:disabled) { background: var(--subtle); }
+  .app-tools > .sidebar-profile, .app-tools > button, .app-tools .theme-select { flex-shrink: 0; white-space: nowrap; }
+  .app-tools > button, .app-tools .theme-select select { min-height: 44px; }
+  .app-tools .theme-select select { max-width: 9rem; }
+  .app-bar :where(button, select, a):focus-visible, .drawer-preferences :where(button, select):focus-visible {
+    outline: 3px solid var(--focus); outline-offset: 3px; }
+  .app-sidebar { gap: 1.5rem; padding: 1.5rem 1rem 1.1rem; min-width: 0; overflow-y: auto; }
+  .app-sidebar :where(a, button), .navigation-drawer :where(a, button, select) { min-height: 44px; }
+  .app-sidebar a > svg, .navigation-drawer a > svg, .sidebar-profile > svg, .app-tools > button > svg { flex-shrink: 0; }
+  .dialog.navigation-drawer[open] { display: flex; flex-direction: column; overflow: hidden; }
+  .navigation-drawer .dialog-heading { flex-shrink: 0; gap: .75rem; }
+  .navigation-drawer .dialog-heading h2 { font-size: 1.15rem; }
+  .navigation-drawer .dialog-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; gap: 1.25rem; padding: 1rem; }
+  .navigation-drawer-links { flex-shrink: 0; gap: 1rem; }
+  .navigation-drawer .drawer-preferences { flex-shrink: 0; margin-top: auto; padding-top: 1rem;
+    border-top: 1px solid var(--line); gap: .75rem; }
+  .drawer-preferences h3 { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .drawer-preferences > .sidebar-profile { width: 100%; text-align: left; justify-content: flex-start; white-space: normal; }
+  .drawer-preferences .theme-select { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 8rem); }
+  .drawer-preferences .theme-select select { width: 100%; min-width: 0; max-width: 100%; }
+  @media (max-width: 900px) {
+    .workspace .app-bar { min-height: 64px; padding: .65rem .85rem; gap: .6rem; }
+    .workspace .app-bar .app-tools { display: none; }
+    .workspace .app-bar .mobile-brand { flex: 1 1 0; min-width: 0; white-space: nowrap; font-size: 1.05rem; }
+    .workspace .app-bar > nav[aria-label='Main'] { flex: 0 0 auto; margin-left: auto; }
+    .workspace .app-bar .navigation-toggle, .workspace .app-bar .home-link { flex: 0 0 44px; min-width: 44px; min-height: 44px; }
+  }
+}

@@ -126,7 +126,7 @@ export function Dashboard() {
     }
   }}>
     <div className="heading">
-      <div><h1>Documents</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
+      <div><h1>Bills &amp; Invoices</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
       <div className="actions">
 <button onClick={() => { setClientQuery(''); setDialog('clients'); }}><FolderOpen size={17} />Saved Company Clients</button>
         <button onClick={() => setDialog('backup')}><Archive size={17} />Backup &amp; restore</button>
@@ -135,7 +135,7 @@ export function Dashboard() {
     </div>
     <section className="document-overview" aria-label="Document overview">
       {([
-        { value: 'all', label: 'All documents', icon: FolderOpen },
+        { value: 'all', label: 'All bills', icon: FolderOpen },
         { value: 'draft', label: 'Drafts', icon: FilePenLine },
         { value: 'issued', label: 'Issued documents', icon: Send },
         { value: 'paid', label: 'Paid documents', icon: CircleCheck },

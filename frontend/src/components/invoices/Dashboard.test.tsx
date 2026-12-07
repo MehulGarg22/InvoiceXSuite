@@ -88,11 +88,12 @@ test('company sorting uses document titles when company fields are empty', async
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
 });
 
-test('overview shortcuts include archived records and sidebar status URLs select their tab', async () => {
+test('bill overview keeps archived records and existing status URLs intact', async () => {
   render(<MemoryRouter initialEntries={['/dashboard?status=archived']}><Dashboard /></MemoryRouter>);
   await screen.findByRole('listitem', { name: 'archived, archived' });
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'All documents 4' }));
+  expect(screen.getByRole('heading', { name: 'Bills & Invoices' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'All bills 4' }));
   expect(screen.getAllByRole('listitem')).toHaveLength(4);
 });
 test('create navigation opens the existing dialog and consumes the action URL', async () => {

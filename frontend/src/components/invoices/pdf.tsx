@@ -288,7 +288,7 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
 
 export function InvoicePdf({ snapshot: s, images }: { snapshot: Snapshot; images: BrandingImages }) {
   const profile = profiles[s.template], columns = columnsFor(s), pages = paginate(s, rowFragments(s, columns), images);
-  return <Document title={number(s) || profile.title} author={issuerName(s) || 'InvoiceLedger'}>
+  return <Document title={number(s) || profile.title} author={issuerName(s) || 'NyayDesk'}>
     {pages.map((rows, i) => <Page key={i} size={s.design.pageSize} style={{
       paddingTop: s.design.margins.top, paddingBottom: s.design.margins.bottom,
       paddingLeft: s.design.margins.left, paddingRight: s.design.margins.right, color: s.design.ink,
