@@ -35,3 +35,10 @@ From **Documents → Backup & restore**, download a ZIP with saved documents, re
 - On a document card, select Status (or focus the card and press S), choose Draft, Issued (unpaid), Paid, or Void, then select Save status. Issued represents a document awaiting payment. A conflicting update refreshes the document before you retry.
 - Transient notifications close automatically after six seconds. Loading errors, validation feedback, and save-conflict recovery remain visible when action is needed.
 - On an Android phone, cards and forms adapt to the available width. Swipe the document status tabs to reach additional filters. In the editor, use Editor and Preview to switch panes; PDF controls wrap to fit the screen. All existing creation, history, import, export, and backup actions remain available.
+
+## Importing branding, automatic saves, and custom columns
+
+- Import the PDF and review Extracted images. Choose Logo, Signature, or Stamp for each image you want to keep, then select Apply reviewed fields. Each role accepts one image. Existing branding remains unless a replacement is selected. Re-import an older PDF to extract its images.
+- If artwork is drawn directly into the PDF or merged with the page, expand Capture a logo or signature from the PDF. Choose the page, drag around the artwork or adjust the percentage bounds, and select Add selected region. Assign the resulting image a role before applying.
+- Valid pending edits save automatically every two minutes while online and outside active dialogs. Unsaved offline edits remain in browser storage. Resolve any save conflict before continuing. Export also saves pending edits before opening the export dialog and before downloading or archiving; a failed save blocks the export.
+- In Line items, use Table columns to add a named column. Enter its value in each item. Rename, hide/show, or remove custom columns there; visible columns appear in preview and PDF exports. Up to six custom columns are supported. Tax rate % is hidden in the advocate bill form and remains available in other templates.

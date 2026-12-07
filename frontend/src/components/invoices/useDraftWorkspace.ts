@@ -50,7 +50,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     return () => {
       active = false; window.removeEventListener('online', connected); window.removeEventListener('offline', disconnected);
     };
-  }, [invoiceId, key]);
+  }, [invoiceId, key, setNotice]);
 
   const dirty = !!state && JSON.stringify(state.draft) !== JSON.stringify(invoiceDraft(state.record));
   useEffect(() => {

@@ -24,7 +24,7 @@ test('autosave saves the latest dirty draft at two minutes without resetting whe
     useAutosave(() => { if (draft.dirty && !draft.conflict && !draft.offline) void draft.save(); });
     return draft;
   });
-  await act(async () => {});
+  await act(async () => { await (invoices.get as jest.Mock).mock.results[0].value; });
   act(() => result.current.change(value => ({ ...value, name: 'First edit' })));
   act(() => jest.advanceTimersByTime(60000));
   act(() => result.current.change(value => ({ ...value, name: 'Latest edit' })));
@@ -44,7 +44,7 @@ test('serializes competing saves and preserves edits made while saving', async (
   let finish!: (value: unknown) => void;
   (invoices.update as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { result } = renderHook(() => useDraftWorkspace('test-owner', record.id));
-  await act(async () => {});
+  await act(async () => { await (invoices.get as jest.Mock).mock.results[0].value; });
   act(() => result.current.change(value => ({ ...value, name: 'First edit' })));
   let first!: ReturnType<typeof result.current.save>;
   act(() => { first = result.current.save(); });
@@ -61,7 +61,7 @@ test('serializes competing saves and preserves edits made while saving', async (
 
 test('save conflicts reject the save and keep local edits for resolution', async () => {
   const { result } = renderHook(() => useDraftWorkspace('test-owner', record.id));
-  await act(async () => {});
+  await act(async () => { await (invoices.get as jest.Mock).mock.results[0].value; });
   act(() => result.current.change(value => ({ ...value, name: 'My edits' })));
   const conflict = new ApiError(409, 'Changed elsewhere.');
   (invoices.update as jest.Mock).mockRejectedValueOnce(conflict);
@@ -75,7 +75,7 @@ test('save conflicts reject the save and keep local edits for resolution', async
 
 test('offline edits remain cached and are not sent to the API', async () => {
   const { result } = renderHook(() => useDraftWorkspace('test-owner', record.id));
-  await act(async () => {});
+  await act(async () => { await (invoices.get as jest.Mock).mock.results[0].value; });
   act(() => result.current.change(value => ({ ...value, name: 'Offline edit' })));
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
   await expect(result.current.save()).rejects.toThrow('offline');

@@ -49,7 +49,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       if (active) { setCatalogue(files); setBrandPresets(items); }
     }).catch(reason => { if (active && navigator.onLine) setFailure(errorText(reason)); });
     return () => { active = false; };
-  }, [owner]);
+  }, [owner, setFailure]);
 
   const snapshot = state?.draft.snapshot;
   const validated = useMemo(() => snapshot && snapshotSchema.safeParse(snapshot), [snapshot]);

@@ -33,7 +33,7 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
       setExports(pdfs.filter(file => file.status === 'complete')); setSources(attached.filter(file => file.status === 'complete'));
     }).catch(error => { if (active) setFailure(errorText(error)); });
     return () => { active = false; };
-  }, [record.id]);
+  }, [record.id, setFailure]);
   const branding = useBranding(owner, showPreview ? selected?.snapshot : undefined);
   const preview = usePreview(showPreview ? selected?.snapshot : undefined, branding.images, branding.ready);
   const changed = selected ? compareFields.filter(field => JSON.stringify(selected.snapshot[field]) !== JSON.stringify(current[field])) : [];
