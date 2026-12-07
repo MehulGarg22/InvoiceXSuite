@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Expand, Minus, Plus } from 'lucide-react';
 import { errorText } from '../../services/api';
 import { safeUrl, type Snapshot } from '../../models/invoice';
+import { Notice } from './Controls';
 import { renderInvoice, type BrandingImages } from './pdf';
 
 GlobalWorkerOptions.workerSrc = (process.env.PUBLIC_URL || '') + '/pdf.worker.min.mjs';
@@ -158,7 +159,9 @@ export function PdfViewer({ blob, pending = false, error }: { blob?: Blob; pendi
         }}><Expand /></button>
       </div>
     </div>
-    {(error || failure) && <p className="notice error" role="alert">{error || failure}</p>}
+    {(error || failure) && (
+      <Notice message={error || failure} kind="error" onDismiss={failure && !error ? () => setFailure('') : undefined} />
+    )}
     <div className="viewer-workspace" ref={workspace}>
       {blob ? <div className="pdf-page"><canvas ref={canvas} aria-label={'Document page ' + index} /><div ref={textLayer} className="textLayer" /><div ref={links} className="pdf-links" /></div>
         : <div className="preview-empty">{error ? 'Correct the design or content to retry.' : 'Preparing the document…'}</div>}

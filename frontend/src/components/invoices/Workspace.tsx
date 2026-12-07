@@ -6,6 +6,7 @@ import { FileText, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine,
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
+import { Notice } from './Controls';
 
 export const templateNames: Record<TemplateId, string> = {
   'advocate-expense-bill': 'Advocate expense bill', 'classic-tax': 'Classic tax invoice',
@@ -115,7 +116,7 @@ export function Workspace() {
         </label>
         {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}</div>
       </header>
-      {themeFailure && <p className="page notice error" role="alert">{themeFailure}</p>}
+      {themeFailure && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />
       <Footer />
     </div>

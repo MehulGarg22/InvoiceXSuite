@@ -4,7 +4,7 @@ import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useRef, useState } from 'react';
 import { createAsset, errorText, importer, type ImportReview } from '../../services/api';
 import { asScaled, assetFields, snapshotSchema, type Asset, type AssetKind, type Snapshot } from '../../models/invoice';
-import { Dialog } from './Controls';
+import { Dialog, Notice } from './Controls';
 
 function applyReview(snapshot: Snapshot, review: ImportReview) {
   const pick = <T extends object>(target: T, fields: Record<string, string>): T =>
@@ -58,7 +58,7 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
         event.target.value = '';
       }} /></label>
       {busy && <p role="status">Reading source…</p>}
-      {attached && <p className="notice" role="status">Original attached: {attached}</p>}
+      {attached && <Notice message={'Original attached: ' + attached} onDismiss={() => setAttached('')} />}
       {review && <section className="stack" aria-label="Extracted content">
         <h3>Review extracted content</h3>
         <p>{review.warnings.join(' ')}</p>
@@ -104,7 +104,7 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
           })().catch(error => setFailure(errorText(error))).finally(() => setBusy(false));
         }}>{busy ? 'Applying…' : 'Apply reviewed fields'}</button>
       </section>}
-      {failure && <p role="alert" className="notice error">{failure}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
     </div>
   </Dialog>;
 }

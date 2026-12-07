@@ -1,8 +1,39 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { Invoice } from '../../models/invoice';
 import { asScaled } from '../../models/invoice';
 import { totals } from '../../models/amounts';
+
+export function Notice({ message, kind = 'notice', onDismiss, floating = false, className = '' }: {
+  message: string;
+  kind?: 'notice' | 'error';
+  onDismiss?: () => void;
+  floating?: boolean;
+  className?: string;
+}) {
+  if (!message) return null;
+  return (
+    <div
+      className={['notice', kind === 'error' ? 'error' : '', floating ? 'notice-toast' : '', className].filter(Boolean).join(' ')}
+      role={kind === 'error' ? 'alert' : 'status'}
+    >
+      <span className="notice-icon" aria-hidden="true">
+        {kind === 'error' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+      </span>
+      <span className="notice-text">{message}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          className="notice-dismiss"
+          aria-label="Dismiss notification"
+          onClick={onDismiss}
+        >
+          <X size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Dialog({ title, children, close, busy = false }: {
   title: string; children: ReactNode; close: () => void; busy?: boolean;

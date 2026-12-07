@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { id, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
 import { useBranding } from './branding';
-import { Dialog, formatDate } from './Controls';
+import { Dialog, formatDate, Notice } from './Controls';
 import { PdfViewer, usePreview } from './preview';
 
 const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design', 'template', 'columns', 'customColumns', 'fields'] as const;
@@ -125,8 +125,8 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
             setRemoving(undefined); setNotice('File deleted.');
           })}>Confirm delete</button></div>
       </div>}
-      {failure && <p className="notice error" role="alert">{failure}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+      <Notice message={notice} onDismiss={() => setNotice('')} />
     </div>
   </Dialog>;
 }

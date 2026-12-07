@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Download, FolderArchive } from 'lucide-react';
 import { collections, exportPrivateArchive, inspectPrivateArchive, recordCount, restorePrivateArchive, type PrivateArchive } from '../../services/archive';
 import { downloadBlob, errorText, maintenance } from '../../services/api';
-import { Dialog, formatDate } from './Controls';
+import { Dialog, formatDate, Notice } from './Controls';
 
 export function BackupDialog({ close, restored }: { close: () => void; restored: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -69,8 +69,8 @@ export function BackupDialog({ close, restored }: { close: () => void; restored:
         </div>
       </details>
       {busy && <p role="status">Working with your archive…</p>}
-      {failure && <p className="notice error" role="alert">{failure}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+      <Notice message={notice} onDismiss={() => setNotice('')} />
     </div>
   </Dialog>;
 }

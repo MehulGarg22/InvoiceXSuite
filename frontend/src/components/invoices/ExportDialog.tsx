@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Download, FileArchive } from 'lucide-react';
 import { id, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, pdfName, revisions, uploadExport } from '../../services/api';
-import { Dialog } from './Controls';
+import { Dialog, Notice } from './Controls';
 import { capturePdf, type Capture } from './preview';
 import type { BrandingImages } from './pdf';
 
@@ -55,8 +55,8 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
       <button disabled={busy || !snapshot || !ready} onClick={() => void run(true)}>
         <FileArchive size={17} />{retry ? 'Retry archive upload' : 'Save exact PDF to archive'}</button>
       {busy && <p role="status">Preparing PDF…</p>}
-      {failure && <p className="notice error" role="alert">{failure}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+      <Notice message={notice} onDismiss={() => setNotice('')} />
     </div>
   </Dialog>;
 }

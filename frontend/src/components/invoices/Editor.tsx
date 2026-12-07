@@ -7,7 +7,7 @@ import { assetFields, draftSchema, id, snapshotSchema, type Asset, type Draft, t
 import { assets, createAsset, errorText, invoices, presets, revisions } from '../../services/api';
 import { useBranding } from './branding';
 import { Checks } from './Checks';
-import { Dialog, Status, Tabs } from './Controls';
+import { Dialog, Notice, Status, Tabs } from './Controls';
 import { ExportDialog } from './ExportDialog';
 import { changeBranding, Fields, kinds } from './Fields';
 import { HistoryDialog } from './HistoryDialog';
@@ -120,16 +120,39 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <button className="icon" aria-label="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
         <button disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
         <button disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
-        <button disabled={busy} onClick={() => void openExport()}><Download size={17} />Export</button>
-        <button className="primary" disabled={busy || draft.saving} onClick={save}><Save size={17} />Save</button>
       </div>
+    </div>
+    {!dialog && (failure || draft.failure || notice || draft.notice) && (
+      <div className="toast-stack">
+        {(failure || draft.failure) && (
+          <Notice
+            floating
+            message={failure || draft.failure}
+            kind="error"
+            onDismiss={() => { setFailure(''); draft.clearFailure(); }}
+          />
+        )}
+        {(notice || draft.notice) && (
+          <Notice
+            floating
+            message={notice || draft.notice}
+            onDismiss={() => { setNotice(''); draft.clearNotice(); }}
+          />
+        )}
+      </div>
+    )}
+    <div className="floating-editor-actions" role="region" aria-label="Save and export">
+      <button type="button" className="primary floating-action-btn" disabled={busy || draft.saving} aria-busy={draft.saving} onClick={save}>
+        <Save size={17} /><span>Save</span>
+      </button>
+      <button type="button" className="floating-action-btn" disabled={busy} onClick={() => void openExport()}>
+        <Download size={17} /><span>Export</span>
+      </button>
     </div>
     {draft.conflict && <div className="notice error conflict" role="alert">
       <span>This document changed elsewhere. Your edits are still available.</span>
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
-    {(failure || draft.failure) && <p className="notice error" role="alert">{failure || draft.failure}</p>}
-    {(notice || draft.notice) && <p className="notice" role="status">{notice || draft.notice}</p>}
     <div className="mobile-tabs"><Tabs label="Workspace pane" items={panes} value={pane} select={setPane} scope="workspace-pane" /></div>
     <div className="editor-grid" data-pane={pane}>
       <section id="workspace-pane-panel-editor" className="panel editor-fields" aria-label="Document editor">
@@ -193,7 +216,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             name: state.draft.name.slice(0, 145) + ' copy' } satisfies Draft));
           navigate('/invoices/' + copy.id);
         })}>Save my edits as a copy</button>
-        {failure && <p className="notice error" role="alert">{failure}</p>}
+        <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       </div>
     </Dialog>}
     {dialog === 'delete' && <Dialog title="Delete document" close={() => setDialog()} busy={busy}>
@@ -204,7 +227,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
           try { localStorage.removeItem(draftKey(owner, invoiceId)); } catch { /* Browser storage is optional. */ }
           navigate('/dashboard');
         })}>Confirm delete</button></div>
-      {failure && <p className="notice error" role="alert">{failure}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
     </Dialog>}
   </main>;
 }

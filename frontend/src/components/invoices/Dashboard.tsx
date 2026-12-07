@@ -8,7 +8,7 @@ import { decimalAmount } from '../../models/amounts';
 import { errorText, invoices } from '../../services/api';
 import { draftKey } from './useDraftWorkspace';
 import { BackupDialog } from './BackupDialog';
-import { amountFor, Dialog, formatDate, invoiceDraft, Status, Tabs } from './Controls';
+import { amountFor, Dialog, formatDate, invoiceDraft, Notice, Status, Tabs } from './Controls';
 import { templateNames, useWorkspace } from './Workspace';
 
 const filters = [
@@ -177,8 +177,14 @@ export function Dashboard() {
       </div>
     </div>
     {loadFailure && <p className="notice error" role="alert">{loadFailure} Use Refresh to try again.</p>}
-    {failure && !deleteTarget && !statusTarget && <p className="notice error" role="alert">{failure}</p>}
-    {notice && <p className="notice" role="status">{notice}</p>}
+    {((failure && !deleteTarget && !statusTarget) || notice) && (
+      <div className="toast-stack">
+        {failure && !deleteTarget && !statusTarget && (
+          <Notice floating message={failure} kind="error" onDismiss={() => setFailure('')} />
+        )}
+        {notice && <Notice floating message={notice} onDismiss={() => setNotice('')} />}
+      </div>
+    )}
     <section id={'documents-panel-' + filter} role="tabpanel" aria-labelledby={'documents-tab-' + filter}>
       {!shown ? <p role="status">{loadFailure ? 'Documents could not be loaded.' : 'Loading documents…'}</p>
         : shown.length === 0 ? <div className="panel empty"><span className="empty-icon" aria-hidden="true"><FolderOpen size={32} /></span><h2>No matching documents</h2>
@@ -255,7 +261,7 @@ export function Dashboard() {
           <option value="paid">Paid</option><option value="void">Void</option>
         </select></label>
         <p className="muted">Use Issued for a document awaiting payment. This saves the status immediately.</p>
-        {failure && <p className="notice error" role="alert">{failure}</p>}
+        <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
         <div className="actions dialog-actions">
           <button type="button" disabled={busy} onClick={() => setStatusTarget(undefined)}>Cancel</button>
           <button className="primary" disabled={busy || nextStatus === statusTarget.snapshot.metadata.status}>{busy ? 'Saving…' : 'Save status'}</button>
@@ -264,7 +270,7 @@ export function Dashboard() {
     </Dialog>}
     {deleteTarget && <Dialog title="Delete document" close={() => setDeleteTarget(undefined)} busy={busy}>
       <p>Delete {deleteTarget.name} and hide its attachments from the workspace? This action cannot be undone.</p>
-      {failure && <p className="notice error" role="alert">{failure}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       <div className="actions dialog-actions">
         <button autoFocus disabled={busy} onClick={() => setDeleteTarget(undefined)}>Cancel</button>
         <button className="danger" disabled={busy} onClick={() => void run(async () => {
@@ -302,7 +308,7 @@ function NewDialog({ close, currency }: { close: () => void; currency: string })
       <label>Template<select {...register('template')}>
         {templateIds.map(template => <option key={template} value={template}>{templateNames[template]}</option>)}
       </select></label>
-      {failure && <p className="notice error" role="alert">{failure}</p>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
       <div className="actions dialog-actions"><button type="button" disabled={isSubmitting} onClick={close}>Cancel</button>
         <button className="primary" disabled={isSubmitting}>{isSubmitting ? 'Creating…' : 'Create document'}</button></div>
     </form>

@@ -116,5 +116,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     try { return await request; }
     finally { inFlight.current = undefined; setSaving(false); }
   }, [invoiceId, setNotice]);
-  return { state, dirty, failure, notice, conflict, offline, change, undo, redo, accept, save, saving };
+  const clearFailure = useCallback(() => setFailure(''), []);
+  const clearNotice = useCallback(() => setNotice(''), [setNotice]);
+  return { state, dirty, failure, notice, clearFailure, clearNotice, conflict, offline, change, undo, redo, accept, save, saving };
 }

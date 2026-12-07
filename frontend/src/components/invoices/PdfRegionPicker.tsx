@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist';
 import { errorText } from '../../services/api';
 import type { ExtractedImage } from './pdfImages';
+import { Notice } from './Controls';
 
 type Region = { left: number; top: number; width: number; height: number };
 const clamp = (value: number, max = 100) => Math.max(0, Math.min(max, value));
@@ -84,6 +85,6 @@ export function PdfRegionPicker({ file, disabled, capture }: { file: File; disab
           output.width = output.height = 0; setCapturing(false);
         }, 'image/png');
       }}>{capturing ? 'Capturing…' : 'Add selected region'}</button>
-    {failure && <p className="notice error" role="alert">{failure}</p>}
+    <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
   </div>;
 }
