@@ -279,8 +279,12 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .editor-grid { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 1.5rem; }
 .editor-heading { align-items: end; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; }
 .editor-heading h1 { font-size: clamp(1.6rem, 2vw, 2.1rem); }
-.editor-heading > .actions { gap: .4rem; }
-.editor-heading > div:first-child { min-width: 0; flex: 1 1 25rem; }
+.editor-heading > .actions { gap: .45rem; }
+.editor-heading > .actions > button { min-height: 38px; padding: .38rem .78rem; border-radius: 10px; font-size: .89rem; transition: border-color .15s ease, background-color .15s ease, transform .15s ease, box-shadow .15s ease; }
+.editor-heading > .actions > button.icon { padding-inline: .45rem; }
+.editor-heading > .actions > button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 12px -4px #0813261e; }
+.editor-heading > .actions > button.danger:hover:not(:disabled) { background: var(--error-bg); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+.editor-heading > div:first-child { min-width: 0; flex: 1 1 18rem; }
 .save-state { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; }
 .save-state::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .save-state[data-state='pending']::before { background: var(--info); }

@@ -2,12 +2,12 @@ import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Download, FileInput, History, Redo2, Save, Undo2 } from 'lucide-react';
+import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, id, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets, revisions } from '../../services/api';
 import { useBranding } from './branding';
 import { Checks } from './Checks';
-import { Dialog, Notice, Status, Tabs } from './Controls';
+import { Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
 import { ExportDialog } from './ExportDialog';
 import { changeBranding, Fields, kinds } from './Fields';
 import { HistoryDialog } from './HistoryDialog';
@@ -20,7 +20,8 @@ const tabs = [{ value: 'content', label: 'Content' }, { value: 'design', label: 
 const panes = [{ value: 'editor', label: 'Editor' }, { value: 'preview', label: 'Preview' }] as const;
 type Tab = (typeof tabs)[number]['value'];
 type Pane = (typeof panes)[number]['value'];
-type EditorDialog = 'import' | 'export' | 'history' | 'conflict' | 'delete';
+const editorDialogs = ['import', 'export', 'history', 'status', 'conflict', 'delete'] as const;
+type EditorDialog = (typeof editorDialogs)[number];
 
 export function InvoiceEditor() {
   const { invoiceId = '' } = useParams();
@@ -41,7 +42,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const requested = search.get('dialog');
-  const dialog = (['import', 'export', 'history', 'conflict', 'delete'] as const).find(value => value === requested);
+  const dialog = editorDialogs.find(value => value === requested);
   const setDialog = (value?: EditorDialog) => setSearch(value ? { dialog: value } : {}, { replace: true });
   useEffect(() => {
     let active = true;
@@ -116,10 +117,17 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
       </div>
       <div className="actions">
-        <button className="icon" aria-label="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
-        <button className="icon" aria-label="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
-        <button disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
+        <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
+        <button className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
         <button disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
+        <button disabled={busy} onClick={() => { setFailure(''); setDialog('status'); }}><SlidersHorizontal size={17} />Status</button>
+        <button disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
+        <button disabled={busy} title="Duplicate saved document" onClick={() => void run(async () => {
+          const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
+        })}><Copy size={17} />Duplicate</button>
+        <button disabled={busy || draft.saving} className="danger" title="Delete document" onClick={() => setDialog('delete')}>
+          <Trash2 size={17} />Delete
+        </button>
       </div>
     </div>
     {!dialog && (failure || draft.failure || notice || draft.notice) && (
@@ -180,15 +188,14 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             }, 'Brand preset deleted.')} />}
           </>)}
         </div>)}
-        <details><summary>Document actions</summary><div className="actions">
-          <button disabled={busy || !validated?.success} onClick={() => void run(async () => {
-            const parsed = snapshotSchema.parse(snapshot);
-            await revisions.create(invoiceId, { id: id(), name: 'Revision ' + new Date().toLocaleString(), snapshot: parsed });
-          }, 'Revision saved.')}>Save revision</button>
-          <button disabled={busy} onClick={() => void run(async () => {
-            const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
-          })}>Duplicate saved document</button>
-          <button disabled={busy || draft.saving} className="danger" onClick={() => setDialog('delete')}>Delete document</button>
+        <details><summary>Document actions</summary><div className="stack">
+          <p className="muted">Save revision stores a permanent, read-only snapshot in History. Use Save to update your current draft.</p>
+          <div className="actions">
+            <button disabled={busy || !validated?.success} onClick={() => void run(async () => {
+              const parsed = snapshotSchema.parse(snapshot);
+              await revisions.create(invoiceId, { id: id(), name: 'Revision ' + new Date().toLocaleString(), snapshot: parsed });
+            }, 'Revision saved.')}><History size={17} />Save revision</button>
+          </div>
         </div></details>
       </section>
       <div id="workspace-pane-panel-preview" className="preview-panel">
@@ -201,6 +208,21 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       setCatalogue(items => [...items.filter(item => !importedAssets.some(asset => asset.id === item.id)), ...importedAssets]);
       setSnapshot(value); setNotice('Reviewed fields applied to the draft.');
     }} />}
+    {dialog === 'status' && <StatusDialog
+      name={state.draft.name || 'Untitled document'}
+      currentStatus={snapshot.metadata.status}
+      busy={busy || draft.saving}
+      error={failure}
+      clearError={() => setFailure('')}
+      close={() => setDialog()}
+      onSave={nextStatus => run(async () => {
+        await draft.applyAndSave(current => ({
+          ...current,
+          snapshot: { ...current.snapshot, metadata: { ...current.snapshot.metadata, status: nextStatus } },
+        }));
+        setDialog();
+      }, 'Document status updated.')}
+    />}
     {dialog === 'history' && <HistoryDialog owner={owner} record={state.record} current={snapshot}
       close={() => setDialog()} restored={record => draft.accept(record)} />}
     {dialog === 'export' && <ExportDialog invoiceId={invoiceId} name={state.draft.name}

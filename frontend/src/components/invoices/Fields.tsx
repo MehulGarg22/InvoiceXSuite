@@ -45,9 +45,6 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images 
         updateMeta({ documentKind: value, documentType: value });
       }}><option value="expense-bill">Expense bill</option><option value="invoice">Invoice</option></select></label>
       {text('Document number', meta.invoiceNumber, value => updateMeta({ invoiceNumber: value, number: value }))}
-      <label>Status<select value={meta.status} onChange={event => updateMeta({ status: event.target.value as typeof meta.status })}>
-        {['draft', 'issued', 'paid', 'void'].map(status => <option key={status}>{status}</option>)}
-      </select></label>
       <label>Issue date<input type="date" value={meta.issueDate ?? ''} onChange={event => updateMeta({ issueDate: event.target.value || null })} /></label>
       <label>Due date<input type="date" min={meta.issueDate ?? undefined} value={meta.dueDate ?? ''} onChange={event => updateMeta({ dueDate: event.target.value || null })} /></label>
       {text('Currency code', meta.currency, value => updateMeta({ currency: value.toUpperCase() }), 3)}

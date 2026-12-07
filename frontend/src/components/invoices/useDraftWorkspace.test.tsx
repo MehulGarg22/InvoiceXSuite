@@ -82,3 +82,20 @@ test('offline edits remain cached and are not sent to the API', async () => {
   expect(invoices.update).not.toHaveBeenCalled();
   expect(localStorage.getItem('invoice-ledger:draft:test-owner:' + record.id)).toContain('Offline edit');
 });
+
+test('applyAndSave persists a status update in one step without losing version synchronization', async () => {
+  const { result } = renderHook(() => useDraftWorkspace('test-owner', record.id));
+  await act(async () => { await (invoices.get as jest.Mock).mock.results[0].value; });
+  await act(async () => {
+    await result.current.applyAndSave(current => ({
+      ...current,
+      snapshot: { ...current.snapshot, metadata: { ...current.snapshot.metadata, status: 'paid' } },
+    }));
+  });
+  expect(invoices.update).toHaveBeenCalledWith(record.id, 1, expect.objectContaining({
+    snapshot: expect.objectContaining({ metadata: expect.objectContaining({ status: 'paid' }) }),
+  }));
+  expect(result.current.state?.draft.snapshot.metadata.status).toBe('paid');
+  expect(result.current.state?.record.version).toBe(2);
+  expect(result.current.dirty).toBe(false);
+});

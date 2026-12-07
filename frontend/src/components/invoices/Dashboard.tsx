@@ -8,7 +8,7 @@ import { decimalAmount } from '../../models/amounts';
 import { errorText, invoices } from '../../services/api';
 import { draftKey } from './useDraftWorkspace';
 import { BackupDialog } from './BackupDialog';
-import { amountFor, Dialog, formatDate, invoiceDraft, Notice, Status, Tabs } from './Controls';
+import { amountFor, Dialog, formatDate, invoiceDraft, Notice, Status, StatusDialog, Tabs } from './Controls';
 import { templateNames, useWorkspace } from './Workspace';
 
 const filters = [
@@ -78,9 +78,8 @@ export function Dashboard() {
   const [dateTo, setDateTo] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Invoice>();
   const [statusTarget, setStatusTarget] = useState<Invoice>();
-  const [nextStatus, setNextStatus] = useState<Invoice['snapshot']['metadata']['status']>('draft');
   function openStatus(item: Invoice) {
-    setFailure(''); setStatusTarget(item); setNextStatus(item.snapshot.metadata.status);
+    setFailure(''); setStatusTarget(item);
   }
   const searchInput = useRef<HTMLInputElement>(null);
   const companies = useMemo(() => [...new Set(documents?.flatMap(item => [item.name, item.snapshot.issuer.businessName,
@@ -232,42 +231,31 @@ export function Dashboard() {
         </ul>}
     </section>
     </div>
-    {statusTarget && <Dialog title="Change document status" close={() => setStatusTarget(undefined)} busy={busy}>
-      <form className="stack" onSubmit={event => {
-        event.preventDefault();
-        if (busy || nextStatus === statusTarget.snapshot.metadata.status) return;
-        void run(async () => {
-          try {
-            const updated = await invoices.update(statusTarget.id, statusTarget.version, {
-              ...invoiceDraft(statusTarget), snapshot: { ...statusTarget.snapshot,
-                metadata: { ...statusTarget.snapshot.metadata, status: nextStatus } },
-            });
-            setDocuments(rows => rows?.map(row => row.id === updated.id ? updated : row));
-            setStatusTarget(undefined); setNotice('Document status updated.');
-          } catch (error) {
-            if (error instanceof Error && 'status' in error && error.status === 409) {
-              const latest = await invoices.get(statusTarget.id);
-              setStatusTarget(latest);
-              setDocuments(rows => rows?.map(row => row.id === latest.id ? latest : row));
-            }
-            throw error;
+    {statusTarget && <StatusDialog
+      name={statusTarget.name}
+      currentStatus={statusTarget.snapshot.metadata.status}
+      busy={busy}
+      error={failure}
+      clearError={() => setFailure('')}
+      close={() => setStatusTarget(undefined)}
+      onSave={nextStatus => run(async () => {
+        try {
+          const updated = await invoices.update(statusTarget.id, statusTarget.version, {
+            ...invoiceDraft(statusTarget), snapshot: { ...statusTarget.snapshot,
+              metadata: { ...statusTarget.snapshot.metadata, status: nextStatus } },
+          });
+          setDocuments(rows => rows?.map(row => row.id === updated.id ? updated : row));
+          setStatusTarget(undefined); setNotice('Document status updated.');
+        } catch (error) {
+          if (error instanceof Error && 'status' in error && error.status === 409) {
+            const latest = await invoices.get(statusTarget.id);
+            setStatusTarget(latest);
+            setDocuments(rows => rows?.map(row => row.id === latest.id ? latest : row));
           }
-        });
-      }}>
-        <p className="status-document-name">{statusTarget.name}</p>
-        <label>Document status<select autoFocus value={nextStatus} disabled={busy}
-          onChange={event => setNextStatus(event.target.value as typeof nextStatus)}>
-          <option value="draft">Draft</option><option value="issued">Issued (unpaid)</option>
-          <option value="paid">Paid</option><option value="void">Void</option>
-        </select></label>
-        <p className="muted">Use Issued for a document awaiting payment. This saves the status immediately.</p>
-        <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
-        <div className="actions dialog-actions">
-          <button type="button" disabled={busy} onClick={() => setStatusTarget(undefined)}>Cancel</button>
-          <button className="primary" disabled={busy || nextStatus === statusTarget.snapshot.metadata.status}>{busy ? 'Saving…' : 'Save status'}</button>
-        </div>
-      </form>
-    </Dialog>}
+          throw error;
+        }
+      })}
+    />}
     {deleteTarget && <Dialog title="Delete document" close={() => setDeleteTarget(undefined)} busy={busy}>
       <p>Delete {deleteTarget.name} and hide its attachments from the workspace? This action cannot be undone.</p>
       <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { Invoice } from '../../models/invoice';
 import { asScaled } from '../../models/invoice';
@@ -101,3 +101,37 @@ export const amountFor = (invoice: Invoice) => {
 export const formatDate = (value?: string | null) => value
   ? new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
   : '—';
+
+type DocumentStatus = Invoice['snapshot']['metadata']['status'];
+
+export function StatusDialog({ name, currentStatus, busy, error, clearError, close, onSave }: {
+  name: string;
+  currentStatus: DocumentStatus;
+  busy: boolean;
+  error: string;
+  clearError: () => void;
+  close: () => void;
+  onSave: (nextStatus: DocumentStatus) => Promise<void>;
+}) {
+  const [nextStatus, setNextStatus] = useState<DocumentStatus>(currentStatus);
+  return <Dialog title="Change document status" close={close} busy={busy}>
+    <form className="stack" onSubmit={event => {
+      event.preventDefault();
+      if (busy || nextStatus === currentStatus) return;
+      void onSave(nextStatus);
+    }}>
+      <p className="status-document-name">{name}</p>
+      <label>Document status<select autoFocus value={nextStatus} disabled={busy}
+        onChange={event => setNextStatus(event.target.value as DocumentStatus)}>
+        <option value="draft">Draft</option><option value="issued">Issued (unpaid)</option>
+        <option value="paid">Paid</option><option value="void">Void</option>
+      </select></label>
+      <p className="muted">Use Issued for a document awaiting payment. This saves the status immediately.</p>
+      <Notice message={error} kind="error" onDismiss={clearError} />
+      <div className="actions dialog-actions">
+        <button type="button" disabled={busy} onClick={close}>Cancel</button>
+        <button className="primary" disabled={busy || nextStatus === currentStatus}>{busy ? 'Saving…' : 'Save status'}</button>
+      </div>
+    </form>
+  </Dialog>;
+}

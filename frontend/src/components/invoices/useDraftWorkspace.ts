@@ -84,13 +84,14 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     setState(current => newHistory(record, keepEdits && current ? current.draft : invoiceDraft(record)));
     setConflict(null); setOffline(false);
   }
-  const save = useCallback(async (): Promise<Invoice> => {
-    if (inFlight.current) { await inFlight.current; return save(); }
+  const saveDraft = useCallback(async (updater?: (draft: Draft) => Draft): Promise<Invoice> => {
+    if (inFlight.current) { await inFlight.current; return saveDraft(updater); }
     const current = latest.current;
     if (!current) throw new Error('Wait for the document to finish opening.');
     if (currentConflict.current) throw new Error('Resolve the save conflict before saving or exporting.');
-    const payload = draftSchema.parse(current.draft);
-    if (JSON.stringify(payload) === JSON.stringify(invoiceDraft(current.record))) return current.record;
+    const targetDraft = updater ? updater(current.draft) : current.draft;
+    const payload = draftSchema.parse(targetDraft);
+    if (!updater && JSON.stringify(payload) === JSON.stringify(invoiceDraft(current.record))) return current.record;
     if (!navigator.onLine) throw new Error('You are offline. Your edits are kept locally. Connect to save or export them.');
     const request = (async () => {
       try {
@@ -116,7 +117,9 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     try { return await request; }
     finally { inFlight.current = undefined; setSaving(false); }
   }, [invoiceId, setNotice]);
+  const save = useCallback(() => saveDraft(), [saveDraft]);
+  const applyAndSave = useCallback((updater: (draft: Draft) => Draft) => saveDraft(updater), [saveDraft]);
   const clearFailure = useCallback(() => setFailure(''), []);
   const clearNotice = useCallback(() => setNotice(''), [setNotice]);
-  return { state, dirty, failure, notice, clearFailure, clearNotice, conflict, offline, change, undo, redo, accept, save, saving };
+  return { state, dirty, failure, notice, clearFailure, clearNotice, conflict, offline, change, undo, redo, accept, save, applyAndSave, saving };
 }
