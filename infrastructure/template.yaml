@@ -32,11 +32,10 @@ Globals:
     Handler: lambda_function.lambda_handler
     Timeout: 12
     MemorySize: 384
-    Layers: [!Ref InvoiceLedgerCommon]
     Environment:
       Variables:
         INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
-        INVOICE_LEDGER_ORIGIN: !Sub 'https://${InvoiceLedgerDistribution.DomainName},${InvoiceLedgerNetlifyOrigin}'
+        INVOICE_LEDGER_ORIGIN: !Sub 'https://${InvoiceLedgerDistribution.DomainName},${InvoiceLedgerNetlifyOrigin},http://localhost:3000'
         INVOICE_LEDGER_TABLE: !Ref InvoiceLedgerTable
         INVOICE_LEDGER_BUCKET: !Ref InvoiceLedgerDataBucket
     Tags:
@@ -185,8 +184,9 @@ Resources:
           - AllowedOrigins:
               - !Sub 'https://${InvoiceLedgerDistribution.DomainName}'
               - !Ref InvoiceLedgerNetlifyOrigin
+              - http://localhost:3000
             AllowedMethods: [GET, HEAD, PUT]
-            AllowedHeaders: [Content-Type, If-None-Match, x-amz-checksum-sha256]
+            AllowedHeaders: [Content-Type, Content-Length, If-None-Match, x-amz-checksum-sha256]
             ExposedHeaders: [Content-Disposition, ETag]
             MaxAge: 300
 
@@ -265,17 +265,55 @@ Resources:
         DEFAULT_4XX:
           ResponseParameters:
             Headers:
-              Access-Control-Allow-Origin: method.request.header.Origin
-              Vary: "'Origin'"
+              Access-Control-Allow-Origin: "'*'"
               Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
               Cache-Control: "'no-store'"
               X-Content-Type-Options: "'nosniff'"
         DEFAULT_5XX:
           ResponseParameters:
             Headers:
-              Access-Control-Allow-Origin: method.request.header.Origin
-              Vary: "'Origin'"
+              Access-Control-Allow-Origin: "'*'"
               Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        UNAUTHORIZED:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        ACCESS_DENIED:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        EXPIRED_TOKEN:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        MISSING_AUTHENTICATION_TOKEN:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
               Cache-Control: "'no-store'"
               X-Content-Type-Options: "'nosniff'"
 
@@ -284,7 +322,9 @@ Resources:
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
       FunctionName: !Sub 'invoice-ledger-session-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-session/
+      Runtime: nodejs24.x
+      Handler: index.handler
+      CodeUri: ../backend/session-get/
       Events:
         GetSession:
           Type: Api
@@ -305,6 +345,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-invoices-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-invoices/
       Events:
@@ -387,6 +428,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-revisions-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-revisions/
       Events:
@@ -443,6 +485,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-assets-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-assets/
       Events:
@@ -513,6 +556,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-presets-settings-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-presets-settings/
       Events:
@@ -575,6 +619,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-exports-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-exports/
       Events:
@@ -651,6 +696,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-originals-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-originals/
       Events:
@@ -721,6 +767,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-import-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-import/
       Timeout: 20
@@ -773,6 +820,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      Layers: [!Ref InvoiceLedgerCommon]
       FunctionName: !Sub 'invoice-ledger-backup-maintenance-${InvoiceLedgerSuffix}'
       CodeUri: ../backend/lambdas/invoice-ledger-backup-maintenance/
       Timeout: 28

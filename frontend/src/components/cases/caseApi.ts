@@ -1,21 +1,21 @@
+import { endpoint } from '../../services/apiClient';
 import axios from 'axios';
 import { z } from 'zod';
 import { getSession } from '../loginAuth/auth';
-import { ApiError, development } from '../../services/api';
+import { ApiError } from '../../services/api';
 import { caseInputSchema, caseSchema, type CaseInput, type CaseRecord } from './model';
 const base = () => {
-  if (development) return '';
   const configured = process.env.REACT_APP_MSME_PETITIONS_BASE_URL?.trim().replace(/\/+$/, '');
-  if (configured) { const url = new URL(configured); if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('The case service address needs to be corrected. Ask your administrator for help.'); return process.env.NODE_ENV === 'development' && process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV === 'true' ? '' : configured; }
+  if (configured) { const url = new URL(configured); if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('The case service address needs to be corrected. Ask your administrator for help.'); return configured; }
   throw new Error('MSME Petitions is not connected yet. Ask your administrator to finish setup.');
 };
 async function request(path: string, method = 'GET', data?: unknown) {
   const headers: Record<string, string> = {};
-  if (!development) {
+  {
     const token = (await getSession())?.getIdToken().getJwtToken();
     if (!token) throw new ApiError(401, 'Sign in to continue.'); headers.Authorization = 'Bearer ' + token;
   }
-  const response = await axios.request({ url: base() + '/api/msmepetitions' + path, method, data, headers, timeout: 30000, validateStatus: () => true });
+  const response = await axios.request({ url: endpoint(base(), method, '/api/msmepetitions' + path), method, data, headers, timeout: 30000, validateStatus: () => true });
   if (response.status < 200 || response.status >= 300) throw new ApiError(response.status, response.data?.detail || 'The case request failed.');
   return response.data;
 }

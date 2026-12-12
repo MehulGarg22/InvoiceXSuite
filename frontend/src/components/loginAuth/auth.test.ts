@@ -27,8 +27,8 @@ jest.mock('amazon-cognito-identity-js', () => ({
 
 const savedEnv = { ...process.env };
 async function loadAuth() {
-  process.env.REACT_APP_USER_POOL_ID = 'us-east-1_TestPool';
-  process.env.REACT_APP_CLIENT_ID = 'test-client';
+  process.env.REACT_APP_UserPoolId = 'us-east-1_TestPool';
+  process.env.REACT_APP_ClientId = 'test-client';
   return import('./auth');
 }
 afterAll(() => { process.env = savedEnv; });

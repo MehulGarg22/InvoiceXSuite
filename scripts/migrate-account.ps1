@@ -65,8 +65,8 @@ $case = Invoke-InvoiceLedgerAws @('cloudformation','describe-stacks','--stack-na
 $caseUrl = ($case.Stacks[0].Outputs | Where-Object OutputKey -eq 'MsmepetitionsApiUrl').OutputValue
 Write-Output @"
 Paste these values into the target Netlify site (keep this output private):
-REACT_APP_USER_POOL_ID=$ExternalCognitoPoolId
-REACT_APP_CLIENT_ID=$ExternalCognitoClientId
+REACT_APP_UserPoolId=$ExternalCognitoPoolId
+REACT_APP_ClientId=$ExternalCognitoClientId
 REACT_APP_BASE_URL=$($invoice.InvoiceLedgerApiUrl)
 REACT_APP_MSME_PETITIONS_BASE_URL=$caseUrl
 REACT_APP_GMAIL_ACCOUNT=$GmailAccount

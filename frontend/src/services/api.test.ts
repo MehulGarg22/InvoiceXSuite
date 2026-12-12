@@ -32,7 +32,7 @@ test('sends the Cognito ID token and maps REST errors with field details', async
   request.mockResolvedValueOnce({ status: 422, data: { detail: 'Check name.', fields } });
   await expect(api('/invoices', 'POST', {})).rejects.toMatchObject({ status: 422, fields, message: 'Check name.' });
   request.mockResolvedValueOnce({ status: 409, data: {} });
-  await expect(api('/invoices', 'PUT', {})).rejects.toBeInstanceOf(ApiError);
+  await expect(api('/invoices/test-invoice', 'PUT', {})).rejects.toBeInstanceOf(ApiError);
 });
 
 test('paginates even when an empty page has a cursor', async () => {
@@ -66,39 +66,19 @@ test('downloads a blob without forwarding the API authorization header', async (
   expect(get).toHaveBeenCalledWith(url, { responseType: 'blob', signal: undefined });
 });
 
-test('uses the localhost proxy while keeping Cognito auth in hosted development', async () => {
-  const previousNodeEnv = process.env.NODE_ENV;
-  const previousHosted = process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV;
-  const previousLocal = process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT;
-  const host = 'invoice-ledger-data-example.s3.us-east-1.amazonaws.com';
-  const path = '/users/example/logo.png?X-Amz-Signature=example&X-Amz-Credential=key%2Fdate';
-  let hosted: typeof import('./api');
-  try {
-    Object.assign(process.env, {
-      NODE_ENV: 'development',
-      REACT_APP_INVOICE_LEDGER_HOSTED_DEV: 'true',
-      REACT_APP_INVOICE_LEDGER_DEVELOPMENT: 'false',
-    });
-    jest.isolateModules(() => { hosted = require('./api'); });
-    request.mockResolvedValueOnce({ status: 200, data: { url: 'https://' + host + path } });
-    get.mockResolvedValueOnce({ data: new Blob(['value']) });
-    await hosted!.assets.download('asset');
-    expect(request.mock.calls[0][0]).toMatchObject({
-      url: '/api/assets/asset/download',
-      headers: { Authorization: 'Bearer id-token' },
-    });
-    expect(get).toHaveBeenCalledWith('/__invoice-ledger/storage/' + host + path, {
-      responseType: 'blob', signal: undefined,
-    });
-  } finally {
-    Object.assign(process.env, { NODE_ENV: previousNodeEnv });
-    if (previousHosted === undefined) delete process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV;
-    else process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV = previousHosted;
-    if (previousLocal === undefined) delete process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT;
-    else process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT = previousLocal;
-  }
+test('calls cloud storage directly with no API authorization header', async () => {
+  const url = 'https://invoice-ledger-data-example.s3.us-east-1.amazonaws.com/users/example/logo.png?signature=example';
+  request.mockResolvedValueOnce({status: 200, data: {url}});
+  get.mockResolvedValueOnce({data: new Blob(['test'])});
+  await assets.download('asset');
+  expect(get).toHaveBeenCalledWith(url, {responseType: 'blob', signal: undefined});
 });
-
+test('normalizes the session URL with a trailing stage slash', async () => {
+  process.env.REACT_APP_BASE_URL = 'https://example.execute-api.us-east-1.amazonaws.com/prod/';
+  request.mockResolvedValueOnce({status: 200, data: {owner: 'tenant-a'}});
+  await api('/session');
+  expect(request.mock.calls[0][0].url).toBe('https://example.execute-api.us-east-1.amazonaws.com/prod/api/session');
+});
 test('explains invalid dates without exposing raw schema JSON', () => {
   const result = snapshotSchema.safeParse({ metadata: { issueDate: '2026-02-30' } });
   if (result.success) throw new Error('Invalid date was accepted.');

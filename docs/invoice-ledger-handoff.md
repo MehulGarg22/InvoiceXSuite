@@ -1,3 +1,34 @@
+## Verification on 13 December 2026
+
+- CRA typecheck passed.
+- Full Jest run passed 39 suites and failed one stale PUT-route assertion. Corrected the assertion to use an invoice ID and reran its suite, which passed all nine tests. All 268 tests passed across these runs.
+- Four Node session and gateway tests passed.
+- Both local SAM templates passed lint during the session migration.
+- Installed Edge verified the sign-in page has no horizontal overflow at 320px and 1440px. Authenticated workspaces and dialogs still need layout verification.
+- Standard react-scripts start compiled successfully with no TypeScript issues on port 3001 because port 3000 was occupied.
+- Only frontend/.env remains among the six application configuration files. It is gitignored. package.json has no proxy or start:local entry.
+- No production frontend build or AWS mutations were run.
+- Direct cloud sign-in and production CORS behavior remain unverified. Local definitions require an approved deployment.
+- A full Node backend migration and the requested UI redesign remain pending.
+
+---
+
+## Migration status on 13 December 2026
+
+Work from D:\project\NyayDesk\backend. This checkout is in transition. Only the session Lambda has moved to standalone Node.js 24 ESM. The other ten handlers still use Python and their existing contracts. Do not describe the full migration as complete.
+
+The sole application environment file is ignored frontend/.env. npm start runs react-scripts start and calls Cognito, the two REST API stages and signed S3 URLs directly. No local API or storage proxy is part of this workflow. The frontend install helper only copies the PDF worker.
+
+Use REACT_APP_UserPoolId, REACT_APP_ClientId, REACT_APP_BASE_URL, REACT_APP_MSME_PETITIONS_BASE_URL and INLINE_RUNTIME_CHUNK=false. Every REST operation has its own endpoint path variable. See backend/routes.json for the full method, path, variable and planned Lambda folder mapping. Profile routes in that manifest are proposed and have no deployed implementation yet.
+
+Local SAM definitions allow localhost:3000, Netlify and the configured CloudFront origin. Pass CloudFrontOrigin to the MSME stack. Session OPTIONS is public and returns 204. GET uses verified Cognito ID-token claims, aud and sub. Gateway error responses include CORS headers. Browser behavior against AWS remains unverified until these changes are deployed with separate approval.
+
+Existing logical IDs and storage resources are preserved. Never replace or import over existing tables and buckets during code migration. AWS mutations require verified Free account plan, credits, non-root identity, us-east-1 and explicit approval of the concrete deployment plan.
+
+The remaining work includes the other standalone Node handlers, profile operations, domain service extraction, the responsive UI upgrade, operational scripts and full feature preservation checks. Do not remove Python source until its replacement preserves the existing data and concurrency contracts.
+
+---
+
 # InvoiceLedger implementation handoff
 
 ## Phase 1 complete

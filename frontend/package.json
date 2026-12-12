@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "start": "node scripts/start-hosted.cjs",
-    "start:local": "react-scripts start",
+    "start": "react-scripts start",
     "build": "react-scripts build",
     "typecheck": "tsc --noEmit",
     "test": "react-scripts test",
@@ -44,7 +43,6 @@
     "ajv": "8.20.0",
     "react-refresh": "0.11.0"
   },
-  "proxy": "http://127.0.0.1:8000",
   "browserslist": {
     "production": [
       ">0.2%",
@@ -60,7 +58,7 @@
   "overrides": {
     "websocket-driver": "0.8.3",
     "resolve-url-loader": "5.0.0",
-    "webpack-dev-server": "5.2.7",
+    "webpack-dev-server": "4.15.2",
     "webpack-dev-middleware": "7.4.6",
     "serialize-javascript": "7.0.5",
     "bfj": "9.1.3",

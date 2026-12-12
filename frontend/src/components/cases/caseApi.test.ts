@@ -24,26 +24,12 @@ test('never falls back to the invoice API in production or sends unsigned reques
   await expect(caseApi.list()).rejects.toThrow('Sign in'); expect(axios.request).not.toHaveBeenCalled();
 });
 
-test('explicit local development uses only the loopback proxy even if a hosted URL is configured', async () => {
-  const service = jest.requireMock('../../services/api'); service.development = true;
-  try {
-    (axios.request as jest.Mock).mockResolvedValue({ status: 200, data: { items: [], cursor: null } });
-    await caseApi.list();
-    expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/msmepetitions/cases', headers: {} }));
-    expect(getSession).not.toHaveBeenCalled();
-  } finally { service.development = false; }
-});
-
-test('hosted localhost sends the ID token to its same-origin case proxy', async () => {
-  const env = process.env as Record<string, string | undefined>;
-  const mode = env.NODE_ENV, hosted = env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV;
-  env.NODE_ENV = 'development'; env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV = 'true';
-  try {
-    (axios.request as jest.Mock).mockResolvedValue({ status: 200, data: { items: [], cursor: null } });
-    await caseApi.list();
-    expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/msmepetitions/cases', headers: { Authorization: 'Bearer synthetic-id-token' } }));
-  } finally {
-    if (mode === undefined) delete env.NODE_ENV; else env.NODE_ENV = mode;
-    if (hosted === undefined) delete env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV; else env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV = hosted;
-  }
+test('joins a trailing stage slash and calls the cloud directly', async () => {
+  process.env.REACT_APP_MSME_PETITIONS_BASE_URL = 'https://cases.example.test/prod/';
+  (axios.request as jest.Mock).mockResolvedValue({status: 200, data: {items: [], cursor: null}});
+  await caseApi.list();
+  expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({
+    url: 'https://cases.example.test/prod/api/msmepetitions/cases',
+    headers: {Authorization: 'Bearer synthetic-id-token'},
+  }));
 });

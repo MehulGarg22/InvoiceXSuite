@@ -17,11 +17,13 @@ if ($values.InvoiceLedgerFrontendBucketName -cnotmatch '^invoice-ledger-frontend
     $values.InvoiceLedgerClientId -cnotmatch '^[a-z0-9]{8,128}$') { throw 'Unexpected InvoiceLedger stack configuration.' }
 if ($ConfigureOnly) {
     $settings = @(
-        "REACT_APP_USER_POOL_ID=$($values.InvoiceLedgerUserPoolId)"
-        "REACT_APP_CLIENT_ID=$($values.InvoiceLedgerClientId)"
+        "REACT_APP_UserPoolId=$($values.InvoiceLedgerUserPoolId)"
+        "REACT_APP_ClientId=$($values.InvoiceLedgerClientId)"
         "REACT_APP_BASE_URL=$($values.InvoiceLedgerApiUrl)"
     )
-    [IO.File]::WriteAllLines((Join-Path $root 'frontend/.env.production.local'), $settings, [Text.UTF8Encoding]::new($false))
+    $configPath = Join-Path $root 'frontend/.env'
+    $existing = @(Get-Content -LiteralPath $configPath -ErrorAction Stop | Where-Object { $_ -notmatch '^(REACT_APP_UserPoolId|REACT_APP_ClientId|REACT_APP_BASE_URL)=' })
+    [IO.File]::WriteAllLines($configPath, ($existing + $settings), [Text.UTF8Encoding]::new($false))
     Write-Output 'Saved the stack configuration. Build the frontend manually when it is ready for publication.'
     return
 }

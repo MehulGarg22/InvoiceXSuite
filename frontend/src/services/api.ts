@@ -1,3 +1,4 @@
+import { endpoint } from './apiClient';
 import axios from 'axios';
 import { z } from 'zod';
 import { getSession } from '../components/loginAuth/auth';
@@ -7,9 +8,8 @@ import {
   revisionSchema, settingsSchema, type AssetKind, type Backup, type Draft, type Settings,
 } from '../models/invoice';
 
-export const development = process.env.NODE_ENV === 'development' && process.env.REACT_APP_INVOICE_LEDGER_DEVELOPMENT === 'true';
-const hostedDevelopment = process.env.NODE_ENV === 'development' && process.env.REACT_APP_INVOICE_LEDGER_HOSTED_DEV === 'true';
-const apiBase = () => development || hostedDevelopment ? '' : (process.env.REACT_APP_BASE_URL ?? '').replace(/\/+$/, '');
+export const development = false;
+const apiBase = () => (process.env.REACT_APP_BASE_URL ?? '').trim();
 const knownError: Record<number, string> = {
   401: 'Sign in to continue.', 403: 'Access denied.', 404: 'That record was not found.',
   409: 'This record changed. Reload and try again.', 413: 'The request exceeds the supported size.',
@@ -26,7 +26,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
   if (!/^\/[a-z0-9]/i.test(path) || path.includes('\\')) throw new Error('Invalid InvoiceLedger API path.');
   const base = apiBase();
-  if (!development && !hostedDevelopment && !base) throw new Error('Configure the InvoiceLedger API URL.');
+  if (!base) throw new Error('Configure the InvoiceLedger API URL.');
   const headers: Record<string, string> = {};
   if (!development) {
     const token = (await getSession())?.getIdToken().getJwtToken();
@@ -34,7 +34,7 @@ export async function api<T>(path: string, method = 'GET', data?: unknown, signa
     headers.Authorization = 'Bearer ' + token;
   }
   const response = await axios.request<T>({
-    url: base + '/api' + path, method, headers, data, signal, timeout: 30_000, validateStatus: () => true,
+    url: endpoint(base, method, '/api' + path), method, headers, data, signal, timeout: 30_000, validateStatus: () => true,
   });
   if (response.status >= 200 && response.status < 300) return response.data;
   const body = response.data as { detail?: unknown; fields?: unknown } | undefined;
@@ -107,14 +107,11 @@ export async function sha256(blob: Blob) {
 
 function signedUrl(value: string) {
   const url = new URL(value, window.location.origin);
-  if (development && url.origin === window.location.origin && url.pathname.startsWith('/api/development/files/')) {
-    return url.href;
-  }
   if (url.protocol !== 'https:' || url.port || url.username || url.password ||
       !/^invoice-ledger-[a-z0-9-]+\.s3\.us-east-1\.amazonaws\.com$/.test(url.hostname)) {
     throw new Error('The file URL is outside InvoiceLedger storage.');
   }
-  return hostedDevelopment ? '/__invoice-ledger/storage/' + url.hostname + url.pathname + url.search : url.href;
+  return url.href;
 }
 
 export async function sendFile(upload: Upload, blob: Blob) {

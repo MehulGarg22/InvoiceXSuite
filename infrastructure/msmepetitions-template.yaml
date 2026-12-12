@@ -16,6 +16,10 @@ Parameters:
     Type: String
     Default: https://nyaydesk.netlify.app
     AllowedPattern: '^https://[a-zA-Z0-9.-]+(:[0-9]+)?$'
+  CloudFrontOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-z0-9-]+\.cloudfront\.net$'
 Rules:
   RegionRequired:
     Assertions:
@@ -126,10 +130,6 @@ Resources:
       AlwaysDeploy: true
       StageName: prod
       EndpointConfiguration: REGIONAL
-      Cors:
-        AllowOrigin: !Sub "'${FrontendOrigin}'"
-        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
-        AllowHeaders: "'Authorization,Content-Type'"
       Auth:
         DefaultAuthorizer: CaseUsers
         AddDefaultAuthorizerToCorsPreflight: false
@@ -140,8 +140,58 @@ Resources:
         DEFAULT_4XX:
           ResponseParameters:
             Headers:
-              Access-Control-Allow-Origin: !Sub "'${FrontendOrigin}'"
+              Access-Control-Allow-Origin: "'*'"
               Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        UNAUTHORIZED:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        ACCESS_DENIED:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        EXPIRED_TOKEN:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+        MISSING_AUTHENTICATION_TOKEN:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: "'*'"
+              Access-Control-Allow-Headers: "'Authorization,Content-Type'"
+              Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
+              Vary: "'Origin'"
+              Cache-Control: "'no-store'"
+              X-Content-Type-Options: "'nosniff'"
+
   MsmepetitionsCases:
     Type: AWS::Serverless::Function
     Properties:
@@ -160,7 +210,7 @@ Resources:
         Variables:
           INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
           INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
-          INVOICE_LEDGER_ORIGIN: !Ref FrontendOrigin
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
       Events:
         List:
           Type: Api
@@ -183,6 +233,38 @@ Resources:
         Restore:
           Type: Api
           Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup/restore, Method: POST}
+        Preflight0:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight1:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases/{case_id}'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight2:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/backup'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight3:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/backup/restore'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
   MsmepetitionsRecovery:
     Type: AWS::Serverless::Function
     Properties:
@@ -201,7 +283,7 @@ Resources:
         Variables:
           MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
           INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
-          INVOICE_LEDGER_ORIGIN: !Ref FrontendOrigin
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
       Events:
         List:
           Type: Api
@@ -224,6 +306,38 @@ Resources:
         Restore:
           Type: Api
           Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries/backup/restore, Method: POST}
+        Preflight0:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight1:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/{recovery_id}'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight2:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/backup'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+        Preflight3:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/backup/restore'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
 Outputs:
   MsmepetitionsApiUrl:
     Value: !Sub 'https://${MsmepetitionsApi}.execute-api.us-east-1.${AWS::URLSuffix}/prod'
