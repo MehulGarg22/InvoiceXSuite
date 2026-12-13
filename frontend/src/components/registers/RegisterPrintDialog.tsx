@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CaseRecord } from '../cases/model';
 import type { RecoveryRecord } from '../recoveries/model';
@@ -76,7 +77,7 @@ export function RegisterPrintDialog({owner,cases,recoveries,includeFees=false,sc
       <button className="primary" disabled={busy || profile.loading} onClick={()=>void generate()}>{busy?'Preparing PDF…':'Preview PDF'}</button>
     </div>:<div className="stack">
       <Suspense fallback={<p role="status">Opening PDF…</p>}><Viewer blob={blob} pending={false} error="" /></Suspense>
-      <div className="actions"><button onClick={()=>setBlob(undefined)}>Change options</button><button onClick={()=>downloadBlob(blob,'msme-register.pdf')}>Download PDF</button>
+      <div className="actions"><button onClick={()=>setBlob(undefined)}>Change options</button><button className="primary" onClick={()=>downloadBlob(blob,'msme-register.pdf')}><Download size={17} aria-hidden="true" />Download PDF</button>
         <a className="button" href={url} target="_blank" rel="noreferrer">Open PDF to print</a></div>
       <p className="muted">Use Print in the opened PDF viewer to print the exact document shown here.</p>
     </div>}

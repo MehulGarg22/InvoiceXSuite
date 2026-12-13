@@ -74,3 +74,5 @@ Register PDF letterhead default (13 December 2026): Logo now starts checked alon
 Letterhead choices now share a compact single row with 44px label targets, including mobile widths.
 
 Register letterhead and subtitle (13 December 2026): added Mobile number, checked by default, using the saved issuer.mobile value; an empty saved number is omitted. PDF letterhead pagination reserves the wrapped mobile line height. Removed Filtered register, All dates and Selected by filing/payment date boilerplate from the generated subtitle; selected date ranges and recovery copy/lifetime-balance context remain. Four letterhead choices stay in one row; narrow screens place each checkbox above its label to retain readable text and 44px targets.
+
+Register PDF download emphasis (13 December 2026): Download PDF now uses the existing theme-aware primary button style and a decorative download icon. Download behavior and secondary actions are unchanged.
