@@ -2,10 +2,10 @@ import {Document,Page,View,Text,Image,pdf} from '@react-pdf/renderer';
 import '../invoices/fonts';
 import {registerTable,registerPages,wrapCell,type PdfEntry} from './registerLayout';
 export type {PdfEntry} from './registerLayout';
-export type Letterhead={name:string;advocate:boolean;logo?:string};
-export async function renderRegister(title:string,scope:string,entries:PdfEntry[],letterhead:Letterhead,options:{includeFees?:boolean;preparedAt?:Date}={}){
- const table=registerTable(entries,options.includeFees),scopeLines=wrapCell(scope,540,8),nameLines=letterhead.name?wrapCell(letterhead.name,160,11):[];
- const leftHeight=52+scopeLines.length*11.2,rightHeight=Math.max(letterhead.logo?34:0,nameLines.length*14+(letterhead.advocate?11:0))+40,bodyHeight=Math.floor(430-Math.max(leftHeight,rightHeight));
+export type Letterhead={name:string;advocate:boolean;logo?:string;mobile?:string};
+export async function renderRegister(title:string,scope:string,entries:PdfEntry[],letterhead:Letterhead,options:{includeFees?:boolean;columns?:readonly string[];preparedAt?:Date}={}){
+ const table=registerTable(entries,options.includeFees,options.columns),scopeLines=wrapCell(scope,540,8),nameLines=letterhead.name?wrapCell(letterhead.name,160,11):[],mobileLines=letterhead.mobile?wrapCell('Mobile: '+letterhead.mobile,160,8):[];
+ const leftHeight=52+scopeLines.length*11.2,rightHeight=Math.max(letterhead.logo?34:0,nameLines.length*14+(letterhead.advocate?11:0)+mobileLines.length*11)+40,bodyHeight=Math.floor(430-Math.max(leftHeight,rightHeight));
  const {pages,widths}=registerPages(table,786,Math.max(100,bodyHeight)),prepared=(options.preparedAt??new Date()).toLocaleDateString('en-IN',{timeZone:'Asia/Calcutta',day:'2-digit',month:'short',year:'numeric'});
  const subtitle=title==='MSME Petitions'?'Client case register':'Recovery register';
  return pdf(<Document title={title} author={letterhead.name||'NyayDesk'}>
@@ -13,9 +13,9 @@ export async function renderRegister(title:string,scope:string,entries:PdfEntry[
   <View fixed style={{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',borderBottomWidth:1,borderBottomColor:'#294567',paddingBottom:10}}>
    <View style={{flexGrow:1,paddingRight:20}}><Text style={{fontSize:7,color:'#52627b',letterSpacing:1.5,marginBottom:4}}>CLIENT {title==='MSME Petitions'?'CASE':'RECOVERY'} REGISTER</Text><Text style={{fontSize:21,fontWeight:700}}>{title}</Text><Text style={{fontSize:8,color:'#52627b',marginTop:6,lineHeight:1.4}}>{scopeLines.join('\n')}</Text></View>
    <View style={{width:205,alignItems:'flex-end'}}>
-    {(letterhead.logo||letterhead.name||letterhead.advocate)&&<View style={{flexDirection:'row',alignItems:'center',marginBottom:9}}>
+    {(letterhead.logo||letterhead.name||letterhead.advocate||letterhead.mobile)&&<View style={{flexDirection:'row',alignItems:'center',marginBottom:9}}>
      {letterhead.logo&&<Image src={letterhead.logo} style={{width:34,height:34,objectFit:'contain',marginRight:8}}/>}
-     <View style={{maxWidth:160}}>{!!letterhead.name&&<Text style={{fontSize:11,fontWeight:700,textAlign:'right'}}>{nameLines.join('\n')}</Text>}{letterhead.advocate&&<Text style={{fontSize:8,textAlign:'right',marginTop:2}}>Advocate</Text>}</View>
+     <View style={{maxWidth:160}}>{!!letterhead.name&&<Text style={{fontSize:11,fontWeight:700,textAlign:'right'}}>{nameLines.join('\n')}</Text>}{letterhead.advocate&&<Text style={{fontSize:8,textAlign:'right',marginTop:2}}>Advocate</Text>}{mobileLines.length>0&&<Text style={{fontSize:8,textAlign:'right',marginTop:2}}>{mobileLines.join('\n')}</Text>}</View>
     </View>}
     <Text style={{fontSize:8,color:'#52627b'}}>Prepared on {prepared}</Text><Text style={{fontSize:7,color:'#52627b',marginTop:4}}>{entries.length} {title==='MSME Petitions'?(entries.length===1?'petition':'petitions'):(entries.length===1?'party':'parties')} · All amounts in INR</Text>
    </View>

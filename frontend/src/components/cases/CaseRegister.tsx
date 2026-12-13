@@ -1,3 +1,5 @@
+import {numberByClient, selectedForPrint} from '../registers/numbering';
+import {RegisterSelection} from '../registers/RegisterSelection';
 import {NyayDeskMark} from '../invoices/NyayDeskMark';
 import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
@@ -55,18 +57,20 @@ function Register({ owner }: { owner: string }) {
   async function load() { setLoading(true); setFailure(''); try { setRows(await caseApi.list()); } catch (e) { setFailure(errorText(e)); } finally { setLoading(false); } }
   useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [owner]);
   const shown = filterCases(rows, filters), patch = (value: Partial<CaseFilters>) => setFilters(f => ({ ...f, ...value }));
+  const numbers = numberByClient(shown);
+  const printRows = selectedForPrint(shown, selecting, selected), hasSelection = selecting && shown.some(row=>selected.has(row.id));
   const sums = shown.reduce((sum, row) => ({ principal: sum.principal + asScaled(row.principal, 2)!, interest: sum.interest + asScaled(row.interest, 2)!, total: sum.total + totalFor(row), recovered: sum.recovered + asScaled(row.recoveredAmount, 2)! }), { principal: 0n, interest: 0n, total: 0n, recovered: 0n });
   const reportScope = [filters.query.trim() && 'Search: ' + filters.query.trim(), filters.court && 'Court: ' + filters.court,
     filters.district && 'District: ' + filters.district, filters.stage && 'Stage: ' + filters.stage, filters.priority && 'Priority cases only'].filter(Boolean).join(' · ');
   function actions(row: CaseRecord, compact = false) {
-    return <div className={'actions case-row-actions' + (compact ? ' case-row-actions-compact' : '')} role={compact ? 'group' : undefined} aria-label={compact ? 'Actions for case ' + row.serialNo : undefined}>
-      <button type="button" title={compact ? 'Edit case ' + row.serialNo : undefined} aria-label={compact ? 'Edit case ' + row.serialNo : undefined} onClick={() => setEditing({ row })}>
+    return <div className={'actions case-row-actions' + (compact ? ' case-row-actions-compact' : '')} role={compact ? 'group' : undefined} aria-label={compact ? 'Actions for case ' + numbers.get(row.id) : undefined}>
+      <button type="button" title={compact ? 'Edit case ' + numbers.get(row.id) : undefined} aria-label={compact ? 'Edit case ' + numbers.get(row.id) : undefined} onClick={() => setEditing({ row })}>
         {compact ? <Pencil size={17} aria-hidden="true" /> : 'Edit'}
       </button>
-      <button type="button" title={compact ? 'Add hearing or change stage' : undefined} aria-label={compact ? 'Add hearing or change stage for case ' + row.serialNo : undefined} onClick={() => setEditing({ row, quick: true })}>
+      <button type="button" title={compact ? 'Add hearing or change stage' : undefined} aria-label={compact ? 'Add hearing or change stage for case ' + numbers.get(row.id) : undefined} onClick={() => setEditing({ row, quick: true })}>
         {compact ? <CalendarPlus size={17} aria-hidden="true" /> : '+ Hearing / Stage'}
       </button>
-      <button type="button" className="danger" title={compact ? 'Delete case ' + row.serialNo : undefined} aria-label={'Delete case ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>
+      <button type="button" className="danger" title={compact ? 'Delete case ' + numbers.get(row.id) : undefined} aria-label={'Delete case ' + numbers.get(row.id)} onClick={() => { setDeleteError(''); setDeleting(row); }}>
         {compact ? <Trash2 size={17} aria-hidden="true" /> : 'Delete'}
       </button>
     </div>;
@@ -84,7 +88,7 @@ function Register({ owner }: { owner: string }) {
       </div></div>
     <div className="floating-register-actions" role="region" aria-label="Register actions">
       <button className="primary" onClick={() => setEditing({})}><Plus size={17} />New petition</button>
-      <button disabled={loading || !shown.length} onClick={() => chooseAction(() => setPrintOpen(true))}><Printer size={17} />Print {shown.some(row=>selected.has(row.id)) ? 'selected' : 'register'}</button>
+      <button disabled={loading || !shown.length} onClick={() => chooseAction(() => setPrintOpen(true))}><Printer size={17} />Print {hasSelection ? 'selected' : 'register'}</button>
     </div>
     <Notice kind="error" message={failure} onDismiss={() => setFailure('')} /><Notice message={notice} onDismiss={() => setNotice('')} />
     {shown.length > 0 && <header className="case-print-header" aria-label="Printed report heading">
@@ -100,7 +104,7 @@ function Register({ owner }: { owner: string }) {
       ['Cases', shown.length, 'count'], ['Active', shown.filter(activeCase).length, 'count'], ['Arbitration', shown.filter(r => r.stage === 'arbitration').length, 'count'],
       ['Principal · INR', inr(sums.principal), 'money'], ['Interest · INR', inr(sums.interest), 'money'], ['Total · INR', inr(sums.total), 'money'], ['Recovered · INR', inr(sums.recovered), 'money'],
     ].map(([label, value, kind]) => <div className={'panel case-kpi-' + kind + (label === 'Interest · INR' ? ' case-kpi-interest' : '') + (label === 'Total · INR' ? ' case-kpi-total' : '') + (label === 'Recovered · INR' ? ' case-kpi-recovered' : '')} key={label}><span className="muted">{label}</span><strong>{value}</strong></div>)}</section>}
-    <section className="panel stack case-filters" aria-label="Case filters"><div className="actions case-selection"><label className="check"><input type="checkbox" checked={selecting} onChange={e=>{setSelecting(e.target.checked);setSelected(new Set());}}/>Select petitions for PDF</label>{selecting&&<><p role="status">{shown.filter(row=>selected.has(row.id)).length} displayed petitions selected</p>{selected.size>0&&<button onClick={()=>setSelected(new Set())}>Clear selection</button>}</>}</div><label>Search cases<input type="search" placeholder="Client, opposite party, file number or hearing remarks" value={filters.query} onChange={e => patch({ query: e.target.value })} /></label>
+    <section className="panel stack case-filters" aria-label="Case filters"><RegisterSelection kind="petitions" rows={shown} selecting={selecting} selected={selected} changeMode={setSelecting} changeSelection={setSelected}/><label>Search cases<input type="search" placeholder="Client, opposite party, file number or hearing remarks" value={filters.query} onChange={e => patch({ query: e.target.value })} /></label>
       <div className="case-filter-grid">{(['client', 'court', 'district', 'stage'] as const).map(key => {
         const values = key === 'stage' ? [...stages] : [...new Set(rows.map(r => key === 'client' ? r.clientName : key === 'court' ? r.courtName : r.district))].filter(Boolean).sort();
         return <label key={key}>{key === 'client' ? 'Client' : key[0].toUpperCase() + key.slice(1)}<select value={filters[key]} onChange={e => patch({ [key]: e.target.value })}><option value="">{key === 'client' ? 'Select a client...' : 'All'}</option>{key === 'client' && <option value={allClients}>All Clients</option>}{values.map(value => <option key={value}>{value}</option>)}</select></label>;
@@ -114,10 +118,10 @@ function Register({ owner }: { owner: string }) {
     {shown.length > 0 && <><div className="case-table-frame"><div className="case-table-display-heading">
       <div><h2>Petition register</h2><p>{filters.client === allClients ? 'All Clients' : filters.client} · {shown.length} {shown.length === 1 ? 'case' : 'cases'}</p></div><span>Amounts in INR</span>
     </div><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{selecting&&<th className="case-selection-cell" scope="col" aria-label="Select petitions"><label className="check selection-target"><input type="checkbox" aria-label="Select all displayed petitions" checked={!!shown.length&&shown.every(r=>selected.has(r.id))} ref={node=>{if(node)node.indeterminate=shown.some(r=>selected.has(r.id))&&!shown.every(r=>selected.has(r.id));}} onChange={e=>setSelected(e.target.checked?new Set(shown.map(r=>r.id)):new Set())}/></label></th>}{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'File No. / Notice Date', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map((h,i) => <th key={h} scope="col" style={{width:['3.5rem','4.5rem','18rem','7rem','7rem','7rem','7rem','7rem','8rem','8rem','8rem','8rem','9rem','12rem'][i]}}>{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
-      <tbody>{shown.map(row => <tr key={row.id}>{selecting&&<td className="case-selection-cell"><label className="check selection-target"><input type="checkbox" aria-label={'Select petition '+row.serialNo} checked={selected.has(row.id)} onChange={()=>toggleSelection(row.id)}/></label></td>}<td>{row.highlighted ? '★ ' : ''}{row.serialNo}</td><td>{row.courtName}</td><th scope="row"><span className="case-table-client">{row.clientName}</span><span className="case-order muted case-table-versus">V/S</span><span className="case-table-party">{row.oppositeParty}</span></th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
+      <tbody>{shown.map(row => <tr key={row.id}>{selecting&&<td className="case-selection-cell"><label className="check selection-target"><input type="checkbox" aria-label={'Select petition '+numbers.get(row.id)} checked={selected.has(row.id)} onChange={()=>toggleSelection(row.id)}/></label></td>}<td>{row.highlighted ? '★ ' : ''}{numbers.get(row.id)}</td><td>{row.courtName}</td><th scope="row"><span className="case-table-client">{row.clientName}</span><span className="case-order muted case-table-versus">V/S</span><span className="case-table-party">{row.oppositeParty}</span></th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
         <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage" data-stage={row.stage}>{row.stage}</span>{actions(row, true)}</td></tr>)}</tbody></table></div></div>
-      <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" data-selectable={selecting} key={row.id}>{selecting&&<label className="check selection-target case-card-selection"><input type="checkbox" aria-label={'Select petition '+row.serialNo} checked={selected.has(row.id)} onChange={()=>toggleSelection(row.id)}/></label>}
-        <header className="case-card-heading"><span className="case-card-number">Case #{row.serialNo}{row.highlighted && <span className="case-card-priority">Priority</span>}</span><span className="case-stage">{row.stage}</span></header>
+      <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" data-selectable={selecting} key={row.id}>{selecting&&<label className="check selection-target case-card-selection"><input type="checkbox" aria-label={'Select petition '+numbers.get(row.id)} checked={selected.has(row.id)} onChange={()=>toggleSelection(row.id)}/></label>}
+        <header className="case-card-heading"><span className="case-card-number">Case #{numbers.get(row.id)}{row.highlighted && <span className="case-card-priority">Priority</span>}</span><span className="case-stage">{row.stage}</span></header>
         <div className="case-card-parties"><div><span className="case-card-label">Client</span><p>{row.clientName}</p></div>
           <span className="case-card-versus" aria-label="versus">V/S</span>
           <div><span className="case-card-label">Opposite Party</span><h2>{row.oppositeParty}</h2></div>
@@ -143,6 +147,6 @@ function Register({ owner }: { owner: string }) {
     {deleting && <DeleteDialog title="Delete petition" name={deleting.clientName + ' V/S ' + deleting.oppositeParty} description="This petition, its hearing history and recovery details will be permanently deleted."
       confirmLabel="Delete petition" close={() => setDeleting(undefined)} error={deleteError} clearError={() => setDeleteError('')} onConfirm={async () => { try { await caseApi.delete(deleting); setRows(current => current.filter(r => r.id !== deleting.id)); setDeleting(undefined); setNotice('Petition deleted.'); } catch (e) { setDeleteError(errorText(e)); } }} />}
     {backup && <CaseBackupDialog close={() => setBackup(false)} restored={load} />}
-    {printOpen && <RegisterPrintDialog owner={owner} cases={shown.some(row=>selected.has(row.id)) ? shown.filter(row=>selected.has(row.id)) : shown} scope={(filters.client===allClients?'All Clients':filters.client)+' · '+(shown.some(row=>selected.has(row.id))?'Selected petitions':'Filtered register')+(reportScope?' · '+reportScope:'')} close={()=>setPrintOpen(false)} />}
+    {printOpen && <RegisterPrintDialog owner={owner} cases={printRows} scope={(filters.client===allClients?'All Clients':filters.client)+' · '+(hasSelection?'Selected petitions':'Filtered register')+(reportScope?' · '+reportScope:'')} close={()=>setPrintOpen(false)} />}
   </main>;
 }

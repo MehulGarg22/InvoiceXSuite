@@ -873,8 +873,8 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .recovery-table thead th { position: sticky; top: 0; z-index: 1; background: var(--subtle); }
 .recovery-table tbody tr:nth-child(even) { background: var(--subtle); }
 .recovery-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
-.recovery-table th:nth-child(2) { min-width: 15rem; }
-.recovery-table th:nth-child(5) { min-width: 26rem; }
+.recovery-table .recovery-party-column { min-width: 15rem; }
+.recovery-table .recovery-payments-column { min-width: 26rem; }
 .recovery-client-name { display: block; color: var(--muted); font-weight: 400; font-size: .86rem; margin-bottom: .35rem; }
 .recovery-particulars, .recovery-excluded { display: block; font-weight: 400; margin-top: .2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .recovery-excluded { color: var(--error); font-size: .8rem; }

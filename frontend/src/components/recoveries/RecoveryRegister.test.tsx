@@ -104,3 +104,13 @@ test('Monthly Client PDF shortcut is available only for a single selected client
   fireEvent.change(screen.getByLabelText('Client'), { target: { value: '__ALL__' } });
   expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
 });
+
+ test('left-side selection mirrors across desktop/mobile and clears when selection mode closes',async()=>{
+ await open();fireEvent.change(screen.getByLabelText('Client'),{target:{value:row.clientName}});
+ fireEvent.click(screen.getByLabelText('Select recoveries for PDF'));
+ const choices=screen.getAllByLabelText('Select recovery 1');expect(choices).toHaveLength(2);fireEvent.click(choices[0]);
+ expect((choices[1] as HTMLInputElement).checked).toBe(true);expect(screen.getByRole('button',{name:'Print selected'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Clear selection'}));expect(screen.getByRole('button',{name:'Print register'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Select displayed'}));expect((choices[0] as HTMLInputElement).checked).toBe(true);
+ fireEvent.click(screen.getByLabelText('Select recoveries for PDF'));expect(screen.queryByLabelText('Select recovery 1')).toBeNull();expect(screen.getByRole('button',{name:'Print register'})).toBeTruthy();
+ });

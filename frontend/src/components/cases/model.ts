@@ -1,3 +1,4 @@
+import {numberByClient} from '../registers/numbering';
 import { z } from 'zod';
 import { asScaled, id } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
@@ -54,9 +55,10 @@ export function filterCases(rows: CaseRecord[], filters: CaseFilters) {
       : filters.sort === 'updated' ? b.updatedAt.localeCompare(a.updatedAt) : a.serialNo - b.serialNo || a.id.localeCompare(b.id));
 }
 export function csvFor(rows: CaseRecord[]) {
+  const numbers=numberByClient(rows);
   const cell = (value: unknown) => { const s = String(value ?? ''); return '"' + (/^[\s]*[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
   const header = ['S. No.', 'Court', 'Client', 'Opposite Party', 'District', 'Filing Date', 'File No.', 'Notice Date', 'Hearings / Orders', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Recovered', 'Stage', 'Priority', 'Notes'];
-  return '\uFEFF' + [header, ...rows.map(r => [r.serialNo, r.courtName, r.clientName, r.oppositeParty, r.district, r.filingDate, r.noticeNumber,
+  return '\uFEFF' + [header, ...rows.map(r => [numbers.get(r.id), r.courtName, r.clientName, r.oppositeParty, r.district, r.filingDate, r.noticeNumber,
   r.noticeDate, hearingSummary(r), r.arbitrationNotes, r.principal, r.interest, r.total, r.recoveredAmount, r.stage, r.highlighted ? 'Yes' : 'No', r.notes])]
     .map(row => row.map(cell).join(',')).join('\r\n');
 }

@@ -51,3 +51,12 @@ test('keeps entered payments visible after version conflict and blocks invalid f
   expect(saved).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
   expect(recoveryApi.update).toHaveBeenCalledWith(expect.objectContaining({ partyName: sample.partyName }), 1);
 });
+
+test('new recovery suggests client-specific order without inheriting another client’s number',async()=>{
+ const row=recoverySchema.parse(sample),rows=[1,3,4,6,7].map(serialNo=>({...row,id:'r-'+serialNo,serialNo})).concat([{...row,id:'other',serialNo:99,clientName:'Other client'}]);
+ render(<RecoveryFormDialog owner="synthetic" rows={rows} close={jest.fn()} saved={jest.fn()}/>);
+ await waitFor(()=>expect(caseApi.list).toHaveBeenCalled());
+ fireEvent.change(screen.getByLabelText('Client / Organisation Name'),{target:{value:row.clientName}});
+ expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('8');expect(screen.getByText('S. No. 6 · Assigned automatically for each client.')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Client / Organisation Name'),{target:{value:'New client'}});expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('1');
+});

@@ -426,3 +426,25 @@
  .studio-modal .ant-modal-header { flex:none; }
  .studio-modal .ant-modal-body { flex:1 1 auto; min-height:0; overflow:auto; }
 }
+
+/* Optional register selection and fee-gated PDF columns share touch-safe controls. */
+.register-selection {flex-wrap:wrap;gap:.5rem;}
+.register-selection .selection-target,.register-column-options .selection-target {min-height:44px;}
+.register-column-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.25rem .75rem;}
+.register-column-options label {min-width:0;overflow-wrap:anywhere;}
+.recovery-mobile-card {position:relative;}
+.recovery-mobile-card[data-selectable='true'] {padding-inline-start:4rem;}
+.recovery-card-selection {position:absolute;inset-inline-start:.5rem;top:.65rem;}
+.recovery-table .recovery-selection-cell {width:52px;min-width:52px;position:sticky;left:0;background:var(--surface);z-index:3;}
+.recovery-table thead .recovery-selection-cell {z-index:6;}
+@media print {.register-selection,.recovery-selection-cell,.recovery-card-selection {display:none!important;}}
+
+.register-column-options .selection-target {justify-content:flex-start;}
+
+.register-letterhead-options {display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0;}
+.register-letterhead-options .check {min-height:44px;white-space:nowrap;gap:.35rem;font-size:.875rem;}
+
+@media screen and (max-width:480px) {
+ .register-letterhead-options {gap:.4rem;align-items:stretch;}
+ .register-letterhead-options .check {flex:1 1 0;min-width:44px;flex-direction:column;justify-content:flex-start;text-align:center;white-space:normal;gap:.3rem;}
+}

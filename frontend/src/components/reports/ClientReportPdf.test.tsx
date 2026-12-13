@@ -38,3 +38,14 @@ test('serializes preview and download rendering requests and recovers after a fa
   await expect(renderClientReport(data(),'A4')).rejects.toThrow('Synthetic render failure');
   await expect(renderClientReport(data(),'A4')).resolves.toBeInstanceOf(Blob);
 });
+
+test.each([['Vidya Prakashan',[1,3,4,6,7]],['University',[2,5]]] as const)('statement PDF prints sequential row cells for %s', (client,serials)=>{
+ const input=sources(),p=input.petitions[0],r=input.recoveries[0];
+ input.petitions=serials.map(serialNo=>({...p,id:'p-'+serialNo,serialNo,clientName:client,oppositeParty:'Petition party '+serialNo}));
+ input.recoveries=serials.map(serialNo=>({...r,id:'r-'+serialNo,serialNo,clientName:client,partyName:'Recovery party '+serialNo}));
+ const dossier=buildDossier({client,month:'2026-12',options,sources:input});render(<ClientReportPdf dossier={dossier}/>);
+ serials.forEach((serial,index)=>{
+ expect(screen.getByText('Petition party '+serial).parentElement?.firstElementChild?.textContent).toBe(String(index+1));
+ for(const cell of screen.getAllByText('Recovery party '+serial))expect(cell.parentElement?.firstElementChild?.textContent).toBe(String(index+1));
+ });
+});

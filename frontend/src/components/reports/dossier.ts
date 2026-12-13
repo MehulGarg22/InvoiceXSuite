@@ -60,15 +60,15 @@ export function buildDossier({ client, month, periodLabel, options, sources, cha
   if (!selected) throw new Error('Choose one client from the list.');
   const end = new Date(month + '-01T12:00:00'); end.setMonth(end.getMonth()+1,0); const throughDate=localDay(end);
   const through = (date: string | null) => !date || date <= throughDate;
-  const petitions = options.petitions ? sources.petitions.filter(row => companyKey(row.clientName) === selected.value && through(row.filingDate)).sort((a,b)=>a.serialNo-b.serialNo).map(row => ({
-    clientKey: selected.value, serialNo:row.serialNo, court:row.courtName, party:row.oppositeParty, district:row.district, filingDate:row.filingDate,
+  const petitions = options.petitions ? sources.petitions.filter(row => companyKey(row.clientName) === selected.value && through(row.filingDate)).sort((a,b)=>a.serialNo-b.serialNo || a.id.localeCompare(b.id)).map((row,index) => ({
+    clientKey: selected.value, serialNo:index+1, court:row.courtName, party:row.oppositeParty, district:row.district, filingDate:row.filingDate,
     noticeNumber: through(row.noticeDate) ? row.noticeNumber : '', noticeDate: through(row.noticeDate) ? row.noticeDate : null,
     latestHearing: row.hearings.filter(h=>through(h.date)).map(h=>h.date).sort().pop() ?? null, stage:row.stage, arbitration:row.stage==='arbitration', principal:decimal(asScaled(row.principal,2)!),
   })) : [];
-  const recoveries = options.recoveries ? sources.recoveries.filter(row => companyKey(row.clientName)===selected.value && through(row.petitionDate)).sort((a,b)=>a.serialNo-b.serialNo).map(row => {
+  const recoveries = options.recoveries ? sources.recoveries.filter(row => companyKey(row.clientName)===selected.value && through(row.petitionDate)).sort((a,b)=>a.serialNo-b.serialNo || a.id.localeCompare(b.id)).map((row,index) => {
     const payments=row.recoveries.filter(p=>through(p.recoveryDate)).map(p=>({ date:p.recoveryDate, mode:p.mode, particulars:p.particulars, amount:decimal(asScaled(p.amount,2)!), included:p.countsTowardRecovery }));
     const received=payments.reduce((sum,p)=>sum+(p.included?asScaled(p.amount,2)!:0n),0n);
-    return { clientKey:selected.value, serialNo:row.serialNo, party:row.partyName, district:row.district, petitionDate:row.petitionDate, dueAmount:decimal(asScaled(row.dueAmount,2)!), payments,
+    return { clientKey:selected.value, serialNo:index+1, party:row.partyName, district:row.district, petitionDate:row.petitionDate, dueAmount:decimal(asScaled(row.dueAmount,2)!), payments,
       totalRecovered:decimal(received), remainingDue:decimal(asScaled(row.dueAmount,2)!-received), status:row.status };
   }) : [];
   const bills = options.bills ? sources.bills.filter(row => companyKey(billClient(row))===selected.value && !row.archived && (row.snapshot.metadata.status==='issued' || (options.drafts && row.snapshot.metadata.status==='draft')) && through(row.snapshot.metadata.issueDate)).map(row=>{

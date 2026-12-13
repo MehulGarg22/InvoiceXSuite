@@ -1,3 +1,4 @@
+import {numberByClient} from '../registers/numbering';
 import { z } from 'zod';
 import { asScaled, id } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
@@ -58,10 +59,11 @@ export function filterRecoveries(rows: RecoveryRecord[], filters: RecoveryFilter
       : filters.sort === 'remaining' ? (totalsFor(a).remainingDue > totalsFor(b).remainingDue ? -1 : totalsFor(a).remainingDue < totalsFor(b).remainingDue ? 1 : a.serialNo-b.serialNo) : a.serialNo-b.serialNo);
 }
 export function csvFor(rows: RecoveryRecord[], includeFees = false) {
+  const numbers=numberByClient(rows);
   const cell = (v: unknown) => { const s = String(v ?? ''); return '"' + (/^\s*[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
   const header = ['S. No.', 'Client', 'Party Name', 'District', 'Petition Date', 'Due Amount', 'Recovery Date', 'Mode', 'Particulars', 'Recover Amount', 'Included in Total', 'Total Recovery Till Date', 'Client Remaining Balance', 'Status',
     ...(includeFees ? ['Fee Percent', 'Advocate Fee', 'Less Part Payment Petition Time', 'Fee Balance', 'Fee Settled'] : [])];
-  const data = rows.flatMap(row => (row.recoveries.length ? row.recoveries : [null]).map(payment => [row.serialNo, row.clientName, row.partyName, row.district, row.petitionDate, row.dueAmount,
+  const data = rows.flatMap(row => (row.recoveries.length ? row.recoveries : [null]).map(payment => [numbers.get(row.id), row.clientName, row.partyName, row.district, row.petitionDate, row.dueAmount,
     payment?.recoveryDate, payment?.mode, payment?.particulars, payment?.amount, payment ? payment.countsTowardRecovery ? 'Yes' : 'No' : '', row.totalRecovered, row.remainingDue, statusNames[row.status],
     ...(includeFees ? [row.feePercent, row.feeAmount, row.lessPartPayment, row.feeBalance, row.feeSettled ? 'Yes' : 'No'] : [])]));
   return '\uFEFF' + [header, ...data].map(row => row.map(cell).join(',')).join('\r\n');

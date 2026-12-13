@@ -49,3 +49,16 @@ test('creates a safe monthly filename and validates month input',()=>{
   expect(statementFilename({clientName:'../../Example / Client',month:'2026-12'})).toBe('nyaydesk-client-statement-example-client-2026-12.pdf');
   expect(()=>buildDossier({client:'Example Client',month:'2026-13',options,sources:sources()})).toThrow('valid statement month');
 });
+
+ test('statement DTOs number both sections sequentially after client and date filtering',()=>{
+ const input=sources(),p=input.petitions[0],r=input.recoveries[0];
+ input.petitions=[1,3,4,6,7].map(serialNo=>({...p,id:'p-'+serialNo,serialNo,clientName:'Vidya Prakashan'})).concat([2,5].map(serialNo=>({...p,id:'u-p-'+serialNo,serialNo,clientName:'University'})));
+ input.recoveries=[1,3,4,6,7].map(serialNo=>({...r,id:'r-'+serialNo,serialNo,clientName:'Vidya Prakashan'})).concat([2,5].map(serialNo=>({...r,id:'u-r-'+serialNo,serialNo,clientName:'University'})));
+ const before=JSON.stringify(input);
+ for(const [client,expected] of [['Vidya Prakashan',[1,2,3,4,5]],['University',[1,2]]] as const){
+ const data=buildDossier({client,month:'2026-12',options,sources:input});expect(data.petitions.map(row=>row.serialNo)).toEqual(expected);expect(data.recoveries.map(row=>row.serialNo)).toEqual(expected);
+ }
+ input.petitions[0].filingDate='2027-01-01';input.recoveries[0].petitionDate='2027-01-01';
+ const filtered=buildDossier({client:'Vidya Prakashan',month:'2026-12',options,sources:input});expect(filtered.petitions.map(row=>row.serialNo)).toEqual([1,2,3,4]);expect(filtered.recoveries.map(row=>row.serialNo)).toEqual([1,2,3,4]);
+ input.petitions[0].filingDate=p.filingDate;input.recoveries[0].petitionDate=r.petitionDate;expect(JSON.stringify(input)).toBe(before);
+ });

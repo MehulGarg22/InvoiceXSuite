@@ -36,3 +36,11 @@ test('retains edits and explains a concurrent version conflict instead of overwr
   expect(saved).not.toHaveBeenCalled(); expect(close).not.toHaveBeenCalled();
   expect(caseApi.update).toHaveBeenCalledWith(expect.objectContaining({ stage: 'arbitration', principal: '1234.50' }), 1);
 });
+
+test('new petition suggests client-specific order and an automatic gap-free display number',()=>{
+ const row=caseSchema.parse(sample),rows=[1,3,4,6,7].map(serialNo=>({...row,id:'p-'+serialNo,serialNo})).concat([{...row,id:'other',serialNo:99,clientName:'Other client'}]);
+ render(<CaseFormDialog owner="synthetic-owner" rows={rows} saved={jest.fn()} close={jest.fn()}/>);
+ fireEvent.change(screen.getByLabelText('Saved Client'),{target:{value:row.clientName}});
+ expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('8');expect(screen.getByText('S. No. 6 · Assigned automatically for each client.')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Client',{exact:true}),{target:{value:'New client'}});expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('1');
+});

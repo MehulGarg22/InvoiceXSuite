@@ -1,3 +1,4 @@
+import {numberByClient, nextClientOrder} from '../registers/numbering';
 import { useState } from 'react';
 import { id } from '../../models/invoice';
 import { Dialog, Notice } from '../invoices/Controls';
@@ -9,11 +10,14 @@ import { caseApi } from '../../services/caseApi';
 export function CaseFormDialog({ owner, rows, record, quick = false, close, saved }: {
   owner: string; rows: CaseRecord[]; record?: CaseRecord; quick?: boolean; close: () => void; saved: (row: CaseRecord) => void;
 }) {
-  const [value, setValue] = useState<CaseInput>(() => record ? inputFor(record) : { ...freshCase(Math.min(1000000, Math.max(0, ...rows.map(r => r.serialNo)) + 1)), clientName: '', oppositeParty: '' });
+  const [value, setValue] = useState<CaseInput>(() => record ? inputFor(record) : { ...freshCase(nextClientOrder(rows, '')), clientName: '', oppositeParty: '' });
   const [failure, setFailure] = useState(''), [busy, setBusy] = useState(false);
   const { clients } = useSavedClients(owner, undefined, true);
   const names = [...new Set([...clients.map(c => c.name), ...rows.map(r => r.clientName)])].sort();
-  const patch = (update: Partial<CaseInput>) => setValue(v => ({ ...v, ...update }));
+  const patch = (update: Partial<CaseInput>) => setValue(v => ({ ...v, ...update,
+    ...(!record && update.clientName !== undefined ? {serialNo:nextClientOrder(rows,update.clientName)} : {}) }));
+  const displayRows = [...rows.filter(row=>row.id!==value.id), value].sort((a,b)=>a.serialNo-b.serialNo || a.id.localeCompare(b.id));
+  const displayNumber = numberByClient(displayRows).get(value.id);
   const moneyValid = caseInputSchema.shape.principal.safeParse(value.principal).success
     && caseInputSchema.shape.interest.safeParse(value.interest).success
     && caseInputSchema.shape.totalOverride.safeParse(value.totalOverride).success;
@@ -34,10 +38,10 @@ export function CaseFormDialog({ owner, rows, record, quick = false, close, save
         {!quick && <>
           <label>Saved Client<select value={names.includes(value.clientName) ? value.clientName : ''} onChange={e => { if (e.target.value) patch({ clientName: e.target.value }); else patch({ clientName: '' }); }}>
             <option value="">+ New Client / enter manually</option>{names.map(name => <option key={name}>{name}</option>)}</select></label>
-          <div className="field-grid">
+          <p className="muted">S. No. {displayNumber} · Assigned automatically for each client.</p><div className="field-grid">
             <label>Client<input required maxLength={150} value={value.clientName} onChange={e => patch({ clientName: e.target.value })} /></label>
             <label>Opposite Party<input required maxLength={150} value={value.oppositeParty} onChange={e => patch({ oppositeParty: e.target.value })} /></label>
-            <label>S. No.<input type="number" min={1} max={1000000} required value={value.serialNo} onChange={e => patch({ serialNo: Number(e.target.value) })} /></label>
+            <label>Order within client<input type="number" min={1} max={1000000} required value={value.serialNo} onChange={e => patch({ serialNo: Number(e.target.value) })} /></label>
             <label>Court<input required list="case-courts" maxLength={150} value={value.courtName} onChange={e => patch({ courtName: e.target.value })} /><datalist id="case-courts"><option value="MSME" /></datalist></label>
             <label>District<input maxLength={300} value={value.district} onChange={e => patch({ district: e.target.value })} /></label>
             <label>Filing Date<input type="date" value={value.filingDate ?? ''} onChange={e => patch({ filingDate: e.target.value || null })} /></label>

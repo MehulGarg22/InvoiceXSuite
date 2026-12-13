@@ -14,8 +14,11 @@ recovery.clientName=petition.clientName;
 const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,createdAt:'2026-12-13T00:00:00Z',updatedAt:'2026-12-13T00:00:00Z'});
 if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
 const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',issuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
+const registerOptions=process.argv.includes('--register-options');
+const numberedRows=(row,kind)=>[1,2,3,4,5,6,7].map(serialNo=>({...row,id:kind+'-'+serialNo,serialNo,clientName:[2,5].includes(serialNo)?'University':'Vidya Prakashan',...(kind==='case'?{arbitrationNotes:'Retained arbitration detail. '.repeat(100)}:{recoveries:[...row.recoveries.map(p=>({...p,particulars:'Retained payment detail. '.repeat(10)})),...Array.from({length:6},(_,i)=>({...row.recoveries[0],id:'extra-'+i,amount:'0',countsTowardRecovery:false,particulars:'Retained payment detail. '.repeat(10)}))]})}));
 const base='http://localhost:3001';
-async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},10000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
+async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},25000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
+let previewTheme='system';
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
@@ -36,15 +39,15 @@ await context.route('**/*',async route=>{
  const page=items=>({items,cursor:null});
  let data;
  if(resource==='/api/session')data={owner:'synthetic-user'};
- else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({});
+ else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({theme:previewTheme});
  else if(resource==='/api/invoices/synthetic-bill')data=invoice;
  else if(resource==='/api/invoices')data=page([invoice]);
  else if(resource==='/api/presets')data=page([preset]);
  else if(resource==='/api/trash')data=page([]);
  else if(resource==='/api/profile/image')data={assetId:null,url:null,version:0};
  else if(resource==='/api/assets'||/^\/api\/invoices\/synthetic-bill\/(revisions|exports|originals)$/.test(resource))data=page([]);
- else if(resource==='/api/msmepetitions/cases')data=page((process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...petition,id:'case-'+i,serialNo:i+1,arbitrationNotes:i===0?'Example arbitration note and retained order details. '.repeat(3):''})):[petition]);
- else if(resource==='/api/msmepetitions/recoveries')data=page((process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...recovery,id:'recovery-'+i,serialNo:i+1,recoveries:recovery.recoveries.map(p=>({...p,particulars:i===0?'Example payment reference and retained correspondence. '.repeat(2):p.particulars}))})):[recovery]);
+ else if(resource==='/api/msmepetitions/cases')data=page(registerOptions?numberedRows(petition,'case'):(process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...petition,id:'case-'+i,serialNo:i+1,arbitrationNotes:i===0?'Example arbitration note and retained order details. '.repeat(3):''})):[petition]);
+ else if(resource==='/api/msmepetitions/recoveries')data=page(registerOptions?numberedRows(recovery,'recovery'):(process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...recovery,id:'recovery-'+i,serialNo:i+1,recoveries:recovery.recoveries.map(p=>({...p,particulars:i===0?'Example payment reference and retained correspondence. '.repeat(2):p.particulars}))})):[recovery]);
  else return route.abort();
  return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(data)});
 });
@@ -78,6 +81,56 @@ async function closeDialog(){
  await page.getByRole('button',{name:'Close',exact:true}).last().click();
 }
 const layout=process.argv.includes('--layout');
+if(process.argv.includes('--register-themes')){
+ for(const [theme,width,scheme] of [['dark',320,'dark'],['light',768,'light'],['system',1440,'dark']]){
+  previewTheme=theme;await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme:scheme});
+  for(const route of ['/cases','/recoveries']){
+   await page.goto(base+route,{waitUntil:'networkidle'});await page.waitForFunction(theme=>document.querySelector('.workspace')?.dataset.theme===theme,theme);
+   await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption('__ALL__');
+   await page.getByRole('button',{name:'Print register',exact:true}).click();await page.getByRole('group',{name:'PDF columns'}).waitFor();
+   await page.waitForFunction(({theme,scheme})=>document.documentElement.dataset.theme===theme&&getComputedStyle(document.querySelector('dialog[open]')).colorScheme===scheme,{theme,scheme});
+   await assertFits('Register column theme '+theme+' '+width);await page.locator('.register-column-options').scrollIntoViewIfNeeded();await screenshot('columns-'+theme+'-'+route.slice(1));await closeDialog();
+  }
+  console.log('Register chooser theme '+theme+' passed at '+width);
+ }
+ if(errors.length)throw Error(errors.join(' | '));return;
+}
+if(registerOptions){
+ numberedRows(petition,'case').forEach(row=>cases.caseSchema.parse(row));numberedRows(recovery,'recovery').forEach(row=>recoveries.recoverySchema.parse(row));
+ for(const width of process.argv.includes('--register-desktop')?[1440]:[320,375,768,1280,1440]){
+  await page.setViewportSize({width,height:900});
+  for(const [route,kind,item] of [['/cases','petitions','petition'],['/recoveries','recoveries','recovery']]){
+   await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption('__ALL__');
+   await page.getByLabel('Select '+kind+' for PDF',{exact:true}).check();
+   await page.getByRole('button',{name:'Select displayed',exact:true}).click();
+   await page.getByText('7 displayed '+kind+' selected',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Clear selection',exact:true}).click();
+   const rowChoice=page.getByLabel('Select '+item+' 1',{exact:true}).filter({visible:true}).first();await rowChoice.check();
+   await page.evaluate(()=>{const frame=document.createElement('iframe');frame.id='nl-badge-frame';frame.title='Powered by Netlify';frame.style.cssText='position:fixed;right:0;bottom:0;width:216px;height:92px;border:0;z-index:2147483645';document.body.append(frame);});
+   await assertFits(route+' selection '+width);
+   const safe=await page.evaluate(()=>{const badge=document.getElementById('nl-badge-frame').getBoundingClientRect(),shell=document.querySelector('.workspace-content').getBoundingClientRect(),sidebar=document.querySelector('.app-sidebar').getBoundingClientRect(),pill=document.querySelector('.floating-register-actions').getBoundingClientRect();return Math.abs(shell.height-innerHeight)<=1&&(!sidebar.width||Math.abs(sidebar.height-innerHeight)<=1)&&pill.bottom<=badge.top-2;});
+   if(!safe)throw Error('Shell or floating pill regressed '+route+' '+width);
+   await page.getByRole('button',{name:'Print selected',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Prepare register PDF',exact:true});await dialog.waitFor();
+   const options=dialog.getByRole('group',{name:'PDF columns'}),choices=options.getByRole('checkbox');
+   if(route==='/recoveries'&&await options.getByLabel('Advocate Fee',{exact:true}).count())throw Error('Office field offered in client copy');
+   const label=route==='/cases'?'Arbitration':'Recovery Date · Mode / Particulars · Recover Amount';
+   for(const checkbox of await choices.all())if(await checkbox.getAttribute('type')==='checkbox'&&await checkbox.evaluate(el=>el.parentElement.textContent.trim())!==label)await checkbox.uncheck();
+   await options.getByLabel(label,{exact:true}).click();await dialog.getByText('Keep at least one column selected.',{exact:true}).waitFor();
+   await assertFits('PDF chooser '+route+' '+width);
+   const touch=await options.locator('label').evaluateAll(nodes=>nodes.every(node=>node.getBoundingClientRect().height>=44));if(!touch)throw Error('Small column touch target');
+   await screenshot('register-options-'+item+'-'+width);
+   if(width===375||width===1440){
+    await dialog.getByRole('button',{name:'Preview PDF',exact:true}).click();await waitForPdf('.register-pdf-dialog');await assertFits('Selected-column PDF '+width);
+    const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download PDF',exact:true}).click();const file=path.join(output,'selected-'+item+'-'+width+'.pdf');await(await download).saveAs(file);
+    const text=await extractedPdf(file);if(!text.includes('Retained')||/Advocate Fee|Fee Balance|Less Part Payment/.test(text))throw Error('Selected PDF lost text or leaked fees');
+    const {PDFDocument}=require(path.join(root,'../backend/node_modules/pdf-lib'));const doc=await PDFDocument.load(fs.readFileSync(file));if(doc.getPages().some(p=>Math.abs(p.getWidth()-841.89)>1))throw Error('PDF is not landscape A4');
+   }
+   await closeDialog();console.log('Selection, columns, badge and shell passed '+route+' '+width);
+  }
+ }
+ if(errors.length)throw Error(errors.join(' | '));return;
+}
 if(process.argv.includes('--editor-layout')){
  for(const viewport of [{width:1920,height:1000},{width:1440,height:900},{width:1024,height:768},{width:393,height:852},{width:320,height:852},{width:844,height:390}]){
   await page.setViewportSize(viewport);await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('tab',{name:'Content',exact:true}).waitFor();
