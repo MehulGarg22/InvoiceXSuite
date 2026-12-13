@@ -1,8 +1,8 @@
-import {RegisterSummaryTable} from '../registers/RegisterSummaryTable';
-import {CaseDates,CaseDetails,Hearings} from './CaseDetails';
-import {numberByClient, selectedForPrint} from '../registers/numbering';
-import {RegisterSelection} from '../registers/RegisterSelection';
-import {NyayDeskMark} from '../invoices/NyayDeskMark';
+import { RegisterSummaryTable } from '../registers/RegisterSummaryTable';
+import { CaseDates, CaseDetails, Hearings } from './CaseDetails';
+import { numberByClient, selectedForPrint } from '../registers/numbering';
+import { RegisterSelection } from '../registers/RegisterSelection';
+import { NyayDeskMark } from '../invoices/NyayDeskMark';
 import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
 import { ContentLoading } from '../invoices/ContentLoading';
@@ -31,9 +31,9 @@ function Register({ owner }: { owner: string }) {
   const definitions = config.universalPetitionFields ?? [];
   const [manageFields, setManageFields] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
-  const [inspecting,setInspecting] = useState<CaseRecord>();
+  const [inspecting, setInspecting] = useState<CaseRecord>();
   const [selecting, setSelecting] = useState(false), [selected, setSelected] = useState<Set<string>>(new Set());
-  function toggleSelection(id: string) { setSelected(current => { const next=new Set(current); if(next.has(id))next.delete(id);else next.add(id);return next; }); }
+  function toggleSelection(id: string) { setSelected(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
   const [rows, setRows] = useState<CaseRecord[]>([]), [loading, setLoading] = useState(true), [failure, setFailure] = useState('');
   const [notice, setNotice] = useTimedMessage(), [filters, setFilters] = useState(empty);
   const [editing, setEditing] = useState<{ row?: CaseRecord; mode?: CaseEditMode }>(), [deleting, setDeleting] = useState<CaseRecord>(), [backup, setBackup] = useState(false);
@@ -60,10 +60,10 @@ function Register({ owner }: { owner: string }) {
   useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [owner]);
   const shown = filterCases(rows, filters, definitions), patch = (value: Partial<CaseFilters>) => setFilters(f => ({ ...f, ...value }));
   const numbers = numberByClient(shown);
-  const printRows = selectedForPrint(shown, selecting, selected), hasSelection = selecting && shown.some(row=>selected.has(row.id));
+  const printRows = selectedForPrint(shown, selecting, selected), hasSelection = selecting && shown.some(row => selected.has(row.id));
   const sums = shown.reduce((sum, row) => ({ principal: sum.principal + asScaled(row.principal, 2)!, interest: sum.interest + asScaled(row.interest, 2)!, total: sum.total + totalFor(row), recovered: sum.recovered + asScaled(row.recoveredAmount, 2)! }), { principal: 0n, interest: 0n, total: 0n, recovered: 0n });
   const reportScope = [filters.query.trim() && 'Search: ' + filters.query.trim(), filters.court && 'Court: ' + filters.court,
-    filters.district && 'District: ' + filters.district, filters.stage && 'Stage: ' + filters.stage, filters.priority && 'Priority cases only'].filter(Boolean).join(' · ');
+  filters.district && 'District: ' + filters.district, filters.stage && 'Stage: ' + filters.stage, filters.priority && 'Priority cases only'].filter(Boolean).join(' · ');
   function actions(row: CaseRecord) {
     return <div className="petition-row-tools" role="group" aria-label={'Actions for case ' + numbers.get(row.id)}>
       <button type="button" onClick={() => setEditing({ row })}><Pencil size={16} aria-hidden="true" />Edit</button>
@@ -86,7 +86,7 @@ function Register({ owner }: { owner: string }) {
     <button disabled={loading || !shown.length} onClick={() => chooseAction(() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button>
   </>;
   return <main className="page case-register" id="main" tabIndex={-1} ref={sectionRef}>
-    <div className="heading case-toolbar"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>MSME Petitions</span></h1></div>
+    <div className="heading case-toolbar"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true" /><span>MSME Petitions</span></h1></div>
       <div className="actions case-toolbar-actions">
         <button className="case-mobile-more" aria-label="More petition actions" aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} />More</button>
         <div className="case-desktop-actions">{secondaryActions()}</div>
@@ -123,16 +123,16 @@ function Register({ owner }: { owner: string }) {
     {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><NyayDeskMark size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Petition backups to bring back saved cases. If you used filters, try Clear filters.</p></div>}
     {shown.length > 0 && <>
       <section className="panel case-register-selection" aria-label="Petition register PDF selection">
-        <RegisterSelection kind="petitions" rows={shown} selecting={selecting} selected={selected} changeMode={setSelecting} changeSelection={setSelected}/>
+        <RegisterSelection kind="petitions" rows={shown} selecting={selecting} selected={selected} changeMode={setSelecting} changeSelection={setSelected} />
       </section>
-      <RegisterSummaryTable title="Petition register" scope={(filters.client===allClients?'All Clients':filters.client)+' · '+shown.length+(shown.length===1?' case':' cases')} kind="petition" rows={shown} numbers={numbers} selecting={selecting} selected={selected} setSelected={setSelected} toggleSelection={toggleSelection} headings={['Client V/S Opposite Party','Dates / File','Amounts · INR','Stage / Actions']}>
-      {row=><><th scope="row" className="register-parties"><span className="register-client">{row.clientName}</span><span className="register-versus">V/S</span><strong>{row.oppositeParty}</strong><span className="register-context">{row.courtName}{row.district?' · '+row.district:''}</span></th><td><CaseDates row={row}/></td><td><dl className="register-key-values register-amounts">{[['Principal',inr(asScaled(row.principal,2)!)],['Interest',inr(asScaled(row.interest,2)!)],['Total',inr(totalFor(row))],['Recovered',inr(asScaled(row.recoveredAmount,2)!)]] .map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></td><td className="register-summary-actions"><span className="case-stage" data-stage={row.stage}>{row.stage}</span>{actions(row)}</td></>}
-    </RegisterSummaryTable><div className="case-table-frame register-print-table" style={{display:'none'}}><div className="case-table-display-heading">
-      <div><h2>Petition register</h2><p>{filters.client === allClients ? 'All Clients' : filters.client} · {shown.length} {shown.length === 1 ? 'case' : 'cases'}</p></div><span>Amounts in INR</span>
-    </div><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'File No. / Notice Date', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map((h,i) => <th key={h} scope="col" style={{width:['3.5rem','4.5rem','18rem','7rem','7rem','7rem','7rem','7rem','8rem','8rem','8rem','8rem','9rem','12rem'][i]}}>{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
-      <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{numbers.get(row.id)}</td><td>{row.courtName}</td><th scope="row"><span className="case-table-client">{row.clientName}</span><span className="case-order muted case-table-versus">V/S</span><span className="case-table-party">{row.oppositeParty}</span></th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
-        <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage" data-stage={row.stage}>{row.stage}</span></td></tr>)}</tbody></table></div></div>
-      <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" data-selectable={selecting} key={row.id}>{selecting&&<label className="check selection-target case-card-selection"><input type="checkbox" aria-label={'Select petition '+numbers.get(row.id)} checked={selected.has(row.id)} onChange={()=>toggleSelection(row.id)}/></label>}
+      <RegisterSummaryTable title="Petition register" scope={(filters.client === allClients ? 'All Clients' : filters.client) + ' · ' + shown.length + (shown.length === 1 ? ' case' : ' cases')} kind="petition" rows={shown} numbers={numbers} selecting={selecting} selected={selected} setSelected={setSelected} toggleSelection={toggleSelection} headings={['Client V/S Opposite Party', 'Dates / File', 'Amounts · INR', 'Stage / Actions']}>
+        {row => <><th scope="row" className="register-parties"><span className="register-client">{row.clientName}</span><span className="register-versus">V/S</span><strong>{row.oppositeParty}</strong><span className="register-context">{row.courtName}{row.district ? ' · ' + row.district : ''}</span></th><td><CaseDates row={row} /></td><td><dl className="register-key-values register-amounts">{[['Principal', inr(asScaled(row.principal, 2)!)], ['Interest', inr(asScaled(row.interest, 2)!)], ['Total', inr(totalFor(row))], ['Recovered', inr(asScaled(row.recoveredAmount, 2)!)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></td><td className="register-summary-actions"><span className="case-stage" data-stage={row.stage}>{row.stage}</span>{actions(row)}</td></>}
+      </RegisterSummaryTable><div className="case-table-frame register-print-table" style={{ display: 'none' }}><div className="case-table-display-heading">
+        <div><h2>Petition register</h2><p>{filters.client === allClients ? 'All Clients' : filters.client} · {shown.length} {shown.length === 1 ? 'case' : 'cases'}</p></div><span>Amounts in INR</span>
+      </div><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'File No. / Notice Date', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map((h, i) => <th key={h} scope="col" style={{ width: ['3.5rem', '4.5rem', '18rem', '7rem', '7rem', '7rem', '7rem', '7rem', '8rem', '8rem', '8rem', '8rem', '9rem', '12rem'][i] }}>{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>
+        <tbody>{shown.map(row => <tr key={row.id}><td>{row.highlighted ? '★ ' : ''}{numbers.get(row.id)}</td><td>{row.courtName}</td><th scope="row"><span className="case-table-client">{row.clientName}</span><span className="case-order muted case-table-versus">V/S</span><span className="case-table-party">{row.oppositeParty}</span></th><td>{row.district || '—'}</td><td>{day(row.filingDate)}</td><td>{row.noticeNumber || '—'}<span className="case-order">{day(row.noticeDate)}</span></td>
+          <td><Hearings row={row} start={0} end={1} /></td><td><Hearings row={row} start={1} end={2} /></td><td><Hearings row={row} start={2} /></td><td>{row.arbitrationNotes || '—'}</td><td className="numeric">{inr(asScaled(row.principal, 2)!)}</td><td className="numeric">{inr(asScaled(row.interest, 2)!)}</td><td className="numeric"><strong>{inr(totalFor(row))}</strong><span className="case-order">Recovered {inr(asScaled(row.recoveredAmount, 2)!)}</span></td><td><span className="case-stage" data-stage={row.stage}>{row.stage}</span></td></tr>)}</tbody></table></div></div>
+      <ul className="case-mobile-cards" aria-label="Mobile petitions">{shown.map(row => <li className="panel case-mobile-card" data-selectable={selecting} key={row.id}>{selecting && <label className="check selection-target case-card-selection"><input type="checkbox" aria-label={'Select petition ' + numbers.get(row.id)} checked={selected.has(row.id)} onChange={() => toggleSelection(row.id)} /></label>}
         <header className="case-card-heading"><span className="case-card-number">Case #{numbers.get(row.id)}{row.highlighted && <span className="case-card-priority">Priority</span>}</span><span className="case-stage">{row.stage}</span></header>
         <div className="case-card-parties"><div><span className="case-card-label">Client</span><p>{row.clientName}</p></div>
           <span className="case-card-versus" aria-label="versus">V/S</span>
@@ -152,15 +152,15 @@ function Register({ owner }: { owner: string }) {
         </dl>
         {actions(row)}
       </li>)}</ul></>}
-    {inspecting && <CaseDetails definitions={definitions} row={inspecting} number={numbers.get(inspecting.id)??1} close={()=>setInspecting(undefined)}/>}
+    {inspecting && <CaseDetails definitions={definitions} row={inspecting} number={numbers.get(inspecting.id) ?? 1} close={() => setInspecting(undefined)} />}
     {actionsOpen && <Dialog title="Petition actions" className="case-actions-dialog" close={() => setActionsOpen(false)}>
       <div className="case-action-list">{secondaryActions(false)}</div>
     </Dialog>}
-    {manageFields && <UniversalFieldsDialog config={config} save={setConfig} close={()=>setManageFields(false)} />}
+    {manageFields && <UniversalFieldsDialog config={config} save={setConfig} close={() => setManageFields(false)} />}
     {editing && <CaseFormDialog definitions={definitions} owner={owner} rows={rows} record={editing.row} mode={editing.mode} close={() => setEditing(undefined)} saved={row => { setRows(current => [...current.filter(r => r.id !== row.id), row]); if (!editing.row && !filters.client) setFilters({ ...empty, client: row.clientName }); setNotice('Petition saved.'); }} />}
     {deleting && <DeleteDialog title="Delete petition" name={deleting.clientName + ' V/S ' + deleting.oppositeParty} description="This petition, its hearing history and recovery details will be permanently deleted."
       confirmLabel="Delete petition" close={() => setDeleting(undefined)} error={deleteError} clearError={() => setDeleteError('')} onConfirm={async () => { try { await caseApi.delete(deleting); setRows(current => current.filter(r => r.id !== deleting.id)); setDeleting(undefined); setNotice('Petition deleted.'); } catch (e) { setDeleteError(errorText(e)); } }} />}
     {backup && <CaseBackupDialog close={() => setBackup(false)} restored={load} />}
-    {printOpen && <RegisterPrintDialog owner={owner} cases={printRows} scope={(filters.client===allClients?'All Clients':filters.client)+' · '+(hasSelection?'Selected petitions':'Filtered register')+(reportScope?' · '+reportScope:'')} close={()=>setPrintOpen(false)} />}
+    {printOpen && <RegisterPrintDialog owner={owner} cases={printRows} scope={(filters.client === allClients ? 'All Clients' : filters.client) + ' · ' + (hasSelection ? 'Selected petitions' : 'Filtered register') + (reportScope ? ' · ' + reportScope : '')} close={() => setPrintOpen(false)} />}
   </main>;
 }
