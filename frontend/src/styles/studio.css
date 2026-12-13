@@ -281,12 +281,12 @@
  .workspace .editor .editor-pane-controls > .accordion-actions { padding-block:0; margin-block:0 .25rem; }
 }
 
-/* Corner actions are the only fixed elements offset by hosting branding. */
+/* Fixed corner actions; no hosting script or viewport-height reservation. */
 @media screen {
- .workspace { --floating-action-bottom:calc(var(--hosting-badge-clearance,0px) + max(1rem,env(safe-area-inset-bottom))); --floating-content-tail:calc(var(--floating-action-bottom) + 5rem); }
+ .workspace { --floating-action-bottom:calc(96px + env(safe-area-inset-bottom)); --floating-content-tail:calc(var(--floating-action-bottom) + 5rem); }
  .workspace :is(.floating-editor-actions,.floating-register-actions) { position:fixed; inset-inline-start:auto; inset-inline-end:max(1rem,env(safe-area-inset-right)); bottom:var(--floating-action-bottom); display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; width:max-content; max-inline-size:calc(100vw - 2rem); min-height:0; margin:0; padding:.5rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); box-shadow:0 8px 28px #10203926; z-index:35; }
  .workspace :is(.floating-editor-actions,.floating-register-actions) button { min-height:44px; border-radius:999px; }
- .workspace .page:not(.editor) { padding-block-end:var(--floating-content-tail); scroll-padding-block-end:var(--floating-content-tail); }
+ .workspace .page:has(.floating-register-actions),.workspace .page.client-reports { padding-block-end:var(--floating-content-tail); scroll-padding-block-end:var(--floating-content-tail); }
  .workspace .editor :is(.editor-form-scroll,.viewer-workspace) { padding-block-end:var(--floating-content-tail); scroll-padding-block-end:var(--floating-content-tail); }
 }
 @container chamber (min-width:1100px) {
@@ -409,7 +409,7 @@
  .workspace .client-reports .report-setup-column { min-height:0; grid-column:1; grid-row:1; grid-template-rows:minmax(0,.95fr) minmax(0,1.05fr); }
  .workspace .client-reports :is(.report-client-step,.report-options-step,.report-preview-panel) { height:auto; min-height:0; }
  .workspace .client-reports .report-preview-panel { grid-column:2; grid-row:1; }
- .workspace .client-reports .report-download { grid-column:1 / -1; grid-row:2; padding:.6rem .85rem; padding-inline-end:calc(.85rem + min(17rem,calc(var(--hosting-badge-clearance,0px) * 3))); gap:.6rem; }
+ .workspace .client-reports .report-download { grid-column:1 / -1; grid-row:2; padding:.6rem .85rem; padding-inline-end:17rem; gap:.6rem; }
  .client-reports .report-download .report-step-heading p { margin-block:0; }
 }
 
