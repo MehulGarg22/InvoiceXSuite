@@ -196,9 +196,22 @@ function normalizePreset<T extends z.infer<typeof rawPreset>>(value: T, context:
 }
 export const presetRequestSchema = rawPreset.transform(normalizePreset);
 export const presetSchema = rawPreset.extend({ id: identifier, createdAt: timestamp }).transform(normalizePreset);
+export const maxUniversalPetitionFields = 12;
+export const universalPetitionFieldsSchema = z.array(z.strictObject({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+  label: z.string().trim().min(1, 'Enter a field name.').max(60),
+})).max(maxUniversalPetitionFields).superRefine((fields, ctx) => {
+  if (new Set(fields.map(field => field.id)).size !== fields.length ||
+      new Set(fields.map(field => field.label.normalize('NFKC').toLowerCase())).size !== fields.length) {
+    ctx.addIssue({ code: 'custom', message: 'Each shared field needs a unique name and ID.' });
+  }
+});
+export type UniversalPetitionField = z.infer<typeof universalPetitionFieldsSchema>[number];
 export const settingsSchema = z.strictObject({
   schemaVersion, theme: z.enum(['system', 'light', 'dark']).default('system'),
   layout: z.enum(['grid', 'list']).default('grid'), defaultCurrency: currency.default('INR'),
+  universalPetitionFields: universalPetitionFieldsSchema.optional(),
+  universalRecoveryFields: universalPetitionFieldsSchema.optional(),
   version: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
 });
 export const backupSchema = z.strictObject({

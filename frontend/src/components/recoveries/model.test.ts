@@ -1,5 +1,5 @@
 import sample from './recovery-parity.json';
-import { allClients, computedStrings, csvFor, emptyFilters, filterRecoveries, inputFor, inr, recoveryInputSchema, recoverySchema, totalsFor } from './model';
+import { allClients, computedStrings, csvFor, emptyFilters, filterRecoveries, inputFor, inr, recoveryBackupSchema, recoveryInputSchema, recoverySchema, totalsFor } from './model';
 const row = recoverySchema.parse(sample);
 test('exact payment totals exclude uncredited entries and preserve negative client balances', () => {
   expect(computedStrings(inputFor(row))).toEqual({ totalRecovered: '100.05', remainingDue: '-20.05', feeAmount: '10.01', feeBalance: '8.01' });
@@ -37,4 +37,15 @@ test('CSV safely handles formulas, quotes, multiple payments and explicit office
   expect(output.split('\r\n')).toHaveLength(3); expect(output).toContain('"No"');
   const empty = csvFor([{ ...row, recoveries: [], ...computedStrings({ ...inputFor(row), recoveries: [] }) } as typeof row]);
   expect(empty.split('\r\n')).toHaveLength(2);
+});
+
+test('strict recovery backup retains custom fields while CSV excludes them', () => {
+  const customFields = [{ id: 'office', label: 'Office reference', value: 'Private Example' }];
+  const universalFieldValues = [{ id: 'contact', label: 'Payment contact', value: 'Example Contact' }];
+  const record = recoverySchema.parse({ ...sample, customFields, universalFieldValues });
+  const backup = recoveryBackupSchema.parse({ schemaVersion: 1, createdAt: record.createdAt, recoveries: [record] });
+  expect(backup.recoveries[0]).toMatchObject({ customFields, universalFieldValues });
+  expect(csvFor([record])).not.toMatch(/Private Example|Example Contact|Office reference|Payment contact/);
+  expect(recoveryInputSchema.safeParse({ ...inputFor(record), customFields: [customFields[0], customFields[0]] }).success).toBe(false);
+  expect(recoveryInputSchema.safeParse({ ...inputFor(record), customFields: [{ ...customFields[0], extra: true }] }).success).toBe(false);
 });

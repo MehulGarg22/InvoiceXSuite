@@ -60,3 +60,57 @@ test('new recovery suggests client-specific order without inheriting another cli
  expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('8');expect(screen.getByText('S. No. 6 · Assigned automatically for each client.')).toBeTruthy();
  fireEvent.change(screen.getByLabelText('Client / Organisation Name'),{target:{value:'New client'}});expect((screen.getByLabelText('Order within client') as HTMLInputElement).value).toBe('1');
 });
+
+test('status requires explicit confirmation and preserves payment history and custom fields', async () => {
+  jest.clearAllMocks();
+  const row = recoverySchema.parse({ ...sample, status: 'pending', customFields: [{ id: 'office', label: 'Office contact', value: 'Example' }] });
+  (recoveryApi.update as jest.Mock).mockResolvedValue({ ...row, status: 'partial', version: 2 });
+  render(<RecoveryFormDialog owner="synthetic" rows={[row]} record={row} mode="status" close={jest.fn()} saved={jest.fn()} />);
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'partial' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review status change' }));
+  expect(screen.getByText('Confirm the new status').parentElement?.textContent).toContain('No Recovery Yet');
+  expect(screen.getByText('Confirm the new status').parentElement?.textContent).toContain('Partial Recovery');
+  expect(recoveryApi.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+  expect(recoveryApi.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Review status change' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm status change' }));
+  await waitFor(() => expect(recoveryApi.update).toHaveBeenCalledTimes(1));
+  expect(recoveryApi.update).toHaveBeenCalledWith(expect.objectContaining({
+    status: 'partial', recoveries: row.recoveries, customFields: row.customFields,
+  }), row.version);
+});
+
+test('Payments saves added payments through the existing versioned update', async () => {
+  jest.clearAllMocks();
+  const row = recoverySchema.parse(sample);
+  (recoveryApi.update as jest.Mock).mockResolvedValue(row);
+  render(<RecoveryFormDialog owner="synthetic" rows={[row]} record={row} mode="payments" close={jest.fn()} saved={jest.fn()} />);
+  expect(screen.queryByLabelText('Party Name')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add payment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save payments' }));
+  await waitFor(() => expect(recoveryApi.update).toHaveBeenCalledTimes(1));
+  expect(recoveryApi.update).toHaveBeenCalledWith(expect.objectContaining({
+    status: row.status, feePercent: row.feePercent,
+    recoveries: [...row.recoveries, expect.objectContaining({ amount: '0' })],
+  }), row.version);
+});
+
+test('Edit recovery saves a shared value alongside record-specific fields', async () => {
+  jest.clearAllMocks();
+  const row = recoverySchema.parse(sample);
+  (recoveryApi.update as jest.Mock).mockResolvedValue(row);
+  render(<RecoveryFormDialog owner="synthetic" rows={[row]} record={row}
+    definitions={[{ id: 'contact', label: 'Payment contact' }]} close={jest.fn()} saved={jest.fn()} />);
+  await waitFor(() => expect(caseApi.list).toHaveBeenCalled());
+  fireEvent.change(screen.getByLabelText('Payment contact'), { target: { value: 'Example Contact' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add custom field' }));
+  const custom = within(screen.getByRole('group', { name: 'Custom field 1' }));
+  fireEvent.change(custom.getByLabelText('Field name'), { target: { value: 'Office reference' } });
+  fireEvent.change(custom.getByLabelText('Value'), { target: { value: 'Private Example' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save recovery' }));
+  await waitFor(() => expect(recoveryApi.update).toHaveBeenCalledWith(expect.objectContaining({
+    universalFieldValues: [{ id: 'contact', label: 'Payment contact', value: 'Example Contact' }],
+    customFields: [expect.objectContaining({ label: 'Office reference', value: 'Private Example' })],
+  }), row.version));
+});

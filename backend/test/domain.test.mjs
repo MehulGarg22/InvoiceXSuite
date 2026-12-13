@@ -134,11 +134,14 @@ test('backup replacement increments existing versions and rejects missing depend
 });
 test('register merge and replacement preserve existing records and reject duplicate backup identifiers',async()=>{
  const {ctx}=fixture(),row=JSON.parse(readFileSync(new URL('../../frontend/src/components/cases/case-parity.json',import.meta.url)));
- const input=Object.fromEntries(Object.keys(caseInputSchema.shape).filter(k=>k in row).map(k=>[k,row[k]]));ctx.body=input;const saved=await registers.casesPost(ctx);
+ const input=Object.fromEntries(Object.keys(caseInputSchema.shape).filter(k=>k in row).map(k=>[k,row[k]]));const customFields=[{id:'judge',label:'Judge',value:'Example Judge'}];const universalFieldValues=[{id:'bench',label:'Bench',value:'Example Bench'}];ctx.body={...input,customFields,universalFieldValues};const saved=await registers.casesPost(ctx);
  ctx.body={schemaVersion:1,mode:'merge',records:[saved]};assert.deepEqual(await registers.casesRestore(ctx),{restored:0,skipped:1});
  ctx.body={...ctx.body,mode:'replace'};assert.deepEqual(await registers.casesRestore(ctx),{restored:1,skipped:0});
- ctx.path={case_id:saved.id};assert.equal((await registers.casesGet(ctx)).version,2);
- ctx.body={...ctx.body,records:[saved,saved]};await assert.rejects(registers.casesRestore(ctx),{status:422});
+ ctx.path={case_id:saved.id};const restored=await registers.casesGet(ctx);
+ assert.equal(restored.version,2);assert.deepEqual(restored.customFields,customFields);assert.deepEqual(restored.universalFieldValues,universalFieldValues);
+ ctx.body={...input,version:restored.version};const updated=await registers.casesUpdate(ctx);
+ assert.equal(updated.customFields,undefined);
+ ctx.body={schemaVersion:1,mode:'replace',records:[saved,saved]};await assert.rejects(registers.casesRestore(ctx),{status:422});
 });
 test('imported original stores the exact bytes and rejects a reused identifier for different content',async()=>{
  const {ctx,objects}=fixture();ctx.body={id:'bill',...draft()};await records.invoicesPost(ctx);
@@ -197,4 +200,45 @@ test('multipart header casing and Unicode filenames remain compatible, and unkno
  const route=routes.find(r=>r.folder==='import-file'),handler=createHandler(imports.importFile,route,'invoices',ctx);
  const result=await handler({httpMethod:'POST',headers:{'Content-Type':'Multipart/Form-Data; boundary=example'},body:content.toString(),requestContext:{authorizer:{claims:{aud:'test',token_use:'id',sub:'alice',exp:4102444800}}}});
  assert.equal(result.statusCode,200);assert.equal(JSON.parse(result.body).issuer.name,'Example Advocate');
+});
+
+test('versioned settings store shared petition definitions and reject duplicate names',async()=>{
+ const {ctx}=fixture();
+ const universalPetitionFields=[{id:'judge',label:'Judge'}];
+ ctx.body={universalPetitionFields};
+ const saved=await records.settingsPut(ctx);
+ assert.deepEqual((await records.settingsGet(ctx)).universalPetitionFields,universalPetitionFields);
+ ctx.body={version:saved.version,universalPetitionFields:[...universalPetitionFields,{id:'other',label:'judge'}]};
+ await assert.rejects(records.settingsPut(ctx));
+});
+
+test('recovery custom fields survive versioned updates and backup restore with strict validation', async () => {
+  const { ctx } = fixture();
+  const raw = JSON.parse(readFileSync(new URL('../../frontend/src/components/recoveries/recovery-parity.json', import.meta.url)));
+  const input = Object.fromEntries(Object.keys(recoveryInputSchema.shape).filter(key => key in raw).map(key => [key, raw[key]]));
+  const customFields = [{ id: 'office', label: 'Office reference', value: 'Private Example' }];
+  const universalFieldValues = [{ id: 'contact', label: 'Payment contact', value: 'Example Contact' }];
+  const universalRecoveryFields = [{ id: 'contact', label: 'Payment contact' }];
+  const universalPetitionFields = [{ id: 'judge', label: 'Judge' }];
+  ctx.body = { universalRecoveryFields, universalPetitionFields };
+  await records.settingsPut(ctx);
+  const settings = await records.settingsGet(ctx);
+  assert.deepEqual(settings.universalRecoveryFields, universalRecoveryFields);
+  assert.deepEqual(settings.universalPetitionFields, universalPetitionFields);
+  ctx.body = { ...input, customFields, universalFieldValues };
+  const created = await registers.recoveriesPost(ctx);
+  ctx.path = { recovery_id: created.id };
+  ctx.body = { ...ctx.body, status: 'settled', version: created.version };
+  const updated = await registers.recoveriesUpdate(ctx);
+  assert.deepEqual(updated.customFields, customFields);
+  assert.deepEqual(updated.universalFieldValues, universalFieldValues);
+  assert.equal(updated.feeAmount, created.feeAmount);
+  await assert.rejects(registers.recoveriesUpdate(ctx), { status: 409 });
+  ctx.body = { schemaVersion: 1, mode: 'replace', records: [updated] };
+  await registers.recoveriesRestore(ctx);
+  const restored = await registers.recoveriesGet(ctx);
+  assert.deepEqual(restored.customFields, customFields);
+  assert.deepEqual(restored.universalFieldValues, universalFieldValues);
+  ctx.body = { ...input, customFields: [{ ...customFields[0], extra: true }] };
+  assert.equal(recoveryInputSchema.safeParse(ctx.body).success, false);
 });

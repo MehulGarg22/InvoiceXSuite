@@ -1,8 +1,9 @@
 import {numberByClient} from '../registers/numbering';
 import { z } from 'zod';
-import { asScaled, id } from '../../models/invoice';
+import { asScaled, id, type UniversalPetitionField } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
-import { inr as positiveInr } from '../cases/model';
+import { customFieldSchema, inr as positiveInr, maxCaseCustomFields, maxSavedUniversalFields, petitionFields } from '../cases/model';
+export { maxCaseCustomFields as maxRecoveryCustomFields, maxSavedUniversalFields, petitionFields as recoveryFields };
 export { allClients } from '../cases/model';
 export const inr = (value: bigint) => (value < 0n ? '-' : '') + positiveInr(value < 0n ? -value : value);
 const signedDecimal = (value: bigint) => (value < 0n ? '-' : '') + decimalAmount(value < 0n ? -value : value);
@@ -21,6 +22,10 @@ export const installmentSchema = z.strictObject({ id: identifier, recoveryDate: 
 export const recoveryInputSchema = z.strictObject({ schemaVersion: z.literal(1).default(1), id: identifier.refine(s => s !== 'backup', 'Choose a different record ID.'),
   serialNo: z.number().int().min(1).max(1000000).default(1), clientName: name, partyName: name, district: bounded(300).default(''),
   petitionDate: day.nullable().default(null), dueAmount: money.default('0'), linkedCaseId: identifier.nullable().default(null),
+  customFields: customFieldSchema.array().max(maxCaseCustomFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Custom field IDs must be unique.').optional(),
+  universalFieldValues: customFieldSchema.array().max(maxSavedUniversalFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Shared field IDs must be unique.').optional(),
   recoveries: installmentSchema.array().max(1000).default([]).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Payment rows must have different IDs.'),
   feePercent: z.string().regex(/^(0|[1-9][0-9]?|100)(\.[0-9]{1,2})?$/).refine(s => Number(s) <= 100, 'Enter a fee from 0 to 100 percent.').default('10'),
   feeOverride: totalMoney.nullable().default(null), lessPartPayment: money.default('0'), feeSettled: z.boolean().default(false),
@@ -49,12 +54,16 @@ export function inputFor(row: RecoveryRecord): RecoveryInput {
 export function computedStrings(row: RecoveryInput) { return Object.fromEntries(Object.entries(totalsFor(row)).map(([key, value]) => [key, signedDecimal(value)])); }
 export type RecoveryFilters = { client: string; query: string; district: string; status: string; mode: string; priority: boolean; sort: string };
 export const emptyFilters: RecoveryFilters = { client: '', query: '', district: '', status: '', mode: '', priority: false, sort: 'serial' };
-export function filterRecoveries(rows: RecoveryRecord[], filters: RecoveryFilters) {
+export function filterRecoveries(rows: RecoveryRecord[], filters: RecoveryFilters, definitions: readonly UniversalPetitionField[] = []) {
   if (!filters.client) return [];
   const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const searchableFields = (row: RecoveryRecord) => {
+    const { active, retired, local } = petitionFields(row, definitions);
+    return [...active, ...retired, ...local].filter(field => field.value).flatMap(field => [field.label, field.value]);
+  };
   return rows.filter(row => (filters.client === '__ALL__' || row.clientName === filters.client) && (!filters.district || row.district === filters.district)
     && (!filters.status || row.status === filters.status) && (!filters.mode || row.recoveries.some(p => p.mode === filters.mode)) && (!filters.priority || row.highlighted)
-    && normalize([row.clientName, row.partyName, row.district, row.notes, ...row.recoveries.map(p => p.mode + ' ' + p.particulars)].join(' ')).includes(normalize(filters.query)))
+    && normalize([row.clientName, row.partyName, row.district, row.notes, ...searchableFields(row), ...row.recoveries.map(p => p.mode + ' ' + p.particulars)].join(' ')).includes(normalize(filters.query)))
     .sort((a,b) => filters.sort === 'client' ? a.clientName.localeCompare(b.clientName) || a.serialNo-b.serialNo : filters.sort === 'updated' ? b.updatedAt.localeCompare(a.updatedAt)
       : filters.sort === 'remaining' ? (totalsFor(a).remainingDue > totalsFor(b).remainingDue ? -1 : totalsFor(a).remainingDue < totalsFor(b).remainingDue ? 1 : a.serialNo-b.serialNo) : a.serialNo-b.serialNo);
 }

@@ -4,9 +4,9 @@ import sample from './case-parity.json';
 import { allClients, caseSchema } from './model';
 import { CaseRegister } from './CaseRegister';
 import { caseApi } from '../../services/caseApi';
-jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
-jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close, quick }: { saved: (row: any) => void; close: () => void; quick?: boolean }) =>
-  <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>{quick ? 'Save synthetic hearing' : 'Save synthetic petition'}</button> }));
+jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner', config: { version: 0 }, setConfig: jest.fn() }) }));
+jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close, mode }: { saved: (row: any) => void; close: () => void; mode?: string }) =>
+  <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>{mode === 'hearings' ? 'Save synthetic hearing' : mode === 'stage' ? 'Review synthetic stage' : 'Save synthetic petition'}</button> }));
 jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => <div role="dialog" aria-label="Synthetic backup">Backup file options</div> }));
 jest.mock('../../services/caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
 const row = caseSchema.parse(sample);
@@ -90,8 +90,8 @@ test('mobile cards separate parties, dates, hearing history and financial detail
   const history = within(card).getByText('Hearings & orders (1)').closest('details')!;
   expect(history.open).toBe(false); fireEvent.click(within(card).getByText('Hearings & orders (1)'));
   expect(within(history).getByText('Example order')).toBeTruthy();
-  for (const name of ['Edit', '+ Hearing / Stage', 'Delete case 1']) expect(within(card).getByRole('button', { name })).toBeTruthy();
-  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'Int.' })).toBeTruthy();
+  for (const name of ['Edit', 'View details for case 1', 'Hearings', 'Change stage', 'Delete petition']) expect(within(card).getByRole('button', { name })).toBeTruthy();
+  expect(within(screen.getByRole('table')).getByText('Interest')).toBeTruthy();
 });
 
 
@@ -113,7 +113,7 @@ test('print report identifies the selected client, report date and active filter
     expect(report.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-02');
   } finally { jest.useRealTimers(); }
   expect(within(screen.getByRole('region', { name: 'Filtered case summary' })).getByText('Interest · INR')).toBeTruthy();
-  expect(within(screen.getByRole('table')).getByRole('columnheader', { name: 'Int.' })).toBeTruthy();
+  expect(within(screen.getByRole('table')).getByText('Interest')).toBeTruthy();
 });
 
 test('All Clients report includes only matching petitions and disappears for empty results', async () => {
@@ -129,13 +129,14 @@ test('All Clients report includes only matching petitions and disappears for emp
 
 
 test.each([
-  ['Edit case 1', 'Save synthetic petition'],
-  ['Add hearing or change stage for case 1', 'Save synthetic hearing'],
-])('compact desktop action %s opens the existing editor flow', async (action, expected) => {
+  ['Edit', 'Save synthetic petition'],
+  ['Hearings', 'Save synthetic hearing'],
+  ['Change stage', 'Review synthetic stage'],
+])('desktop row action %s opens the existing editor flow directly', async (action, expected) => {
   await open(); fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
   const table = screen.getByRole('table');
   const group = within(table).getByRole('group', { name: 'Actions for case 1' });
-  expect(within(group).getAllByRole('button')).toHaveLength(3);
+  expect(within(group).getAllByRole('button')).toHaveLength(5);
   fireEvent.click(within(group).getByRole('button', { name: action }));
   expect(screen.getByRole('button', { name: expected })).toBeTruthy();
 });
@@ -144,7 +145,7 @@ test('compact desktop Delete keeps the existing confirmation and cancellation be
   await open(); fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
   const table = screen.getByRole('table');
   expect(within(table).getByRole('rowheader').textContent).toContain(row.oppositeParty);
-  fireEvent.click(within(table).getByRole('button', { name: 'Delete case 1' }));
+  fireEvent.click(within(table).getByRole('button', { name: 'Delete petition' }));
   const confirmation = screen.getByRole('alertdialog', { name: 'Delete petition' });
   expect(confirmation.textContent).toContain('This action cannot be undone.');
   expect(caseApi.delete).not.toHaveBeenCalled();
@@ -184,4 +185,14 @@ test('optional selection changes the print action without hiding unselected rows
   expect(screen.getByRole('table').textContent).toContain('Other Example');
   fireEvent.click(screen.getByRole('button',{name:'Clear selection'}));
   expect(screen.getByRole('button',{name:'Print register'})).toBeTruthy();
+});
+
+test('summary details retain every hearing and note without changing the selected register',async()=>{
+ const detailed={...row,arbitrationNotes:'Synthetic arbitration details',notes:'Synthetic case notes',customFields:[{id:'judge',label:'Judge',value:'Example Judge'}]};
+ (caseApi.list as jest.Mock).mockResolvedValueOnce([detailed]);await open();fireEvent.change(screen.getByLabelText('Client'),{target:{value:row.clientName}});
+ const card=within(screen.getByRole('list',{name:'Mobile petitions'}));expect(card.getByText('Arbitration notes').closest('details')?.open).toBe(false);
+ fireEvent.click(within(screen.getByRole('table')).getByRole('button',{name:'View details for case 1'}));
+ const dialog=screen.getByRole('dialog',{name:'Petition details · 1'});
+ for(const text of ['Example order','Synthetic arbitration details','Synthetic case notes','Example Judge',row.noticeNumber])expect(within(dialog).getByText(text)).toBeTruthy();
+ fireEvent.click(within(dialog).getByRole('button',{name:'Close dialog'}));expect(screen.queryByRole('dialog')).toBeNull();expect(screen.getByRole('table').textContent).toContain(row.oppositeParty);
 });

@@ -14,9 +14,14 @@ recovery.clientName=petition.clientName;
 const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,createdAt:'2026-12-13T00:00:00Z',updatedAt:'2026-12-13T00:00:00Z'});
 if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
 const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',issuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
-const registerOptions=process.argv.includes('--register-options');
-const numberedRows=(row,kind)=>[1,2,3,4,5,6,7].map(serialNo=>({...row,id:kind+'-'+serialNo,serialNo,clientName:[2,5].includes(serialNo)?'University':'Vidya Prakashan',...(kind==='case'?{arbitrationNotes:'Retained arbitration detail. '.repeat(100)}:{recoveries:[...row.recoveries.map(p=>({...p,particulars:'Retained payment detail. '.repeat(10)})),...Array.from({length:6},(_,i)=>({...row.recoveries[0],id:'extra-'+i,amount:'0',countsTowardRecovery:false,particulars:'Retained payment detail. '.repeat(10)}))]})}));
-const base='http://localhost:3001';
+const petitionDetail=process.argv.includes('--petition-detail');
+let detailMode='empty';
+const detailFixture=()=>cases.caseSchema.parse({...petition,...(detailMode==='empty'?{hearings:[],notes:'',arbitrationNotes:''}:{clientName:'Example Manufacturing and Publishing Private Limited',oppositeParty:'Example Distribution and Educational Supplies Private Limited',notes:'Saved client note. '.repeat(100),arbitrationNotes:'Saved arbitration note. '.repeat(80),hearings:[...petition.hearings,{...petition.hearings[0],id:'second-hearing',date:'2027-01-04',note:'Saved second order. '.repeat(80)}],totalOverride:'1300.00',total:'1300.00'})});
+const registerScroll=process.argv.includes('--register-scroll');
+const registerOptions=process.argv.includes('--register-options')||registerScroll;
+const numberedRows=(row,kind)=>[1,2,3,4,5,6,7].map(serialNo=>({...row,id:kind+'-'+serialNo,serialNo,...(registerScroll?(kind==='case'?{oppositeParty:row.oppositeParty+' '+serialNo}:{partyName:row.partyName+' '+serialNo}):{}),clientName:[2,5].includes(serialNo)?'University':'Vidya Prakashan',...(kind==='case'?{arbitrationNotes:'Retained arbitration detail. '.repeat(100)}:{recoveries:[...row.recoveries.map(p=>({...p,particulars:'Retained payment detail. '.repeat(10)})),...Array.from({length:6},(_,i)=>({...row.recoveries[0],id:'extra-'+i,amount:'0',countsTowardRecovery:false,particulars:'Retained payment detail. '.repeat(10)}))]})}));
+const base=process.argv.find(arg=>arg.startsWith('--base='))?.slice(7)||'http://localhost:3001';
+if(!/^http:\/\/localhost:300[01]$/.test(base))throw Error('Use an isolated localhost development server.');
 async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},25000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
 let previewTheme='system';
 (async()=>{
@@ -46,12 +51,13 @@ await context.route('**/*',async route=>{
  else if(resource==='/api/trash')data=page([]);
  else if(resource==='/api/profile/image')data={assetId:null,url:null,version:0};
  else if(resource==='/api/assets'||/^\/api\/invoices\/synthetic-bill\/(revisions|exports|originals)$/.test(resource))data=page([]);
- else if(resource==='/api/msmepetitions/cases')data=page(registerOptions?numberedRows(petition,'case'):(process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...petition,id:'case-'+i,serialNo:i+1,arbitrationNotes:i===0?'Example arbitration note and retained order details. '.repeat(3):''})):[petition]);
+ else if(resource==='/api/msmepetitions/cases')data=page(petitionDetail?[detailFixture()]:registerOptions?numberedRows(petition,'case'):(process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...petition,id:'case-'+i,serialNo:i+1,arbitrationNotes:i===0?'Example arbitration note and retained order details. '.repeat(3):''})):[petition]);
  else if(resource==='/api/msmepetitions/recoveries')data=page(registerOptions?numberedRows(recovery,'recovery'):(process.argv.includes('--pdf')||process.argv.includes('--reports-scroll'))?Array.from({length:12},(_,i)=>({...recovery,id:'recovery-'+i,serialNo:i+1,recoveries:recovery.recoveries.map(p=>({...p,particulars:i===0?'Example payment reference and retained correspondence. '.repeat(2):p.particulars}))})):[recovery]);
  else return route.abort();
  return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(data)});
 });
 const page=await context.newPage();
+if(registerScroll)page.setDefaultNavigationTimeout(60000);
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 
 const output=path.join(root,'../.invoice-ledger-artifacts/ui');fs.mkdirSync(output,{recursive:true});
@@ -81,6 +87,88 @@ async function closeDialog(){
  await page.getByRole('button',{name:'Close',exact:true}).last().click();
 }
 const layout=process.argv.includes('--layout');
+if(petitionDetail){
+ for(const [width,height,theme,mode] of [[320,852,'light','empty'],[375,852,'dark','full'],[768,1024,'light','full'],[1280,900,'dark','full'],[1440,900,'light','empty'],[844,390,'light','full']]){
+  previewTheme=theme;detailMode=mode;await page.setViewportSize({width,height});await page.goto(base+'/cases',{waitUntil:'networkidle'});
+  await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption('__ALL__');
+  await page.getByRole('button',{name:'View details for case 1',exact:true}).filter({visible:true}).click();const dialog=page.getByRole('dialog',{name:'Petition details · 1'});await dialog.waitFor();
+  await assertFits('Petition detail '+width);const amounts=dialog.getByRole('region',{name:'Claim amounts'});await amounts.getByText('1,234.50',{exact:true}).waitFor();
+  if(mode==='empty'){await dialog.getByText('No hearings added yet.',{exact:true}).waitFor();await dialog.getByText('No notes.',{exact:true}).waitFor();}else{await dialog.getByText('Total uses the saved amount override.',{exact:true}).waitFor();await amounts.getByText('1,300.00',{exact:true}).waitFor();}
+  const valid=await dialog.evaluate(el=>{const body=el.querySelector('.dialog-body'),close=el.querySelector('button'),r=close.getBoundingClientRect();return el.scrollWidth<=el.clientWidth+1&&body.scrollWidth<=body.clientWidth+1&&el.getBoundingClientRect().height<=innerHeight&&r.height>=44&&r.width>=44&&[...el.querySelectorAll('.petition-detail-content *')].every(node=>!(/auto|scroll/.test(getComputedStyle(node).overflowY)&&node.scrollHeight>node.clientHeight+2));});if(!valid)throw Error('Petition detail has overflow or nested scrolling '+width);
+  await screenshot('petition-detail-'+width+'-'+mode);await dialog.locator('.dialog-body').evaluate(el=>el.scrollTop=el.scrollHeight);await assertFits('Petition detail bottom '+width);await closeDialog();console.log('Petition detail layout, amounts and history passed '+width+'x'+height+' '+theme+' '+mode);
+ }
+ if(errors.length)throw Error(errors.join(' | '));return;
+}
+if(registerScroll){
+ numberedRows(petition,'case').forEach(row=>cases.caseSchema.parse(row));numberedRows(recovery,'recovery').forEach(row=>recoveries.recoverySchema.parse(row));
+ const viewports=[{width:320,height:852},{width:375,height:852},{width:430,height:932},{width:768,height:1024},{width:1024,height:768},{width:1280,height:900},{width:1440,height:900},{width:844,height:390}];
+ const requestedWidth=process.argv.find(arg=>arg.startsWith('--width='))?.split('=')[1],requestedRoute=process.argv.find(arg=>arg.startsWith('--route='))?.slice(8);
+ for(const viewport of viewports.filter(v=>!requestedWidth||requestedWidth.split(',').includes(String(v.width)))){
+  previewTheme=viewport.width===768?'system':[375,1280].includes(viewport.width)?'dark':'light';await page.setViewportSize(viewport);
+  for(const [route,kind] of [['/cases','petition'],['/recoveries','recovery']].filter(([route])=>!requestedRoute||route===requestedRoute)){
+   await page.goto(base+route,{waitUntil:'networkidle'});const clientSelect=page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})});await clientSelect.waitFor({timeout:20000}).catch(async error=>{console.log('Scroll preview state',route,page.url(),(await page.locator('body').innerText()).slice(0,2000),errors);await screenshot('scroll-loading-diagnostic');throw error;});await clientSelect.selectOption('__ALL__');
+   const main=page.locator('main.page');
+   await page.getByLabel('Select '+(kind==='petition'?'petitions':'recoveries')+' for PDF',{exact:true}).check();
+   await page.getByRole('button',{name:'Select displayed',exact:true}).click();await page.getByText('7 displayed '+(kind==='petition'?'petitions':'recoveries')+' selected',{exact:true}).waitFor();
+   const summary=page.locator('.register-summary-frame'),desktop=await summary.isVisible();
+   const records=desktop?page.locator('.register-summary-table tbody tr'):page.locator(kind==='petition'?'.case-mobile-cards>li':'.recovery-mobile-cards>li');
+   if(await records.count()!==7)throw Error('Missing summary records');
+   await page.evaluate(()=>{const frame=document.createElement('iframe');frame.id='nl-badge-frame';frame.title='Powered by Netlify';frame.style.cssText='position:fixed;right:0;bottom:0;width:216px;height:92px;border:0;z-index:2147483645';document.body.append(frame);});
+   const scrollers=await page.evaluate(()=>[...document.querySelectorAll('main.page,.case-table-scroll,.recovery-table-scroll,.register-summary-frame,.case-mobile-cards,.recovery-mobile-cards')].filter(el=>el.getClientRects().length&&/auto|scroll/.test(getComputedStyle(el).overflowY)&&el.scrollHeight>el.clientHeight+2).map(el=>el.className));
+   if(scrollers.length!==1||!scrollers[0].includes('page'))throw Error('Competing register scrollers '+JSON.stringify(scrollers));
+   await records.first().scrollIntoViewIfNeeded();const before=await main.evaluate(el=>el.scrollTop),box=await records.first().boundingBox();
+   await page.mouse.move(box.x+box.width/2,Math.min(innerHeightSafe(viewport),Math.max(110,box.y+40)));await page.mouse.wheel(0,240);await page.waitForFunction(before=>document.querySelector('main.page').scrollTop>before,before);
+   await main.evaluate(el=>el.scrollTop=el.scrollHeight);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await assertFits(route+' single-scroll '+viewport.width);
+   const clear=await records.last().locator('button').evaluateAll(buttons=>buttons.filter(el=>el.getClientRects().length).every(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.height>=44&&r.width>=44&&(hit===el||el.contains(hit));}));if(!clear){console.log(await records.last().locator('button').evaluateAll(buttons=>buttons.map(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {name:el.textContent,rect:r.toJSON(),hit:hit?.outerHTML.slice(0,250)};})));await screenshot('final-recovery-actions-diagnostic');throw Error('Final row action is covered or too small '+route+' '+viewport.width);}
+   const shell=await page.evaluate(()=>{const page=document.querySelector('.workspace-content').getBoundingClientRect(),sidebar=document.querySelector('.app-sidebar').getBoundingClientRect(),pill=document.querySelector('.floating-register-actions').getBoundingClientRect(),badge=document.getElementById('nl-badge-frame').getBoundingClientRect();return Math.abs(page.height-innerHeight)<=1&&(!sidebar.width||Math.abs(sidebar.height-innerHeight)<=1)&&pill.bottom<=badge.top-2;});if(!shell)throw Error('Shell or badge clearance regressed');
+   if(desktop){await main.evaluate(el=>el.scrollTop=document.querySelector('.register-summary-table').getBoundingClientRect().top-el.getBoundingClientRect().top+el.scrollTop+120);const sticky=await page.evaluate(()=>Math.abs(document.querySelector('.register-summary-table thead th').getBoundingClientRect().top-document.querySelector('main.page').getBoundingClientRect().top)<=2);if(!sticky){console.log(await page.evaluate(()=>({top:document.querySelector('.register-summary-table thead th').getBoundingClientRect().top,page:document.querySelector('main.page').getBoundingClientRect().top,scroll:document.querySelector('main.page').scrollTop,ancestors:[...document.querySelectorAll('.register-summary-frame,.register-summary-table,main.page,.workspace-content')].map(el=>({name:el.className,overflow:getComputedStyle(el).overflow,top:el.getBoundingClientRect().top,height:el.getBoundingClientRect().height}))})));await screenshot('summary-sticky-diagnostic');throw Error('Summary headings are not sticky to the page');}await main.evaluate(el=>el.scrollTop=el.scrollHeight);}
+   await screenshot('single-scroll-'+kind+'-'+viewport.width);
+   await records.last().getByRole('button',{name:new RegExp('^View details for ')}).click();await page.getByRole('dialog',{name:new RegExp('^'+(kind==='petition'?'Petition':'Recovery')+' details')}).waitFor();await assertFits('Full details '+route+' '+viewport.width);await closeDialog();
+   if (kind === 'recovery') {
+    const openRowDialog = async (button, title) => {
+      await records.last().getByRole('button', { name: button, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: title, exact: true });
+      await dialog.waitFor();
+      await assertFits(title + ' ' + viewport.width);
+      const fits = await dialog.evaluate(el => {
+        const body = el.querySelector('.dialog-body');
+        return el.scrollWidth <= el.clientWidth + 1 && body.scrollWidth <= body.clientWidth + 1;
+      });
+      if (!fits) throw Error(title + ' has horizontal dialog overflow at ' + viewport.width);
+      return dialog;
+    };
+    const payments = await openRowDialog('Payments', 'Payments');
+    await payments.getByRole('button', { name: 'Add payment', exact: true }).click();
+    await payments.getByRole('button', { name: /Remove payment/ }).last().scrollIntoViewIfNeeded();
+    await assertFits('Payment editor ' + viewport.width);
+    await closeDialog();
+    const status = await openRowDialog('Change status', 'Change recovery status');
+    const statusChoice = status.getByRole('combobox');
+    await statusChoice.selectOption(await statusChoice.inputValue() === 'partial' ? 'settled' : 'partial');
+    await status.getByRole('button', { name: 'Review status change' }).click();
+    await status.getByRole('heading', { name: 'Confirm the new status' }).waitFor();
+    await assertFits('Status confirmation ' + viewport.width);
+    await closeDialog();
+    const edit = await openRowDialog('Edit', 'Edit recovery');
+    await edit.getByRole('button', { name: 'Add custom field', exact: true }).click();
+    const field = edit.getByRole('textbox', { name: 'Field name' });
+    await field.fill('Office reference');
+    if (viewport.width <= 430 && await field.evaluate(el => parseFloat(getComputedStyle(el).fontSize)) < 16) throw Error('Recovery input font is too small');
+    await assertFits('Custom field editor ' + viewport.width);
+    await closeDialog();
+   }
+   if(viewport.width===1440){
+    await page.emulateMedia({media:'print'});const print=await page.evaluate(()=>({full:getComputedStyle(document.querySelector('.register-print-table')).display!=='none',summary:getComputedStyle(document.querySelector('.register-summary-frame')).display,rows:document.querySelectorAll('.register-print-table tbody tr').length,fees:[...document.querySelectorAll('.register-print-table .recovery-internal')].every(el=>getComputedStyle(el).display==='none')}));
+    if(!print.full||print.summary!=='none'||print.rows!==7||(route==='/recoveries'&&!print.fees))throw Error('Complete client print table regressed '+JSON.stringify(print));
+    const file=path.join(output,'browser-print-'+kind+'.pdf');await page.pdf({path:file,preferCSSPageSize:true,printBackground:true});const text=(await extractedPdf(file)).replace(/\s+/g,' ');if(!text.includes(kind==='petition'?'Example Trading Ltd 7':'Fictional Supply House 7'))throw Error('Final record missing from browser print');await page.emulateMedia({media:'screen'});
+   }
+   console.log('Single-scroll, final actions, details and shell passed '+route+' '+viewport.width+'x'+viewport.height+' '+previewTheme);
+  }
+ }
+ if(errors.length)throw Error(errors.join(' | '));return;
+}
+function innerHeightSafe(viewport){return viewport.height-220;}
 if(process.argv.includes('--register-themes')){
  for(const [theme,width,scheme] of [['dark',320,'dark'],['light',768,'light'],['system',1440,'dark']]){
   previewTheme=theme;await page.setViewportSize({width,height:900});await page.emulateMedia({colorScheme:scheme});
@@ -255,6 +343,41 @@ if(process.argv.includes('--badge-fixed')){
   }
   console.log('Fixed clickable actions above badge passed '+viewport.width+'x'+viewport.height);
  }
+ return;
+}
+if (process.argv.includes('--bill-cards')) {
+ for (const [width, height, theme] of [
+  [320,852,'light'], [375,852,'dark'], [430,932,'system'], [768,1024,'light'],
+  [844,390,'dark'], [1024,768,'system'], [1280,900,'dark'], [1440,900,'light'],
+ ]) {
+  previewTheme=theme;
+  await page.setViewportSize({width,height});
+  await page.goto(base+'/dashboard',{waitUntil:'networkidle'});
+  const card=page.locator('.document-card').first();
+  await card.getByText('INR 48,200.00',{exact:true}).waitFor();
+  for (const view of ['Grid','List']) {
+   await page.getByRole('button',{name:view+' view',exact:true}).click();
+   await page.locator('.document-cards.'+view.toLowerCase()).waitFor();
+   await assertFits(view+' bill card '+width);
+   const failures=await card.evaluate(el=>{
+    const bounds=el.getBoundingClientRect();
+    return [...el.querySelectorAll('.card-actions a,.card-actions button')].filter(control=>{
+     const box=control.getBoundingClientRect();
+     return box.width<44||box.height<44||box.left<bounds.left||box.right>bounds.right||control.scrollWidth>control.clientWidth+1;
+    }).map(control=>control.textContent.trim());
+   });
+   if(failures.length) throw Error(view+' bill card '+width+' has undersized or clipped actions: '+failures.join(', '));
+   if ((width===320||width===1440) && view==='Grid') {
+    await card.scrollIntoViewIfNeeded();
+    await screenshot('bill-card-'+width);
+    await card.getByRole('button',{name:/^Move to Trash:/}).click();
+    await page.getByRole('alertdialog',{name:'Move bill to Trash'}).waitFor();
+    await closeDialog();
+   }
+  }
+  console.log('Bill card and list views passed '+width+'x'+height+' '+theme);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
  return;
 }
 if(process.argv.includes('--filter-layout')){

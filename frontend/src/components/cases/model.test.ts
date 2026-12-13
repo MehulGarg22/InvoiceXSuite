@@ -1,5 +1,5 @@
 import sample from './case-parity.json';
-import { caseInputSchema, caseSchema, csvFor, filterCases, inr, totalFor, type CaseFilters } from './model';
+import { caseInputSchema, caseSchema, csvFor, filterCases, petitionFields, inr, totalFor, type CaseFilters } from './model';
 const row = caseSchema.parse(sample);
 const filters: CaseFilters = { query: '', client: '__ALL__', court: '', district: '', stage: '', priority: false, sort: 'serial' };
 test('strict case contract preserves backend fixture and computes Indian money exactly', () => {
@@ -24,4 +24,14 @@ test('CSV quotes fields, preserves amounts and neutralizes spreadsheet formulas'
 test('an empty Client is a deliberate no-selection state and All Clients is explicit', () => {
   expect(filterCases([row], { ...filters, client: '' })).toEqual([]);
   expect(filterCases([row], { ...filters, client: '__ALL__' })).toEqual([row]);
+});
+
+test('shared fields appear on older records, follow renames, and preserve removed values', () => {
+  const definitions = [{ id: 'judge', label: 'Presiding judge' }, { id: 'bench', label: 'Bench' }];
+  const saved = caseSchema.parse({ ...row, universalFieldValues: [{ id: 'judge', label: 'Judge', value: 'Example Judge' }] });
+  expect(petitionFields(row, definitions).active).toEqual(definitions.map(field => ({ ...field, value: '' })));
+  expect(petitionFields(saved, definitions).active[0]).toEqual({ ...definitions[0], value: 'Example Judge' });
+  expect(petitionFields(saved, []).retired).toEqual(saved.universalFieldValues);
+  expect(filterCases([saved], { ...filters, client: '__ALL__', query: 'presiding judge' }, definitions)).toEqual([saved]);
+  expect(filterCases([saved], { ...filters, client: '__ALL__', query: 'example judge' }, [])).toEqual([saved]);
 });

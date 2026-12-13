@@ -8,10 +8,21 @@ const money = z.string().regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/);
 const totalMoney = z.string().regex(/^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$/);
 export const stages = ['filing', 'notice', 'hearing', 'publication', 'arbitration', 'settled', 'closed'] as const;
 export const hearingSchema = z.strictObject({ id: identifier, date: z.string().date(), note: bounded(4000).default('') });
+export const maxCaseCustomFields = 12;
+export const maxSavedUniversalFields = 100;
+export const customFieldSchema = z.strictObject({
+  id: identifier,
+  label: z.string().trim().min(1, 'Enter a field name.').max(60),
+  value: z.string().trim().max(500),
+});
 export const caseInputSchema = z.strictObject({
   schemaVersion: z.literal(1).default(1), id: identifier, serialNo: z.number().int().min(1).max(1000000).default(1),
   courtName: name.default('MSME'), clientName: name, oppositeParty: name, district: bounded(300).default(''),
   filingDate: z.string().date().nullable().default(null), noticeNumber: bounded(300).default(''), noticeDate: z.string().date().nullable().default(null),
+  customFields: customFieldSchema.array().max(maxCaseCustomFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Custom field IDs must be unique.').optional(),
+  universalFieldValues: customFieldSchema.array().max(maxSavedUniversalFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Shared field IDs must be unique.').optional(),
   hearings: hearingSchema.array().max(100).default([]).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Hearing IDs must be unique.'),
   arbitrationNotes: bounded(4000).default(''), principal: money.default('0'), interest: money.default('0'), totalOverride: money.nullable().default(null),
   recoveredAmount: money.default('0'), stage: z.enum(stages).default('filing'), highlighted: z.boolean().default(false), notes: bounded(4000).default(''),

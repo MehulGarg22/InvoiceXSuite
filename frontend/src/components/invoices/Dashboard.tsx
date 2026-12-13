@@ -7,7 +7,7 @@ import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowUpRight, Copy, Download, FilePlus, History, LayoutGrid, List, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { defaultTemplate, newDraft, recipientSchema, templateIds, type Invoice, type TemplateId } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
@@ -24,6 +24,12 @@ const filters = [
 type Filter = (typeof filters)[number]['value'];
 type Sort = 'modified' | 'created' | 'issueDate' | 'total' | 'name' | 'company' | 'issueDateOldest';
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const billNumberFormat = new Intl.NumberFormat('en-IN');
+function formatBillAmount(amount: bigint, currency: string) {
+  const [whole, fraction] = decimalAmount(amount < 0n ? -amount : amount).split('.');
+  return currency + ' ' + (amount < 0n ? '-' : '') + billNumberFormat.format(BigInt(whole)) + '.' + fraction;
+}
+
 function matches(record: Invoice, query: string) {
   const { metadata, issuer, recipient, lineItems, notes } = record.snapshot;
   const date = metadata.issueDate;
@@ -215,28 +221,51 @@ export function Dashboard() {
                 if (key === 'h') navigate('/invoices/' + item.id + '?dialog=history');
                 if (key === 'x') navigate('/invoices/' + item.id + '?dialog=export');
               }}>
-              <div className="document-heading"><span className="document-glyph" aria-hidden="true"><FileText size={21} /></span><Link to={'/invoices/' + item.id}>{item.name}</Link><Status value={metadata.status} /></div>
-              {recipientLabel ? <p className="document-company">{recipientLabel}</p> : <p className="muted">No client added. <Link to={'/invoices/' + item.id} title="Open this bill and add a client name or organization in Recipient">Add client details</Link></p>}
-              {organization && contact && companyKey(organization) !== companyKey(contact) && <p className="muted">Contact: {contact}</p>}
+              <div className="document-identity">
+                <div className="document-heading"><span className="document-glyph" aria-hidden="true"><FileText size={21} /></span><Link to={'/invoices/' + item.id}>{item.name}</Link><Status value={metadata.status} /></div>
+                {recipientLabel ? <p className="document-company">{recipientLabel}</p> : <p className="muted">No client added. <Link to={'/invoices/' + item.id} title="Open this bill and add a client name or organization in Recipient">Add client details</Link></p>}
+                {organization && contact && companyKey(organization) !== companyKey(contact) && <p className="muted">Contact: {contact}</p>}
+              </div>
               <dl>
                 <div><dt>Number</dt><dd>{metadata.invoiceNumber || metadata.number || '—'}</dd></div>
                 <div><dt>Bill date</dt><dd className="numeric">{formatDate(metadata.issueDate)}</dd></div>
-                <div><dt>Total</dt><dd className="numeric">{sum === null ? '—' : metadata.currency + ' ' + decimalAmount(sum)}</dd></div>
+                <div><dt>Total</dt><dd className="numeric">{sum === null ? '—' : formatBillAmount(sum, metadata.currency)}</dd></div>
               </dl>
-              <div className="actions card-actions">
-                {clients.some(client => client.key === companyKey(clientName(item.snapshot.recipient))) && <button disabled={busy} aria-label={'New bill for client ' + clientName(item.snapshot.recipient)} onClick={() => {
-                  setInitialClient(companyKey(clientName(item.snapshot.recipient))); setDialog('new');
-                }}><FilePlus size={15} />New bill for client</button>}
-                <Link to={'/invoices/' + item.id} title="Open document (Enter when the card is focused)">Open</Link>
-                <Link title="Export (X when the card is focused)" to={'/invoices/' + item.id + '?dialog=export'}><Download size={15} />Quick export</Link>
-                <Link title="History (H when the card is focused)" to={'/invoices/' + item.id + '?dialog=history'}><History size={15} />History</Link>
-                <button disabled={busy} title="Duplicate (D when the card is focused)" aria-label={'Duplicate ' + item.name} onClick={() =>
-                  void run(async () => navigate('/invoices/' + (await invoices.duplicate(item.id)).id))}><Copy size={15} />Duplicate</button>
-                <button disabled={busy} title="Archive or unarchive (A when the card is focused)" aria-label={(item.archived ? 'Unarchive ' : 'Archive ') + item.name} onClick={() =>
-                  void run(() => toggleArchive(item))}>{item.archived ? 'Unarchive' : 'Archive'}</button>
-                <button disabled={busy} aria-label={'Change status for ' + item.name} title="Change status (S when the card is focused)"
-                  onClick={() => openStatus(item)}><SlidersHorizontal size={15} />Status</button>
-                <button className="danger" disabled={busy} aria-label={'Delete ' + item.name} title="Delete (Delete when the card is focused)" onClick={() => { setFailure(''); setDeleteTarget(item); }}><Trash2 size={15} />Delete</button>
+              <div className="card-actions">
+                <div className="card-primary-actions">
+                  <Link className="card-open" to={'/invoices/' + item.id} title="Open document (Enter when the card is focused)">
+                    <ArrowUpRight size={16} aria-hidden="true" /><span>Open</span>
+                  </Link>
+                  <Link title="Export (X when the card is focused)" to={'/invoices/' + item.id + '?dialog=export'}>
+                    <Download size={16} aria-hidden="true" /><span>Quick export</span>
+                  </Link>
+                </div>
+                <div className="card-secondary-actions">
+                  {clients.some(client => client.key === companyKey(clientName(recipient))) && <button disabled={busy}
+                    aria-label={'New bill for client ' + clientName(recipient)} onClick={() => {
+                      setInitialClient(companyKey(clientName(recipient))); setDialog('new');
+                    }}><FilePlus size={16} aria-hidden="true" /><span>New bill for client</span></button>}
+                  <Link title="History (H when the card is focused)" to={'/invoices/' + item.id + '?dialog=history'}>
+                    <History size={16} aria-hidden="true" /><span>History</span>
+                  </Link>
+                  <button disabled={busy} aria-label={'Change status for ' + item.name}
+                    title="Change status (S when the card is focused)" onClick={() => openStatus(item)}>
+                    <SlidersHorizontal size={16} aria-hidden="true" /><span>Change status</span>
+                  </button>
+                  <button disabled={busy} title="Duplicate (D when the card is focused)" aria-label={'Duplicate ' + item.name}
+                    onClick={() => void run(async () => navigate('/invoices/' + (await invoices.duplicate(item.id)).id))}>
+                    <Copy size={16} aria-hidden="true" /><span>Duplicate</span>
+                  </button>
+                  <button disabled={busy} title="Archive or unarchive (A when the card is focused)" aria-label={(item.archived ? 'Unarchive ' : 'Archive ') + item.name}
+                    onClick={() => void run(() => toggleArchive(item))}>
+                    {item.archived ? <ArchiveRestore size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />}
+                    <span>{item.archived ? 'Unarchive' : 'Archive'}</span>
+                  </button>
+                  <button className="danger" disabled={busy} aria-label={'Move to Trash: ' + item.name}
+                    title="Move to Trash (Delete when the card is focused)" onClick={() => { setFailure(''); setDeleteTarget(item); }}>
+                    <Trash2 size={16} aria-hidden="true" /><span>Move to Trash</span>
+                  </button>
+                </div>
               </div>
             </li>;
           })}

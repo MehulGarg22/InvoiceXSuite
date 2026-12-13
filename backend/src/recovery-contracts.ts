@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { asScaled, id } from './contracts';
 import { decimalAmount } from './amounts';
-import { inr as positiveInr } from './case-contracts';
+import { customFieldSchema, inr as positiveInr, maxCaseCustomFields, maxSavedUniversalFields } from './case-contracts';
 export { allClients } from './case-contracts';
 export const inr = (value: bigint) => (value < 0n ? '-' : '') + positiveInr(value < 0n ? -value : value);
 const signedDecimal = (value: bigint) => (value < 0n ? '-' : '') + decimalAmount(value < 0n ? -value : value);
@@ -20,6 +20,10 @@ export const installmentSchema = z.strictObject({ id: identifier, recoveryDate: 
 export const recoveryInputSchema = z.strictObject({ schemaVersion: z.literal(1).default(1), id: identifier.refine(s => s !== 'backup', 'Choose a different record ID.'),
   serialNo: z.number().int().min(1).max(1000000).default(1), clientName: name, partyName: name, district: bounded(300).default(''),
   petitionDate: day.nullable().default(null), dueAmount: money.default('0'), linkedCaseId: identifier.nullable().default(null),
+  customFields: customFieldSchema.array().max(maxCaseCustomFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Custom field IDs must be unique.').optional(),
+  universalFieldValues: customFieldSchema.array().max(maxSavedUniversalFields)
+    .refine(fields => new Set(fields.map(field => field.id)).size === fields.length, 'Shared field IDs must be unique.').optional(),
   recoveries: installmentSchema.array().max(1000).default([]).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Payment rows must have different IDs.'),
   feePercent: z.string().regex(/^(0|[1-9][0-9]?|100)(\.[0-9]{1,2})?$/).refine(s => Number(s) <= 100, 'Enter a fee from 0 to 100 percent.').default('10'),
   feeOverride: totalMoney.nullable().default(null), lessPartPayment: money.default('0'), feeSettled: z.boolean().default(false),

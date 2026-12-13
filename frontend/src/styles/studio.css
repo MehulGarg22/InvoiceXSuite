@@ -168,7 +168,6 @@
 
 @media screen {
  .workspace .document-heading a { color:var(--text); }
- .workspace .card-actions a { color:var(--accent); }
  .workspace .home-link { color:var(--muted); }
  .workspace button.danger:hover:not(:disabled) { background:var(--error-bg); color:var(--error); border-color:var(--error); }
  .viewer-workspace:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
@@ -447,4 +446,238 @@
 @media screen and (max-width:480px) {
  .register-letterhead-options {gap:.4rem;align-items:stretch;}
  .register-letterhead-options .check {flex:1 1 0;min-width:44px;flex-direction:column;justify-content:flex-start;text-align:center;white-space:normal;gap:.3rem;}
+}
+
+/* Registers have one vertical scroll owner: the workspace page. */
+@media screen {
+ .workspace :is(.case-register,.recovery-register) {--register-top-inset:.8rem;padding-block-start:var(--register-top-inset);}
+ .case-table-scroll,.recovery-table-scroll {max-height:none;overflow:visible;}
+ .register-summary-frame {min-width:0;max-width:100%;border:1px solid var(--line);border-radius:14px;background:var(--surface);}
+ .register-summary-heading {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem;border-bottom:1px solid var(--line);}
+ .register-summary-heading h2 {font-size:1.05rem;}
+ .register-summary-heading p,.register-summary-heading>span {color:var(--muted);font-size:.85rem;margin-top:.2rem;}
+ .register-summary-table {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:.88rem;}
+ .register-summary-table .register-number-column {width:4rem;}
+ .register-summary-table .register-select-column {width:52px;}
+ .register-summary-table :is(th,td) {padding:.85rem .65rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere;}
+ .register-summary-table thead th {position:sticky;top:calc(-1 * var(--register-top-inset));padding-block:.4rem;vertical-align:middle;z-index:3;background:var(--subtle);color:var(--muted);font-size:.8rem;box-shadow:0 1px 0 var(--line);}
+ .register-summary-table thead th:first-child {border-start-start-radius:10px;}
+ .register-summary-table thead th:last-child {border-start-end-radius:10px;}
+ .register-summary-table tbody tr:nth-child(even)>* {background:var(--subtle);}
+ .register-summary-table tbody tr:is(:hover,:focus-within)>* {background:color-mix(in srgb,var(--info) 5%,var(--surface));}
+ .register-summary-table tbody tr:last-child>* {border-bottom:0;}
+ .register-summary-table .register-row-selection {padding-inline:4px;}
+ .register-row-number {font-variant-numeric:tabular-nums;color:var(--muted);}
+ .register-priority {display:block;color:var(--accent);}
+ .register-parties {font-weight:400;}
+ .register-parties strong {display:block;font-size:.95rem;line-height:1.5;color:var(--text);}
+ .register-client,.register-context,.register-versus {display:block;color:var(--muted);font-size:.82rem;line-height:1.5;}
+ .register-versus {font-size:.72rem;margin-block:.2rem;}
+ .register-context {margin-top:.35rem;}
+ .register-key-values {display:grid;gap:.5rem;margin:0;font-variant-numeric:tabular-nums;}
+ .register-key-values>div {min-width:0;}
+ .register-key-values dt {color:var(--muted);font-size:.78rem;}
+ .register-key-values dd {margin:0;color:var(--text);}
+ .register-amounts>div {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.4rem;align-items:baseline;}
+ .register-amounts dd {text-align:right;font-weight:600;}
+ .register-last-payment {display:flex;flex-direction:column;gap:.4rem;font-variant-numeric:tabular-nums;}
+ .register-last-payment small {color:var(--muted);}
+ .register-summary-actions .register-detail-button {display:flex;width:100%;margin-top:.5rem;}
+ .register-summary-actions .recovery-row-actions {min-width:0;gap:.4rem;margin-top:.4rem;}
+ .register-detail-button {min-height:44px;}
+ .register-detail-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem;margin:0;}
+ .register-detail-grid dt {font-size:.85rem;color:var(--muted);}
+ .register-detail-grid dd {margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+ .register-detail-parties p {color:var(--muted);}
+ .register-note {white-space:pre-wrap;overflow-wrap:anywhere;}
+ .register-detail-history {display:grid;gap:.75rem;}
+ .register-detail-history .case-order {display:block;white-space:pre-wrap;}
+ .register-details-dialog .recovery-history>li {grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;}
+ .register-details-dialog :is(.recovery-particulars,.recovery-excluded) {white-space:pre-wrap;}
+ .register-office-details summary {min-height:44px;cursor:pointer;padding:.65rem 0;}
+ .register-details-dialog .dialog-body :is(section,dl) {min-width:0;}
+ /* Import previews grow in their dialog body rather than introducing a second vertical scroller. */
+ .dialog .table-scroll {max-height:none;}
+}
+@media screen and (max-width:1100px) {
+ .register-summary-frame {display:none;}
+ .case-mobile-cards,.recovery-mobile-cards {display:grid;list-style:none;padding:0;margin:0;gap:1rem;}
+}
+@media screen and (min-width:1101px) {.case-mobile-cards,.recovery-mobile-cards {display:none;}}
+@media screen and (max-width:600px) {
+ .register-details-dialog .recovery-history>li {grid-template-columns:minmax(0,1fr) auto;}
+ .register-details-dialog .recovery-history>li>span:nth-child(2) {grid-column:1 / -1;grid-row:2;}
+}
+@media print {
+ .register-summary-frame,.register-detail-button {display:none!important;}
+ .register-print-table {display:block!important;overflow:visible!important;max-height:none!important;}
+ .register-print-table :is(.case-table-scroll,.recovery-table-scroll) {overflow:visible!important;max-height:none!important;}
+}
+
+@media screen {
+ .register-details-dialog .recovery-history>li>* {grid-column:auto;grid-row:auto;align-self:start;}
+}
+@media screen and (max-width:600px) {
+ .register-details-dialog .recovery-history>li>span:nth-child(2) {grid-column:1 / -1;grid-row:2;}
+ .register-details-dialog .recovery-history>li>span:last-child {grid-column:2;grid-row:1;}
+}
+
+@media print {
+ .register-details-dialog,.register-details-dialog::backdrop {display:none!important;}
+ .register-print-table .case-table tr {break-inside:auto;page-break-inside:auto;}
+ .register-print-table .case-table .case-order {white-space:pre-wrap;overflow-wrap:anywhere;}
+}
+
+@media screen {.dialog .compare-row pre {max-height:none;overflow:visible;}}
+
+@media screen {
+ .workspace :is(.case-register,.recovery-register) :is(button,input:not([type='checkbox']),select,summary) {min-height:44px;}
+ .workspace :is(.case-register,.recovery-register) button {min-width:44px;}
+}
+
+@media screen and (max-height:500px) and (min-width:480px) and (max-width:1100px) {
+ .case-mobile-cards .case-row-actions {grid-template-columns:repeat(5,minmax(0,1fr));padding-top:.4rem;}
+ .case-mobile-cards .case-row-actions>button {min-height:44px;}
+ .case-mobile-cards .case-row-actions>button.danger {grid-column:auto;}
+ .recovery-mobile-cards .recovery-row-actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+:is(.case-form button.hearing-remove,.recovery-form button.payment-remove) {background:var(--error-bg);border-color:var(--error);color:var(--error);min-height:44px;}
+:is(.case-form button.hearing-add,.recovery-form button.payment-add) {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--ok);
+  min-height: 44px;
+}
+:is(.case-form button.hearing-add,.recovery-form button.payment-add):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ok-bg) 90%, var(--ok));
+}
+
+/* Petition brief. The existing dialog body remains the scroll container. */
+@media screen {
+ .petition-detail {width:min(900px,calc(100vw - 1.5rem));}
+ .petition-detail .dialog-heading {padding:.65rem clamp(.875rem,3vw,1.5rem);}
+ .petition-detail .dialog-heading h2 {font-size:1rem;line-height:1.4;}
+ .petition-detail .dialog-heading button {width:44px;height:44px;padding:0;}
+ .petition-detail .dialog-body {padding:0;}
+ .petition-detail-content {min-width:0;padding-bottom:.5rem;}
+ .petition-detail-hero {
+   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:1rem 1.5rem;
+   padding:1.25rem clamp(.875rem,3vw,1.5rem);border-bottom:1px solid var(--line);
+   background:linear-gradient(105deg,var(--mark),var(--surface) 85%);
+ }
+ .petition-detail-status {grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:.5rem;}
+ .petition-detail-stage,.petition-detail-priority {
+   display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;
+   border-radius:999px;font-size:.8rem;font-weight:600;color:var(--info);background:var(--info-bg);
+ }
+ .petition-detail-stage {text-transform:capitalize;}
+ .petition-detail-stage:is([data-stage='settled'],[data-stage='closed']) {color:var(--ok);background:var(--ok-bg);}
+ .petition-detail-priority {background:var(--surface);border:1px solid var(--line);}
+ .petition-party {min-width:0;overflow-wrap:anywhere;}
+ .petition-party + .petition-party {padding-inline-start:1.25rem;border-inline-start:1px solid var(--border-strong);}
+ .petition-party p {margin-bottom:.3rem;color:var(--muted);font-size:.82rem;}
+ .petition-party strong {font-size:1rem;}
+ .petition-party h3 {font-size:clamp(1.12rem,2.5vw,1.45rem);line-height:1.3;}
+ .petition-overview {
+   display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+   align-items:start;gap:1.25rem;padding:1.25rem clamp(.875rem,3vw,1.5rem);
+ }
+ .petition-detail-section {min-width:0;}
+ .petition-detail-content > .petition-detail-section {
+   padding:1rem clamp(.875rem,3vw,1.5rem);border-top:1px solid var(--line);
+ }
+ .petition-section-heading {display:flex;align-items:center;gap:.5rem;margin-bottom:.7rem;}
+ .petition-section-heading svg {flex:none;color:var(--accent);}
+ .petition-section-heading h3 {font-size:1rem;line-height:1.4;}
+ .petition-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1rem;margin:0;}
+ .petition-facts > div {min-width:0;padding-top:.5rem;border-top:1px solid var(--line);}
+ .petition-facts dt {font-size:.8rem;color:var(--muted);margin-bottom:.2rem;overflow-wrap:anywhere;}
+ .petition-facts dd {margin:0;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums;}
+ .petition-claim {min-width:0;padding:.9rem 1rem;border-radius:12px;background:var(--subtle);border:1px solid var(--line);}
+ .petition-claim dl,.petition-claim dd {margin:0;font-variant-numeric:tabular-nums;}
+ .petition-claim-total {padding-bottom:.6rem;}
+ .petition-claim-total dt {font-size:.875rem;font-weight:600;}
+ .petition-claim-total dd {font-size:clamp(1.32rem,3vw,1.85rem);font-weight:700;color:var(--text);overflow-wrap:anywhere;}
+ .petition-claim-total dd > span[aria-hidden] {margin-inline-end:.15em;font-weight:500;}
+ .petition-claim-line {display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;padding:.4rem 0;border-top:1px solid var(--line);}
+ .petition-claim-line dt,.petition-amount-note {color:var(--muted);font-size:.85rem;}
+ .petition-claim-line dd {min-width:0;text-align:end;overflow-wrap:anywhere;font-weight:600;}
+ .petition-amount-note {margin-top:.4rem;}
+ .petition-hearing-timeline {list-style:none;padding:0;margin:0;border-inline-start:1px solid var(--line);}
+ .petition-hearing-timeline li {position:relative;padding:.1rem 0 .85rem 1rem;}
+ .petition-hearing-timeline li:last-child {padding-bottom:0;}
+ .petition-hearing-timeline li::before {
+   content:'';position:absolute;inset-inline-start:-4px;top:.55rem;width:7px;height:7px;
+   border-radius:50%;background:var(--accent);
+ }
+ .petition-hearing-date {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.25rem;font-weight:600;}
+ .petition-hearing-date span {font-size:.75rem;color:var(--info);background:var(--info-bg);padding:.1rem .4rem;border-radius:5px;}
+ .petition-hearing-timeline .register-note,.petition-notes .register-note {line-height:1.6;}
+ .petition-empty-state {font-size:.9rem;color:var(--muted);margin:0;}
+ .petition-notes {display:grid;gap:.75rem;}
+ .petition-notes h4 {margin:0 0 .25rem;font-size:.9rem;}
+}
+@media screen and (max-width:600px) {
+ .petition-detail-hero {grid-template-columns:minmax(0,1fr);gap:.75rem;}
+ .petition-party + .petition-party {padding:.65rem 0 0;border-inline-start:0;border-top:1px solid var(--line);}
+ .petition-overview {grid-template-columns:minmax(0,1fr);gap:1rem;}
+}
+
+@media screen {
+ :is(.case-register-selection,.recovery-register-selection) {padding:.35rem .85rem;}
+ :is(.case-register-selection,.recovery-register-selection) button {min-height:44px;}
+}
+@media print {:is(.case-register-selection,.recovery-register-selection) {display:none!important;}}
+
+@media screen {
+ .case-stage-review {padding:.85rem;background:var(--subtle);border-radius:10px;}
+ .case-stage-review h3 {margin-bottom:.4rem;}
+ .register-summary-actions .case-row-actions {
+   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin-top:.5rem;
+ }
+ .case-register .case-row-actions button {
+   min-width:44px;min-height:44px;padding:.4rem;gap:.3rem;font-size:.8rem;line-height:1.25;
+ }
+ .case-register .case-row-actions svg {flex:none;}
+ .register-summary-actions .case-row-actions .danger {grid-column:1 / -1;}
+ .case-mobile-card > .register-detail-button {margin-top:.65rem;}
+}
+
+@media screen {
+ :is(.petition-row-tools,.recovery-register-row-tools) {display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.55rem;}
+ :is(.petition-row-tools,.recovery-register-row-tools) button {min-height:44px;min-width:44px;padding:.35rem .55rem;font-size:.85rem;}
+ :is(.petition-row-tools,.recovery-register-row-tools) button svg {flex:none;}
+ .register-summary-actions :is(.petition-row-tools,.recovery-register-row-tools) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+ .register-summary-actions :is(.petition-row-tools,.recovery-register-row-tools) button {padding-inline:.35rem;gap:.3rem;white-space:normal;line-height:1.25;}
+ .register-summary-actions :is(.petition-row-tools,.recovery-register-row-tools) .danger {grid-column:1 / -1;}
+ .universal-field-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.5rem;}
+ .universal-field-row button {min-width:44px;min-height:44px;}
+ .universal-fields-dialog .notice {display:grid;}
+}
+@media screen and (max-width:480px) {
+ .universal-field-row {grid-template-columns:minmax(0,1fr);}
+ .universal-fields-dialog input,.case-form input:not([type=checkbox]) {font-size:16px;}
+}
+@media print {:is(.petition-row-tools,.recovery-register-row-tools) {display:none!important;}}
+
+@media screen {
+ .recovery-form [hidden] {display:none;}
+ .recovery-form input:not([type=checkbox]),.recovery-form select {min-height:44px;}
+ .recovery-register-row-tools,.recovery-detail {font-variant-numeric:tabular-nums;}
+ .recovery-amount-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.65rem;margin:0;}
+ .recovery-amount-cards > div {min-width:0;padding:.7rem .8rem;border-radius:10px;border:1px solid var(--line);background:var(--subtle);}
+ .recovery-amount-cards > div:nth-child(2) {background:var(--ok-bg);color:var(--ok);}
+ .recovery-amount-cards dt {font-size:.83rem;}
+ .recovery-amount-cards dd {font-size:1.125rem;font-weight:700;overflow-wrap:anywhere;margin:.2rem 0 0;}
+ .recovery-detail .register-office-details {margin:.5rem clamp(.875rem,3vw,1.5rem) 1rem;padding:0 .8rem;border:1px solid var(--line);border-radius:10px;background:var(--subtle);}
+ .recovery-detail .register-office-details summary {font-weight:600;}
+ .recovery-detail .register-office-details summary svg {vertical-align:middle;margin-inline:.3rem;}
+ .recovery-detail .register-office-details dl {padding-bottom:.8rem;}
+ .recovery-detail .recovery-history {border-inline-start:1px solid var(--line);padding-inline-start:.9rem;}
+ .recovery-detail .recovery-history li {position:relative;}
+ .recovery-detail .recovery-history li::before {content:'';position:absolute;inset-inline-start:-1.12rem;top:.5em;width:.4rem;height:.4rem;border-radius:50%;background:var(--accent);}
+}
+@media screen and (max-width:480px) {
+ .recovery-amount-cards {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
