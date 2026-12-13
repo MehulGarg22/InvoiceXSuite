@@ -54,13 +54,6 @@ Resources:
       KeySchema:
         - {AttributeName: PK, KeyType: HASH}
         - {AttributeName: SK, KeyType: RANGE}
-  MsmepetitionsCommon:
-    Type: AWS::Serverless::LayerVersion
-    Properties:
-      LayerName: !Sub 'msmepetitions-common-${Suffix}'
-      ContentUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-common-linux-x86_64.zip
-      CompatibleRuntimes: [python3.13]
-      CompatibleArchitectures: [x86_64]
   MsmepetitionsLog:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -126,12 +119,13 @@ Resources:
   MsmepetitionsApi:
     Type: AWS::Serverless::Api
     Properties:
+      MergeDefinitions: true
+      DefinitionBody: {"swagger":"2.0","info":{"title":"NyayDesk","version":"1.0"},"paths":{"/api/msmepetitions/cases":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MsmepetitionsCases.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MsmepetitionsCases.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesPostFunction.Arn}/invocations"}}}},"/api/msmepetitions/cases/{case_id}":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesGetFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesGetFunction.Arn}/invocations"}}},"put":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesUpdateFunction.Arn}/invocations"}}},"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesDeleteFunction.Arn}/invocations"}}}},"/api/msmepetitions/backup":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesBackupFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesBackupFunction.Arn}/invocations"}}}},"/api/msmepetitions/backup/restore":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesRestoreFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskCasesRestoreFunction.Arn}/invocations"}}}},"/api/msmepetitions/recoveries":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MsmepetitionsRecovery.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MsmepetitionsRecovery.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesPostFunction.Arn}/invocations"}}}},"/api/msmepetitions/recoveries/{recovery_id}":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesGetFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesGetFunction.Arn}/invocations"}}},"put":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesUpdateFunction.Arn}/invocations"}}},"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesDeleteFunction.Arn}/invocations"}}}},"/api/msmepetitions/recoveries/backup":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesBackupFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesBackupFunction.Arn}/invocations"}}}},"/api/msmepetitions/recoveries/backup/restore":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CaseUsers":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesRestoreFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRecoveriesRestoreFunction.Arn}/invocations"}}}}}}
       Name: !Sub 'msmepetitions-api-${Suffix}'
       AlwaysDeploy: true
       StageName: prod
       EndpointConfiguration: REGIONAL
       Auth:
-        DefaultAuthorizer: CaseUsers
         AddDefaultAuthorizerToCorsPreflight: false
         Authorizers:
           CaseUsers:
@@ -195,13 +189,186 @@ Resources:
   MsmepetitionsCases:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub 'msmepetitions-cases-${Suffix}'
-      Runtime: python3.13
+      Runtime: nodejs24.x
       Architectures: [x86_64]
-      Handler: lambda_function.lambda_handler
-      CodeUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-cases-linux-x86_64.zip
-      Layers: [!Ref MsmepetitionsCommon]
+      Handler: index.handler
       Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-fetch/
+      FunctionName: !Sub 'msmepetitions-cases-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases'
+            Method: OPTIONS
+
+  NyayDeskCasesPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-post/
+      FunctionName: !Sub 'msmepetitions-cases-post-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases'
+            Method: POST
+
+  NyayDeskCasesGetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-get/
+      FunctionName: !Sub 'msmepetitions-cases-get-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases/{case_id}'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases/{case_id}'
+            Method: OPTIONS
+
+  NyayDeskCasesUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-update/
+      FunctionName: !Sub 'msmepetitions-cases-update-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases/{case_id}'
+            Method: PUT
+
+  NyayDeskCasesDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-delete/
+      FunctionName: !Sub 'msmepetitions-cases-delete-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/cases/{case_id}'
+            Method: DELETE
+
+  NyayDeskCasesBackupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-backup/
+      FunctionName: !Sub 'msmepetitions-cases-backup-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsLog
+      Environment:
+        Variables:
+          INVOICE_LEDGER_TABLE: !Ref MsmepetitionsTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/backup'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/backup'
+            Method: OPTIONS
+
+  NyayDeskCasesRestoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRole.Arn
+      CodeUri: ../backend/cases-restore/
+      FunctionName: !Sub 'msmepetitions-cases-restore-${Suffix}'
       Timeout: 25
       MemorySize: 384
       LoggingConfig:
@@ -212,69 +379,202 @@ Resources:
           INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
           INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
       Events:
-        List:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/cases, Method: GET}
-        Create:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/cases, Method: POST}
-        Get:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: GET}
-        Update:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: PUT}
-        Delete:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/cases/{case_id}', Method: DELETE}
-        Backup:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup, Method: GET}
-        Restore:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/backup/restore, Method: POST}
-        Preflight0:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/cases'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight1:
-          Type: Api
-          Properties:
-            RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/cases/{case_id}'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight2:
-          Type: Api
-          Properties:
-            RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/backup'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight3:
+            Path: '/api/msmepetitions/backup/restore'
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref MsmepetitionsApi
             Path: '/api/msmepetitions/backup/restore'
             Method: OPTIONS
-            Auth:
-              Authorizer: NONE
+
   MsmepetitionsRecovery:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub 'msmepetitions-recovery-${Suffix}'
-      Runtime: python3.13
+      Runtime: nodejs24.x
       Architectures: [x86_64]
-      Handler: lambda_function.lambda_handler
-      CodeUri: ../.invoice-ledger-artifacts/msmepetitions/msmepetitions-recovery-linux-x86_64.zip
-      Layers: [!Ref MsmepetitionsCommon]
+      Handler: index.handler
       Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-fetch/
+      FunctionName: !Sub 'msmepetitions-recovery-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries'
+            Method: OPTIONS
+
+  NyayDeskRecoveriesPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-post/
+      FunctionName: !Sub 'msmepetitions-recoveries-post-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries'
+            Method: POST
+
+  NyayDeskRecoveriesGetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-get/
+      FunctionName: !Sub 'msmepetitions-recoveries-get-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/{recovery_id}'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/{recovery_id}'
+            Method: OPTIONS
+
+  NyayDeskRecoveriesUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-update/
+      FunctionName: !Sub 'msmepetitions-recoveries-update-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/{recovery_id}'
+            Method: PUT
+
+  NyayDeskRecoveriesDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-delete/
+      FunctionName: !Sub 'msmepetitions-recoveries-delete-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/{recovery_id}'
+            Method: DELETE
+
+  NyayDeskRecoveriesBackupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-backup/
+      FunctionName: !Sub 'msmepetitions-recoveries-backup-${Suffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref MsmepetitionsRecoveryLog
+      Environment:
+        Variables:
+          MSME_RECOVERY_TABLE: !Ref MsmepetitionsRecoveryTable
+          INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
+          INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/backup'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref MsmepetitionsApi
+            Path: '/api/msmepetitions/recoveries/backup'
+            Method: OPTIONS
+
+  NyayDeskRecoveriesRestoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt MsmepetitionsRecoveryRole.Arn
+      CodeUri: ../backend/recoveries-restore/
+      FunctionName: !Sub 'msmepetitions-recoveries-restore-${Suffix}'
       Timeout: 25
       MemorySize: 384
       LoggingConfig:
@@ -285,59 +585,19 @@ Resources:
           INVOICE_LEDGER_CLIENT_ID: !Ref ExternalCognitoClientId
           INVOICE_LEDGER_ORIGIN: !Sub '${FrontendOrigin},${CloudFrontOrigin},http://localhost:3000'
       Events:
-        List:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries, Method: GET}
-        Create:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries, Method: POST}
-        Get:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: GET}
-        Update:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: PUT}
-        Delete:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: '/api/msmepetitions/recoveries/{recovery_id}', Method: DELETE}
-        Backup:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries/backup, Method: GET}
-        Restore:
-          Type: Api
-          Properties: {RestApiId: !Ref MsmepetitionsApi, Path: /api/msmepetitions/recoveries/backup/restore, Method: POST}
-        Preflight0:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/recoveries'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight1:
-          Type: Api
-          Properties:
-            RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/recoveries/{recovery_id}'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight2:
-          Type: Api
-          Properties:
-            RestApiId: !Ref MsmepetitionsApi
-            Path: '/api/msmepetitions/recoveries/backup'
-            Method: OPTIONS
-            Auth:
-              Authorizer: NONE
-        Preflight3:
+            Path: '/api/msmepetitions/recoveries/backup/restore'
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref MsmepetitionsApi
             Path: '/api/msmepetitions/recoveries/backup/restore'
             Method: OPTIONS
-            Auth:
-              Authorizer: NONE
+
 Outputs:
   MsmepetitionsApiUrl:
     Value: !Sub 'https://${MsmepetitionsApi}.execute-api.us-east-1.${AWS::URLSuffix}/prod'

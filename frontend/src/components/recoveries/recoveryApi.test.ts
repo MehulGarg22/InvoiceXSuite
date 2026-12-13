@@ -1,6 +1,6 @@
 import axios from 'axios';
 import sample from './recovery-parity.json';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 import { getSession } from '../loginAuth/auth';
 jest.mock('axios', () => ({ request: jest.fn() }));
 jest.mock('../loginAuth/auth', () => ({ getSession: jest.fn() }));

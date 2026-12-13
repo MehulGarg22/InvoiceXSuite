@@ -1,8 +1,15 @@
+import axios from 'axios';
+import { z } from 'zod';
+import { getSession } from '../components/loginAuth/auth';
+import { pageSchema, identifier } from '../models/invoice';
 // Endpoint paths stay in frontend/.env. Each operation uses a Cognito ID token.
 export function joinApiUrl(base: string, path: string) {
   return base.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
 }
 const operations = () => [
+  { method: 'GET', path: '/api/trash', configured: process.env.REACT_APP_TRASH_FETCH },
+  { method: 'POST', path: '/api/trash/{invoice_id}/restore', configured: process.env.REACT_APP_TRASH_RESTORE },
+  { method: 'DELETE', path: '/api/trash/{invoice_id}', configured: process.env.REACT_APP_TRASH_DELETE },
   { method: 'GET', path: '/api/session', configured: process.env.REACT_APP_SESSION_GET },
   { method: 'GET', path: '/api/invoices', configured: process.env.REACT_APP_INVOICES_FETCH },
   { method: 'POST', path: '/api/invoices', configured: process.env.REACT_APP_INVOICES_POST },
@@ -82,3 +89,69 @@ export function endpoint(base: string, method: string, path: string) {
   }
   throw new Error('Unknown API operation.');
 }
+
+export const development = false;
+const apiBase = () => (process.env.REACT_APP_BASE_URL ?? '').trim();
+const knownError: Record<number, string> = {
+  401: 'Sign in to continue.', 403: 'Access denied.', 404: 'That record was not found.',
+  409: 'This record changed. Reload and try again.', 413: 'The request exceeds the supported size.',
+  422: 'Check the values and try again.',
+};
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string, public readonly fields?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function api<T>(path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
+  if (!/^\/[a-z0-9]/i.test(path) || path.includes('\\')) throw new Error('Invalid InvoiceLedger API path.');
+  const base = apiBase();
+  if (!base) throw new Error('Configure the InvoiceLedger API URL.');
+  const headers: Record<string, string> = {};
+  if (!development) {
+    const token = (await getSession())?.getIdToken().getJwtToken();
+    if (!token) throw new ApiError(401, knownError[401]);
+    headers.Authorization = 'Bearer ' + token;
+  }
+  const response = await axios.request<T>({
+    url: endpoint(base, method, '/api' + path), method, headers, data, signal, timeout: 30_000, validateStatus: () => true,
+  });
+  if (response.status >= 200 && response.status < 300) return response.data;
+  const body = response.data as { detail?: unknown; fields?: unknown } | undefined;
+  const detail = typeof body?.detail === 'string' && body.detail ? body.detail : undefined;
+  throw new ApiError(response.status, detail ?? knownError[response.status] ?? 'The request failed.', body?.fields);
+}
+
+export const record = <S extends z.ZodType>(schema: S, path: string, method = 'GET', body?: unknown) =>
+  api<unknown>(path, method, body).then(value => schema.parse(value));
+
+export async function all<S extends z.ZodType>(schema: S, path: string) {
+  const result: z.output<S>[] = [];
+  let cursor: string | null = null;
+  const seen = new Set<string>();
+  do {
+    const suffix: string = cursor ? (path.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(cursor) : '';
+    const page: { items: z.output<S>[]; cursor: string | null } = await record(pageSchema(schema), path + suffix);
+    result.push(...page.items);
+    cursor = page.cursor;
+    if (cursor && seen.has(cursor)) throw new Error('Repeated pagination cursor.');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return result;
+}
+
+export function errorText(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    if (!issue) return 'Check the document values.';
+    const field = String(issue.path.at(-1) ?? 'document').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    return 'Check ' + field + '. ' + issue.message;
+  }
+  return error instanceof Error ? error.message : 'The request failed. Try again.';
+}
+export const pathId = (value: string) => identifier.parse(value);
+export const invoicePath = (invoiceId: string) => '/invoices/' + pathId(invoiceId);
+export const childPath = (invoiceId: string, type: 'exports' | 'originals' | 'revisions', child?: string) =>
+  invoicePath(invoiceId) + '/' + type + (child === undefined ? '' : '/' + pathId(child));

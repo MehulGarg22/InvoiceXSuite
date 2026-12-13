@@ -3,11 +3,11 @@ import sample from './recovery-parity.json';
 import petition from '../cases/case-parity.json';
 import { recoverySchema } from './model';
 import { RecoveryFormDialog } from './RecoveryFormDialog';
-import { recoveryApi } from './recoveryApi';
-import { caseApi } from '../cases/caseApi';
+import { recoveryApi } from '../../services/recoveryApi';
+import { caseApi } from '../../services/caseApi';
 jest.mock('../invoices/clientDirectory', () => ({ useSavedClients: () => ({ clients: [{ name: 'Example Client Ltd' }] }) }));
-jest.mock('../cases/caseApi', () => ({ caseApi: { list: jest.fn() } }));
-jest.mock('./recoveryApi', () => ({ recoveryApi: { create: jest.fn(), update: jest.fn() } }));
+jest.mock('../../services/caseApi', () => ({ caseApi: { list: jest.fn() } }));
+jest.mock('../../services/recoveryApi', () => ({ recoveryApi: { create: jest.fn(), update: jest.fn() } }));
 beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open',''); }; HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; });
 beforeEach(() => { (caseApi.list as jest.Mock).mockResolvedValue([petition]); });
 test('standalone recovery accepts an undated payment and an excluded returned cheque', async () => {

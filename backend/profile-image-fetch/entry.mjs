@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {profileImageFetch as operation} from '../src/profile.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/profile/image","key":"REACT_APP_PROFILE_IMAGE_FETCH","folder":"profile-image-fetch","status":200},'invoices',{dependencies:services});

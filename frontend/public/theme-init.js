@@ -1,0 +1,1 @@
+(function(){var preference='system';try{var stored=localStorage.getItem('nyaydesk:theme');if(stored==='light'||stored==='dark')preference=stored;}catch(error){}document.documentElement.dataset.theme=preference;})();

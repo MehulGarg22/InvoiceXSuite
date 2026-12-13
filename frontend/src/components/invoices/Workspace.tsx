@@ -1,3 +1,9 @@
+import {AccountProfile} from '../features/profile';
+import {StudioProvider} from '../features/theme';
+import {NavigationDrawer} from '../navbar/NavigationDrawer';
+import {Footer} from '../footer/footer';
+import {Disclosure,DisclosureButton,DisclosurePanel} from '@headlessui/react';
+import {LinearGradient} from 'react-text-gradients';
 import { NyayDeskMark } from './NyayDeskMark';
 import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { LoadingScreen } from './LoadingScreen';
@@ -16,18 +22,14 @@ export const templateNames: Record<TemplateId, string> = {
   'compact-freelance': 'Compact freelance invoice', 'detailed-ledger': 'Detailed ledger',
 };
 
-export function Footer() {
-  return <footer className="site-footer">
-    <span>NyayDesk</span><a href={(process.env.PUBLIC_URL || '') + '/invoice-ledger-third-party-notices.txt'}>Third-party notices</a>
-  </footer>;
-}
+export {Footer} from '../footer/footer';
 
 export function Screen({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="entry"><main className="entry-layout" id="main">
     <section className="entry-story" aria-label="About NyayDesk">
       <Link className="brand" to="/"><span className="brand-mark"><NyayDeskMark size={26} /></span>NyayDesk</Link>
       <div className="entry-intro"><p className="eyebrow">YOUR CHAMBER. IN ORDER.</p>
-        <h2>Less paperwork.<br />More clarity.</h2>
+        <h2>Less paperwork.<br /><LinearGradient gradient={['to right','#da5b9b, #6b96f4']} fallbackColor="#3158ce">More clarity.</LinearGradient></h2>
         <p>Bills, MSME petitions and recoveries, together in one clear chamber workspace.</p>
       </div>
       <div className="entry-feature-grid">
@@ -111,6 +113,8 @@ export function Workspace() {
     if (menuOpen) { setProfileFromMenu(true); setMenuOpen(false); }
     else setProfileOpen(true);
   };
+  const previousMenuOpen=useRef(false);
+  useEffect(()=>{if(previousMenuOpen.current&&!menuOpen)menuButton.current?.focus();previousMenuOpen.current=menuOpen;},[menuOpen]);
   const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
   const appearanceControls = <>
@@ -133,11 +137,11 @@ export function Workspace() {
         <Link className="sidebar-clients" to="/dashboard?action=clients" aria-haspopup="dialog"><UsersRound size={19} />Saved Company Clients</Link>
       </nav>
       <div className="sidebar-bottom">
-        <Link to="/dashboard?action=backup"><Archive size={18} /><span>Backup &amp; restore</span><ArrowUpRight size={15} /></Link>
+        <Link to="/dashboard?action=backup"><Archive size={18} /><span>Bill backups</span><ArrowUpRight size={15} /></Link>
         <p>Use Save in the editor to keep your latest changes.</p>
       </div>
   </>;
-  return <div className="workspace" data-theme={config.theme}>
+  return <StudioProvider preference={config.theme}><div className="workspace" data-theme={config.theme}>
     <a className="skip-link" href="#main" onClick={event => {
       const main = document.getElementById('main');
       if (main) { event.preventDefault(); main.focus(); main.scrollIntoView(); }
@@ -148,16 +152,16 @@ export function Workspace() {
       const bounds = event.target.getBoundingClientRect();
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setMenuOpen(false);
     }}>
-      {menuOpen && <Dialog title="Navigation menu" className="navigation-drawer" close={() => setMenuOpen(false)}>
+      {menuOpen && <NavigationDrawer close={() => setMenuOpen(false)}>
         <div className="navigation-drawer-links" onClick={event => {
           if (event.target instanceof Element && event.target.closest('a')) setMenuOpen(false);
         }}>{navigation}</div>
-        <section className="drawer-preferences" aria-labelledby="chamber-settings-heading">
-          <h3 id="chamber-settings-heading">Chamber Settings</h3>
-          {profileControl}{appearanceControls}
+        <Disclosure as="section" className="drawer-preferences" aria-label="Chamber Settings" defaultOpen>
+          <DisclosureButton className="chamber-settings-toggle"><span role="heading" aria-level={2}>Chamber Settings</span></DisclosureButton><DisclosurePanel className="stack">
+          <div className="actions"><AccountProfile/><span>My account</span></div>{profileControl}{appearanceControls}
           <Notice message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} />
-        </section>
-      </Dialog>}
+        </DisclosurePanel></Disclosure>
+      </NavigationDrawer>}
     </div>
     <div className="workspace-content">
       <header className="app-bar">
@@ -165,12 +169,12 @@ export function Workspace() {
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
         <Link className="brand mobile-brand" to="/dashboard"><NyayDeskMark size={23} />NyayDesk</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
-        <div className="app-tools" role="group" aria-label="Chamber utilities">{profileControl}{appearanceControls}</div>
+        <div className="app-tools" role="group" aria-label="Chamber utilities"><AccountProfile/>{profileControl}{appearanceControls}</div>
       </header>
       {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />
       <Footer />
       {profileOpen && <DefaultProfileDialog owner={owner} templates={templateNames} close={() => setProfileOpen(false)} />}
     </div>
-  </div>;
+  </div></StudioProvider>;
 }

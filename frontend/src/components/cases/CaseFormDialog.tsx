@@ -4,7 +4,7 @@ import { Dialog, Notice } from '../invoices/Controls';
 import { useSavedClients } from '../invoices/clientDirectory';
 import { errorText } from '../../services/api';
 import { caseInputSchema, freshCase, inputFor, inr, stages, totalFor, type CaseInput, type CaseRecord } from './model';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 
 export function CaseFormDialog({ owner, rows, record, quick = false, close, saved }: {
   owner: string; rows: CaseRecord[]; record?: CaseRecord; quick?: boolean; close: () => void; saved: (row: CaseRecord) => void;

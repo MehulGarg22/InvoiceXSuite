@@ -27,9 +27,8 @@ Mappings:
 
 Globals:
   Function:
-    Runtime: python3.13
-    Architectures: [x86_64]
-    Handler: lambda_function.lambda_handler
+    Runtime: nodejs24.x
+    Handler: index.handler
     Timeout: 12
     MemorySize: 384
     Environment:
@@ -105,6 +104,9 @@ Resources:
         Enabled: true
         Comment: !Sub 'invoice-ledger-frontend-${InvoiceLedgerSuffix}'
         DefaultRootObject: index.html
+        CustomErrorResponses:
+          - {ErrorCode: 403, ResponseCode: 200, ResponsePagePath: /index.html, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 404, ResponseCode: 200, ResponsePagePath: /index.html, ErrorCachingMinTTL: 0}
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_100
@@ -197,6 +199,9 @@ Resources:
     Properties:
       TableName: !Sub 'invoice-ledger-table-${InvoiceLedgerSuffix}'
       BillingMode: PAY_PER_REQUEST
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
       DeletionProtectionEnabled: true
       AttributeDefinitions:
         - AttributeName: PK
@@ -240,23 +245,16 @@ Resources:
                 Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !Sub 'arn:${AWS::Partition}:logs:us-east-1:${AWS::AccountId}:log-group:/aws/lambda/invoice-ledger-*'
 
-  InvoiceLedgerCommon:
-    Type: AWS::Serverless::LayerVersion
-    Properties:
-      LayerName: !Sub 'invoice-ledger-common-${InvoiceLedgerSuffix}'
-      ContentUri: ../.invoice-ledger-artifacts/layer/
-      CompatibleRuntimes: [python3.13]
-      CompatibleArchitectures: [x86_64]
-
   InvoiceLedgerApi:
     Type: AWS::Serverless::Api
     Properties:
+      MergeDefinitions: true
+      DefinitionBody: {"swagger":"2.0","info":{"title":"NyayDesk","version":"1.0"},"paths":{"/api/session":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerSessionFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerSessionFunction.Arn}/invocations"}}}},"/api/invoices":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerInvoicesFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerInvoicesFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesPostFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesGetFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesGetFunction.Arn}/invocations"}}},"put":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesUpdateFunction.Arn}/invocations"}}},"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerDeleteFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/duplicate":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesDuplicateFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesDuplicateFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/copy-sections":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesCopySectionsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskInvoicesCopySectionsFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/revisions":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerRevisionsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerRevisionsFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRevisionsPostFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/revisions/{revision_id}":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRevisionsGetFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRevisionsGetFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/revisions/{revision_id}/restore":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRevisionsRestoreFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskRevisionsRestoreFunction.Arn}/invocations"}}}},"/api/assets":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerAssetsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerAssetsFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsPresignedUrlFunction.Arn}/invocations"}}}},"/api/assets/{asset_id}/complete":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsCompleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsCompleteFunction.Arn}/invocations"}}}},"/api/assets/{asset_id}/download":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsDownloadFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsDownloadFunction.Arn}/invocations"}}}},"/api/assets/{asset_id}":{"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsDeleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskAssetsDeleteFunction.Arn}/invocations"}}}},"/api/presets":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerPresetsSettingsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerPresetsSettingsFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskPresetsPostFunction.Arn}/invocations"}}}},"/api/presets/{preset_id}":{"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskPresetsDeleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskPresetsDeleteFunction.Arn}/invocations"}}}},"/api/settings":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskSettingsGetFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskSettingsGetFunction.Arn}/invocations"}}},"put":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskSettingsPutFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/exports":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerExportsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerExportsFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsPresignedUrlFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/exports/{export_id}/complete":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsCompleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsCompleteFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/exports/{export_id}/download":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsDownloadFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsDownloadFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/exports/{export_id}":{"patch":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsRenameFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsRenameFunction.Arn}/invocations"}}},"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskExportsDeleteFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/originals":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerOriginalsFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerOriginalsFunction.Arn}/invocations"}}},"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsPresignedUrlFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/originals/{original_id}/complete":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsCompleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsCompleteFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/originals/{original_id}/download":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsDownloadFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsDownloadFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/originals/{original_id}":{"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsDeleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskOriginalsDeleteFunction.Arn}/invocations"}}}},"/api/import/text":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskImportTextFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskImportTextFunction.Arn}/invocations"}}}},"/api/import/file":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerImportFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerImportFunction.Arn}/invocations"}}}},"/api/invoices/{invoice_id}/import/{original_id}":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskImportAttachFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskImportAttachFunction.Arn}/invocations"}}}},"/api/backup/manifest":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerBackupMaintenanceFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerBackupMaintenanceFunction.Arn}/invocations"}}}},"/api/backup/{collection}":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupCollectionFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupCollectionFunction.Arn}/invocations"}}}},"/api/backup/stage":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupStageFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupStageFunction.Arn}/invocations"}}}},"/api/backup/restore":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupRestoreFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskBackupRestoreFunction.Arn}/invocations"}}}},"/api/maintenance/abandoned-uploads":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskMaintenanceAbandonedFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskMaintenanceAbandonedFunction.Arn}/invocations"}}}},"/api/maintenance/invoices/{invoice_id}":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskMaintenanceInvoiceFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskMaintenanceInvoiceFunction.Arn}/invocations"}}}},"/api/profile/image/presigned-url":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskProfileImagePresignedUrlFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskProfileImagePresignedUrlFunction.Arn}/invocations"}}}},"/api/profile/image":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskProfileImageFetchFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskProfileImageFetchFunction.Arn}/invocations"}}},"put":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${NyayDeskProfileImageSaveFunction.Arn}/invocations"}}}},"/api/trash":{"get":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashFetchFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashFetchFunction.Arn}/invocations"}}}},"/api/trash/{invoice_id}/restore":{"post":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashRestoreFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashRestoreFunction.Arn}/invocations"}}}},"/api/trash/{invoice_id}":{"delete":{"responses":{"200":{"description":"Success"}},"security":[{"CognitoUserPools":[]}],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashDeleteFunction.Arn}/invocations"}}},"options":{"responses":{"204":{"description":"Preflight"}},"security":[],"x-amazon-apigateway-integration":{"type":"aws_proxy","httpMethod":"POST","uri":{"Fn::Sub":"arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InvoiceLedgerTrashDeleteFunction.Arn}/invocations"}}}}}}
       Name: !Sub 'invoice-ledger-api-${InvoiceLedgerSuffix}'
       StageName: prod
       EndpointConfiguration: REGIONAL
       BinaryMediaTypes: [multipart/form-data]
       Auth:
-        DefaultAuthorizer: CognitoUserPools
         AddDefaultAuthorizerToCorsPreflight: false
         Authorizers:
           CognitoUserPools:
@@ -317,599 +315,1237 @@ Resources:
               Cache-Control: "'no-store'"
               X-Content-Type-Options: "'nosniff'"
 
+  NyayDeskOperationsLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/invoice-ledger-operations-${InvoiceLedgerSuffix}'
+      RetentionInDays: 14
+
   InvoiceLedgerSessionFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      FunctionName: !Sub 'invoice-ledger-session-${InvoiceLedgerSuffix}'
       Runtime: nodejs24.x
+      Architectures: [x86_64]
       Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
       CodeUri: ../backend/session-get/
+      FunctionName: !Sub 'invoice-ledger-session-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetSession:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/session'
             Method: GET
-            Path: '/api/session'
-        Preflight1:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/session'
-            Auth:
-              Authorizer: NONE
+            Method: OPTIONS
 
   InvoiceLedgerInvoicesFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/invoices-fetch/
       FunctionName: !Sub 'invoice-ledger-invoices-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-invoices/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetInvoices:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
             Path: '/api/invoices'
-        PostInvoices:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices'
+            Method: OPTIONS
+
+  NyayDeskInvoicesPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-post/
+      FunctionName: !Sub 'invoice-ledger-invoices-post-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices'
             Method: POST
-            Path: '/api/invoices'
-        GetInvoicesInvoiceId:
+
+  NyayDeskInvoicesGetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-get/
+      FunctionName: !Sub 'invoice-ledger-invoices-get-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
             Path: '/api/invoices/{invoice_id}'
-        PutInvoicesInvoiceId:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}'
+            Method: OPTIONS
+
+  NyayDeskInvoicesUpdateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-update/
+      FunctionName: !Sub 'invoice-ledger-invoices-update-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}'
             Method: PUT
-            Path: '/api/invoices/{invoice_id}'
-        DeleteInvoicesInvoiceId:
+
+  InvoiceLedgerDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-delete/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}'
             Method: DELETE
-            Path: '/api/invoices/{invoice_id}'
-        PostInvoicesInvoiceIdDuplicate:
+
+  NyayDeskInvoicesDuplicateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-duplicate/
+      FunctionName: !Sub 'invoice-ledger-invoices-duplicate-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
             Path: '/api/invoices/{invoice_id}/duplicate'
-        PostInvoicesInvoiceIdCopySections:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
             Method: POST
-            Path: '/api/invoices/{invoice_id}/copy-sections'
-        Preflight2:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices'
-            Auth:
-              Authorizer: NONE
-        Preflight3:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}'
-            Auth:
-              Authorizer: NONE
-        Preflight4:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/invoices/{invoice_id}/duplicate'
-            Auth:
-              Authorizer: NONE
-        Preflight5:
+            Method: OPTIONS
+
+  NyayDeskInvoicesCopySectionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/invoices-copy-sections/
+      FunctionName: !Sub 'invoice-ledger-invoices-copy-sections-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/invoices/{invoice_id}/copy-sections'
-            Auth:
-              Authorizer: NONE
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/copy-sections'
+            Method: OPTIONS
 
   InvoiceLedgerRevisionsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/revisions-fetch/
       FunctionName: !Sub 'invoice-ledger-revisions-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-revisions/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetInvoicesInvoiceIdRevisions:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions'
             Method: GET
-            Path: '/api/invoices/{invoice_id}/revisions'
-        PostInvoicesInvoiceIdRevisions:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions'
+            Method: OPTIONS
+
+  NyayDeskRevisionsPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/revisions-post/
+      FunctionName: !Sub 'invoice-ledger-revisions-post-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions'
             Method: POST
-            Path: '/api/invoices/{invoice_id}/revisions'
-        GetInvoicesInvoiceIdRevisionsRevisionId:
+
+  NyayDeskRevisionsGetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/revisions-get/
+      FunctionName: !Sub 'invoice-ledger-revisions-get-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
             Method: GET
-            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
-        PostInvoicesInvoiceIdRevisionsRevisionIdRestore:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
+            Method: OPTIONS
+
+  NyayDeskRevisionsRestoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/revisions-restore/
+      FunctionName: !Sub 'invoice-ledger-revisions-restore-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
             Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
-        Preflight6:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
             Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/revisions'
-            Auth:
-              Authorizer: NONE
-        Preflight7:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}'
-            Auth:
-              Authorizer: NONE
-        Preflight8:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/revisions/{revision_id}/restore'
-            Auth:
-              Authorizer: NONE
 
   InvoiceLedgerAssetsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/assets-fetch/
       FunctionName: !Sub 'invoice-ledger-assets-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-assets/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetAssets:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/assets'
             Method: GET
-            Path: '/api/assets'
-        PostAssets:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
             Path: '/api/assets'
-        PostAssetsAssetIdComplete:
+            Method: OPTIONS
+
+  NyayDeskAssetsPresignedUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/assets-presigned-url/
+      FunctionName: !Sub 'invoice-ledger-assets-presigned-url-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/assets'
             Method: POST
+
+  NyayDeskAssetsCompleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/assets-complete/
+      FunctionName: !Sub 'invoice-ledger-assets-complete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/assets/{asset_id}/complete'
-        GetAssetsAssetIdDownload:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
+            Path: '/api/assets/{asset_id}/complete'
+            Method: OPTIONS
+
+  NyayDeskAssetsDownloadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/assets-download/
+      FunctionName: !Sub 'invoice-ledger-assets-download-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/assets/{asset_id}/download'
-        DeleteAssetsAssetId:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/assets/{asset_id}/download'
+            Method: OPTIONS
+
+  NyayDeskAssetsDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/assets-delete/
+      FunctionName: !Sub 'invoice-ledger-assets-delete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/assets/{asset_id}'
             Method: DELETE
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/assets/{asset_id}'
-        Preflight9:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
             Method: OPTIONS
-            Path: '/api/assets'
-            Auth:
-              Authorizer: NONE
-        Preflight10:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/assets/{asset_id}/complete'
-            Auth:
-              Authorizer: NONE
-        Preflight11:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/assets/{asset_id}/download'
-            Auth:
-              Authorizer: NONE
-        Preflight12:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/assets/{asset_id}'
-            Auth:
-              Authorizer: NONE
 
   InvoiceLedgerPresetsSettingsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/presets-fetch/
       FunctionName: !Sub 'invoice-ledger-presets-settings-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-presets-settings/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetPresets:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
             Path: '/api/presets'
-        PostPresets:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/presets'
+            Method: OPTIONS
+
+  NyayDeskPresetsPostFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/presets-post/
+      FunctionName: !Sub 'invoice-ledger-presets-post-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/presets'
             Method: POST
-            Path: '/api/presets'
-        DeletePresetsPresetId:
+
+  NyayDeskPresetsDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/presets-delete/
+      FunctionName: !Sub 'invoice-ledger-presets-delete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/presets/{preset_id}'
             Method: DELETE
-            Path: '/api/presets/{preset_id}'
-        GetSettings:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/presets/{preset_id}'
+            Method: OPTIONS
+
+  NyayDeskSettingsGetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/settings-get/
+      FunctionName: !Sub 'invoice-ledger-settings-get-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/settings'
             Method: GET
-            Path: '/api/settings'
-        PutSettings:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/settings'
+            Method: OPTIONS
+
+  NyayDeskSettingsPutFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/settings-put/
+      FunctionName: !Sub 'invoice-ledger-settings-put-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/settings'
             Method: PUT
-            Path: '/api/settings'
-        Preflight13:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/presets'
-            Auth:
-              Authorizer: NONE
-        Preflight14:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/presets/{preset_id}'
-            Auth:
-              Authorizer: NONE
-        Preflight15:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/settings'
-            Auth:
-              Authorizer: NONE
 
   InvoiceLedgerExportsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/exports-fetch/
       FunctionName: !Sub 'invoice-ledger-exports-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-exports/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetInvoicesInvoiceIdExports:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports'
             Method: GET
-            Path: '/api/invoices/{invoice_id}/exports'
-        PostInvoicesInvoiceIdExports:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
             Path: '/api/invoices/{invoice_id}/exports'
-        PostInvoicesInvoiceIdExportsExportIdComplete:
+            Method: OPTIONS
+
+  NyayDeskExportsPresignedUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/exports-presigned-url/
+      FunctionName: !Sub 'invoice-ledger-exports-presigned-url-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports'
             Method: POST
+
+  NyayDeskExportsCompleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/exports-complete/
+      FunctionName: !Sub 'invoice-ledger-exports-complete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/exports/{export_id}/complete'
-        GetInvoicesInvoiceIdExportsExportIdDownload:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/complete'
+            Method: OPTIONS
+
+  NyayDeskExportsDownloadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/exports-download/
+      FunctionName: !Sub 'invoice-ledger-exports-download-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/exports/{export_id}/download'
-        PatchInvoicesInvoiceIdExportsExportId:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}/download'
+            Method: OPTIONS
+
+  NyayDeskExportsRenameFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/exports-rename/
+      FunctionName: !Sub 'invoice-ledger-exports-rename-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
             Method: PATCH
-            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
-        DeleteInvoicesInvoiceIdExportsExportId:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
+            Method: OPTIONS
+
+  NyayDeskExportsDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/exports-delete/
+      FunctionName: !Sub 'invoice-ledger-exports-delete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
             Method: DELETE
-            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
-        Preflight16:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/exports'
-            Auth:
-              Authorizer: NONE
-        Preflight17:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/exports/{export_id}/complete'
-            Auth:
-              Authorizer: NONE
-        Preflight18:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/exports/{export_id}/download'
-            Auth:
-              Authorizer: NONE
-        Preflight19:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/exports/{export_id}'
-            Auth:
-              Authorizer: NONE
 
   InvoiceLedgerOriginalsFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/originals-fetch/
       FunctionName: !Sub 'invoice-ledger-originals-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-originals/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetInvoicesInvoiceIdOriginals:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/originals'
             Method: GET
-            Path: '/api/invoices/{invoice_id}/originals'
-        PostInvoicesInvoiceIdOriginals:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
             Path: '/api/invoices/{invoice_id}/originals'
-        PostInvoicesInvoiceIdOriginalsOriginalIdComplete:
+            Method: OPTIONS
+
+  NyayDeskOriginalsPresignedUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/originals-presigned-url/
+      FunctionName: !Sub 'invoice-ledger-originals-presigned-url-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/originals'
             Method: POST
+
+  NyayDeskOriginalsCompleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/originals-complete/
+      FunctionName: !Sub 'invoice-ledger-originals-complete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/originals/{original_id}/complete'
-        GetInvoicesInvoiceIdOriginalsOriginalIdDownload:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/complete'
+            Method: OPTIONS
+
+  NyayDeskOriginalsDownloadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/originals-download/
+      FunctionName: !Sub 'invoice-ledger-originals-download-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/originals/{original_id}/download'
-        DeleteInvoicesInvoiceIdOriginalsOriginalId:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}/download'
+            Method: OPTIONS
+
+  NyayDeskOriginalsDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/originals-delete/
+      FunctionName: !Sub 'invoice-ledger-originals-delete-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/originals/{original_id}'
             Method: DELETE
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/invoices/{invoice_id}/originals/{original_id}'
-        Preflight20:
+            Method: OPTIONS
+
+  NyayDeskImportTextFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/import-text/
+      FunctionName: !Sub 'invoice-ledger-import-text-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/originals'
-            Auth:
-              Authorizer: NONE
-        Preflight21:
+            Path: '/api/import/text'
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/import/text'
             Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/originals/{original_id}/complete'
-            Auth:
-              Authorizer: NONE
-        Preflight22:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/originals/{original_id}/download'
-            Auth:
-              Authorizer: NONE
-        Preflight23:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/invoices/{invoice_id}/originals/{original_id}'
-            Auth:
-              Authorizer: NONE
 
   InvoiceLedgerImportFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/import-file/
       FunctionName: !Sub 'invoice-ledger-import-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-import/
-      Timeout: 20
-      MemorySize: 768
+      Timeout: 25
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        PostImportText:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
-            Path: '/api/import/text'
-        PostImportFile:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
             Path: '/api/import/file'
-        PostInvoicesInvoiceIdImportOriginalId:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
             Method: POST
-            Path: '/api/invoices/{invoice_id}/import/{original_id}'
-        Preflight24:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/import/text'
-            Auth:
-              Authorizer: NONE
-        Preflight25:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/import/file'
-            Auth:
-              Authorizer: NONE
-        Preflight26:
+            Method: OPTIONS
+
+  NyayDeskImportAttachFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/import-attach/
+      FunctionName: !Sub 'invoice-ledger-import-attach-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/invoices/{invoice_id}/import/{original_id}'
-            Auth:
-              Authorizer: NONE
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/invoices/{invoice_id}/import/{original_id}'
+            Method: OPTIONS
 
   InvoiceLedgerBackupMaintenanceFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
       Role: !GetAtt InvoiceLedgerLambdaRole.Arn
-      Layers: [!Ref InvoiceLedgerCommon]
+      CodeUri: ../backend/backup-manifest/
       FunctionName: !Sub 'invoice-ledger-backup-maintenance-${InvoiceLedgerSuffix}'
-      CodeUri: ../backend/lambdas/invoice-ledger-backup-maintenance/
-      Timeout: 28
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
       Events:
-        GetBackupManifest:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: GET
             Path: '/api/backup/manifest'
-        GetBackupCollection:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
             Method: GET
-            Path: '/api/backup/{collection}'
-        PostBackupStage:
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
-            Path: '/api/backup/stage'
-        PostBackupRestore:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
-            Path: '/api/backup/restore'
-        PostMaintenanceAbandonedUploads:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
-            Path: '/api/maintenance/abandoned-uploads'
-        PostMaintenanceInvoicesInvoiceId:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: POST
-            Path: '/api/maintenance/invoices/{invoice_id}'
+            Path: '/api/backup/manifest'
+            Method: OPTIONS
 
-        Preflight27:
+  NyayDeskBackupCollectionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/backup-collection/
+      FunctionName: !Sub 'invoice-ledger-backup-collection-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
-            Path: '/api/backup/manifest'
-            Auth:
-              Authorizer: NONE
-        Preflight28:
-          Type: Api
-          Properties:
-            RestApiId: !Ref InvoiceLedgerApi
-            Method: OPTIONS
             Path: '/api/backup/{collection}'
-            Auth:
-              Authorizer: NONE
-        Preflight29:
+            Method: GET
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/backup/{collection}'
             Method: OPTIONS
+
+  NyayDeskBackupStageFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/backup-stage/
+      FunctionName: !Sub 'invoice-ledger-backup-stage-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/backup/stage'
-            Auth:
-              Authorizer: NONE
-        Preflight30:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/backup/stage'
             Method: OPTIONS
+
+  NyayDeskBackupRestoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/backup-restore/
+      FunctionName: !Sub 'invoice-ledger-backup-restore-${InvoiceLedgerSuffix}'
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/backup/restore'
-            Auth:
-              Authorizer: NONE
-        Preflight31:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/backup/restore'
             Method: OPTIONS
+
+  NyayDeskMaintenanceAbandonedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/maintenance-abandoned/
+      FunctionName: !Sub 'invoice-ledger-maintenance-abandoned-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/maintenance/abandoned-uploads'
-            Auth:
-              Authorizer: NONE
-        Preflight32:
+            Method: POST
+        Preflight:
           Type: Api
           Properties:
             RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/maintenance/abandoned-uploads'
             Method: OPTIONS
+
+  NyayDeskMaintenanceInvoiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/maintenance-invoice/
+      FunctionName: !Sub 'invoice-ledger-maintenance-invoice-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
             Path: '/api/maintenance/invoices/{invoice_id}'
-            Auth:
-              Authorizer: NONE
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/maintenance/invoices/{invoice_id}'
+            Method: OPTIONS
+
+  NyayDeskProfileImagePresignedUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/profile-image-presigned-url/
+      FunctionName: !Sub 'invoice-ledger-profile-image-presigned-url-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/profile/image/presigned-url'
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/profile/image/presigned-url'
+            Method: OPTIONS
+
+  NyayDeskProfileImageFetchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/profile-image-fetch/
+      FunctionName: !Sub 'invoice-ledger-profile-image-fetch-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/profile/image'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/profile/image'
+            Method: OPTIONS
+
+  NyayDeskProfileImageSaveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/profile-image-save/
+      FunctionName: !Sub 'invoice-ledger-profile-image-save-${InvoiceLedgerSuffix}'
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/profile/image'
+            Method: PUT
+
+  InvoiceLedgerTrashFetchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/trash-fetch/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash'
+            Method: GET
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash'
+            Method: OPTIONS
+
+  InvoiceLedgerTrashRestoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/trash-restore/
+      Timeout: 25
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash/{invoice_id}/restore'
+            Method: POST
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash/{invoice_id}/restore'
+            Method: OPTIONS
+
+  InvoiceLedgerTrashDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs24.x
+      Architectures: [x86_64]
+      Handler: index.handler
+      Role: !GetAtt InvoiceLedgerLambdaRole.Arn
+      CodeUri: ../backend/trash-delete/
+      Timeout: 12
+      MemorySize: 384
+      LoggingConfig:
+        LogGroup: !Ref NyayDeskOperationsLog
+      Events:
+        Operation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash/{invoice_id}'
+            Method: DELETE
+        Preflight:
+          Type: Api
+          Properties:
+            RestApiId: !Ref InvoiceLedgerApi
+            Path: '/api/trash/{invoice_id}'
+            Method: OPTIONS
 
 Outputs:
   InvoiceLedgerApiId:

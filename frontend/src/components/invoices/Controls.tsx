@@ -1,3 +1,4 @@
+import {Notification} from '../features/notification';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Trash2, X } from 'lucide-react';
 import type { Invoice } from '../../models/invoice';
@@ -12,6 +13,7 @@ export function Notice({ message, kind = 'notice', onDismiss, floating = false, 
   className?: string;
 }) {
   if (!message) return null;
+  if (floating) return <Notification message={message} kind={kind} onDismiss={onDismiss} />;
   return (
     <div
       className={['notice', kind === 'error' ? 'error' : '', floating ? 'notice-toast' : '', className].filter(Boolean).join(' ')}
@@ -64,7 +66,7 @@ export function Dialog({ title, children, close, busy = false, className = '', d
   }}>
     <header className="dialog-heading"><h2 id={label}>{title}</h2>
       {headerActions}
-      <button className="icon" aria-label="Close dialog" disabled={busy} onClick={close}><X size={18} /></button>
+      <button type="button" className="icon" aria-label="Close dialog" disabled={busy} onClick={close}><X size={18} /></button>
     </header>
     <div className="dialog-body">{children}</div>
   </dialog>;
@@ -139,9 +141,9 @@ export function StatusDialog({ name, currentStatus, busy, error, clearError, clo
 }
 
 export function DeleteDialog({ title = 'Delete document', name, description, close, onConfirm, busy = false,
-  error = '', clearError, confirmLabel = 'Delete document' }: {
+  error = '', clearError, confirmLabel = 'Delete document', reversible = false, pendingLabel = 'Deleting…', unavailableReason }: {
   title?: string; name: string; description: string; close: () => void; onConfirm: () => Promise<void>;
-  busy?: boolean; error?: string; clearError?: () => void; confirmLabel?: string;
+  busy?: boolean; error?: string; clearError?: () => void; confirmLabel?: string; reversible?: boolean; pendingLabel?: string; unavailableReason?: string;
 }) {
   const descriptionId = useId();
   const locked = useRef(false);
@@ -151,16 +153,16 @@ export function DeleteDialog({ title = 'Delete document', name, description, clo
     <div className="delete-confirmation">
       <span className="delete-confirmation-icon" aria-hidden="true"><Trash2 size={24} /></span>
       <p className="delete-target">{name}</p>
-      <p id={descriptionId} className="muted">{description} <strong>This action cannot be undone.</strong></p>
-      <Notice message={error} kind="error" onDismiss={clearError} />
+      <p id={descriptionId} className="muted">{unavailableReason || description} {!unavailableReason && !reversible && <strong>This action cannot be undone.</strong>}</p>
+      <Notice message={unavailableReason ? '': error} kind="error" onDismiss={clearError} />
     </div>
     <div className="actions dialog-actions">
-      <button type="button" autoFocus disabled={waiting} onClick={close}>Cancel</button>
-      <button type="button" className="danger delete-confirm" disabled={waiting} onClick={() => {
+      <button type="button" autoFocus disabled={waiting} onClick={close}>{unavailableReason ? 'Close' : 'Cancel'}</button>
+      {!unavailableReason && <button type="button" className="danger delete-confirm" disabled={waiting} onClick={() => {
         if (waiting || locked.current) return;
         locked.current = true; setPending(true);
         void onConfirm().finally(() => { locked.current = false; setPending(false); });
-      }}>{waiting ? 'Deleting…' : confirmLabel}</button>
+      }}>{waiting ? pendingLabel : confirmLabel}</button>}
     </div>
   </Dialog>;
 }

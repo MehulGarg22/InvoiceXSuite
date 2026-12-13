@@ -1,7 +1,8 @@
+import { AccordionActions } from './AccordionActions';
 import { ContentLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
@@ -17,7 +18,7 @@ import { PdfViewer, usePreview } from './preview';
 import { draftKey, useDraftWorkspace } from './useDraftWorkspace';
 import { templateNames, useWorkspace } from './Workspace';
 
-const tabs = [{ value: 'content', label: 'Content' }, { value: 'design', label: 'Design' }, { value: 'checks', label: 'Checks' }] as const;
+const tabs = [{ value: 'content', label: 'Content' }, { value: 'design', label: 'Design' }, { value: 'columns', label: 'Fields & columns' }, { value: 'branding', label: 'Branding' }, { value: 'checks', label: 'Checks' }] as const;
 const panes = [{ value: 'editor', label: 'Editor' }, { value: 'preview', label: 'Preview' }] as const;
 type Tab = (typeof tabs)[number]['value'];
 type Pane = (typeof panes)[number]['value'];
@@ -31,6 +32,7 @@ export function InvoiceEditor() {
 }
 
 function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
+  const sections = useRef<HTMLDivElement>(null);
   const draft = useDraftWorkspace(owner, invoiceId);
   const state = draft.state;
   const [catalogue, setCatalogue] = useState<Asset[]>([]);
@@ -68,16 +70,16 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   }
   async function savePreset(name: string, s: Snapshot) {
     const result = await presets.create({ name, issuer: s.issuer, design: s.design,
-      template: s.template, columns: s.columns, fields: s.fields,
+      template: s.template, columns: s.columns, columnLabels: s.columnLabels, fields: s.fields,
       logoAssetId: s.logoAssetId, signatureAssetId: s.signatureAssetId, stampAssetId: s.stampAssetId,
       logoSize: s.logoSize, signatureSize: s.signatureSize, stampSize: s.stampSize });
     setBrandPresets(items => [...items, result]);
   }
   function applyPreset(preset: Preset) {
     draft.change(current => {
-      let next = { ...current.snapshot, template: preset.template, design: preset.design,
+      let next: typeof current.snapshot = { ...current.snapshot, template: preset.template, design: preset.design,
         issuer: preset.issuer ?? current.snapshot.issuer,
-        columns: preset.columns, fields: preset.fields,
+        columns: preset.columns, columnLabels: preset.columnLabels, fields: preset.fields,
         logoSize: preset.logoSize, signatureSize: preset.signatureSize, stampSize: preset.stampSize };
       for (const kind of kinds) next = changeBranding(next, kind, preset[assetFields[kind]]);
       return { ...current, snapshot: next };
@@ -115,7 +117,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <div className="heading editor-heading">
       <div><Link to="/dashboard" className="muted">Documents</Link>
         <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><Status value={snapshot.metadata.status} /></div>
-        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
+        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state nd-tabular-nums" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
       </div>
       <div className="actions">
         <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
@@ -126,8 +128,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <button disabled={busy} title="Duplicate saved document" onClick={() => void run(async () => {
           const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
         })}><Copy size={17} />Duplicate</button>
-        <button disabled={busy || draft.saving} className="danger" title="Delete document" onClick={() => setDialog('delete')}>
-          <Trash2 size={17} />Delete
+        <button disabled={busy || draft.saving} className="danger" title="Move bill to Trash" onClick={() => setDialog('delete')}>
+          <Trash2 size={17} />Move to Trash
         </button>
       </div>
     </div>
@@ -163,10 +165,10 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
     <div className="mobile-tabs"><Tabs label="Workspace pane" items={panes} value={pane} select={setPane} scope="workspace-pane" /></div>
-    <div className="editor-grid" data-pane={pane}>
+    <div className="editor-grid" data-pane={pane} ref={sections}>
       <section id="workspace-pane-panel-editor" className="panel editor-fields" aria-label="Document editor">
         <div className="editor-section-heading"><h2>Build your document</h2><p className="muted">Add the details, choose a design, then review before sharing.</p></div>
-        <Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" />
+        <Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" /><AccordionActions target={sections} />
         {tabs.map(item => <div id={'document-panel-' + item.value} aria-labelledby={'document-tab-' + item.value}
           role="tabpanel" key={item.value} hidden={item.value !== tab}>
           {item.value === tab && (tab === 'checks' ? <Checks snapshot={snapshot} blankPages={blankPages} /> : <>
@@ -176,7 +178,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
                 draft.change(current => ({ ...current, name }));
               }} /></label>}
               <Fields owner={owner} value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
-                busy={busy} upload={(file, kind) => void run(async () => {
+                busy={busy} removed={id => setCatalogue(items => items.filter(item => item.id !== id))} upload={(file, kind) => void run(async () => {
                   const asset = await createAsset(file, kind);
                   setCatalogue(items => [...items, asset]);
                   draft.change(current => ({ ...current, snapshot: changeBranding(current.snapshot, kind, asset.id) }));
@@ -235,10 +237,11 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       </div>
     </Dialog>}
     {dialog === 'delete' && <DeleteDialog name={state.record.name}
-      description="The document will be deleted and its attachments hidden from the workspace."
+      unavailableReason={process.env.REACT_APP_TRASH_ENABLED!=='true' ? 'Your bill has been kept. Recoverable Trash is temporarily unavailable while the update finishes. Please try again after the update.' : undefined}
+      reversible pendingLabel="Moving…" title="Move bill to Trash" confirmLabel="Move to Trash" description="You can restore this bill from Trash for 30 days. After that it cannot be recovered from Trash."
       close={() => setDialog()} busy={busy} error={failure} clearError={() => setFailure('')}
       onConfirm={() => run(async () => {
-        await invoices.delete(invoiceId);
+        await invoices.delete(invoiceId, state.record.version);
         try { localStorage.removeItem(draftKey(owner, invoiceId)); } catch { /* Browser storage is optional. */ }
         navigate('/dashboard');
       })} />}

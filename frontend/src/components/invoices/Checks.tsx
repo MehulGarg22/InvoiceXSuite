@@ -13,7 +13,7 @@ export function Checks({ snapshot: s, blankPages }: { snapshot: Snapshot; blankP
   if (!(issuer.businessName || issuer.name).trim()) warnings.push('Add the issuer name.');
   if (!(recipient.clientName || recipient.name || recipient.organization).trim()) warnings.push('Add the recipient name or organization.');
   if (metadata.issueDate && metadata.dueDate && metadata.dueDate < metadata.issueDate) warnings.push('Due date is before issue date.');
-  if (!lineItems.length) warnings.push('Add at least one line item.');
+  if (!lineItems.length) warnings.push('Add at least one bill entry.');
   for (const [i, row] of lineItems.entries()) {
     if (!row.particular.trim() && !row.partyName.trim()) warnings.push('Item ' + (i + 1) + ' has no description or party.');
     if ([row.amount, row.unitPrice, row.discount, row.quantity, row.taxRate].some(value => value !== null && /^\s*-/.test(value))) {
@@ -21,7 +21,7 @@ export function Checks({ snapshot: s, blankPages }: { snapshot: Snapshot; blankP
     }
   }
   const sum = totals(lineItems);
-  if (sum.missing) warnings.push(sum.missing + ' line items need a valid amount or both quantity and unit price.');
+  if (sum.missing) warnings.push(sum.missing + ' bill entries need a valid amount or both quantity and unit price.');
   const stated = s.total === null ? null : asScaled(s.total, 2);
   if (stated !== null && !sum.missing && stated !== sum.total) warnings.push('The total override differs from the calculated total.');
   if (s.fields.amountInWords && !(metadata.amountInWords || s.amountInWords) && (sum.missing || !lineItems.length) && stated === null) {

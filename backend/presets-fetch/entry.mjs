@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {presetsFetch as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/presets","key":"REACT_APP_PRESETS_FETCH","folder":"presets-fetch","status":200},'invoices',{dependencies:services});

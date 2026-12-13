@@ -1,0 +1,1 @@
+import {createHandler} from '../src/http.mjs';import {sessionGet as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/session","key":"REACT_APP_SESSION_GET","folder":"session-get","status":200},'invoices',{});

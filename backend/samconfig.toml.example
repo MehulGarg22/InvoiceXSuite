@@ -1,0 +1,11 @@
+version = 0.1
+# Run SAM from backend/ using the generated local template.
+[default.global.parameters]
+region = "us-east-1"
+template_file = "template.yaml"
+
+[default.deploy.parameters]
+confirm_changeset = true
+capabilities = "CAPABILITY_NAMED_IAM"
+# Supply the existing stack name, artifact bucket and preserved parameter values
+# from the reviewed plan. No deployment values are supplied by this example.

@@ -1,3 +1,4 @@
+import { DeleteSavedImage } from './DeleteSavedImage';
 import { clientName, saveClient, useSavedClients } from './clientDirectory';
 import { Notice } from './Controls';
 import { useTimedMessage } from './useTimedMessage';
@@ -16,14 +17,14 @@ import { templateNames } from './Workspace';
 
 export const kinds: AssetKind[] = ['logo', 'signature', 'stamp'];
 type Props = { owner?: string; value: Snapshot; change: (value: Snapshot) => void; catalogue: Asset[];
-  upload: (file: File, kind: AssetKind) => void; busy: boolean; tab: 'content' | 'design'; images: BrandingImages };
+  upload: (file: File, kind: AssetKind) => void; removed?: (id: string) => void; busy: boolean; tab: 'content' | 'design' | 'columns' | 'branding'; images: BrandingImages };
 
 export function changeBranding(s: Snapshot, kind: AssetKind, value: string | null): Snapshot {
   const key = assetFields[kind];
   return { ...s, [key]: value, issuer: { ...s.issuer, [key]: value } };
 }
 
-export function Fields({ value: s, change, catalogue, upload, busy, tab, images, owner = '' }: Props) {
+export function Fields({ value: s, change, catalogue, upload, busy, tab, images, removed, owner = '' }: Props) {
   const meta = s.metadata;
   const { clients, failure: clientFailure } = useSavedClients(owner, undefined, tab === 'content');
   const [selectedClient, setSelectedClient] = useState('');
@@ -47,10 +48,6 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
   return <>
     {tab === 'content' && <>
     <details open><summary>Document</summary><div className="field-grid">
-      <label>Document type<select value={meta.documentKind} onChange={event => {
-        const value = event.target.value as typeof meta.documentKind;
-        updateMeta({ documentKind: value, documentType: value });
-      }}><option value="expense-bill">Expense bill</option><option value="invoice">Invoice</option></select></label>
       {text('Document number', meta.invoiceNumber, value => updateMeta({ invoiceNumber: value, number: value }))}
       <label>Issue date<input type="date" value={meta.issueDate ?? ''} onChange={event => updateMeta({ issueDate: event.target.value || null })} /></label>
       <label>Due date<input type="date" min={meta.issueDate ?? undefined} value={meta.dueDate ?? ''} onChange={event => updateMeta({ dueDate: event.target.value || null })} /></label>
@@ -99,8 +96,7 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
       {area('Address (one line per row)', s.recipient.addressLines.join('\n') || s.recipient.address,
         value => change({ ...s, recipient: { ...s.recipient, address: value, addressLines: value ? value.split('\n').slice(0, 10) : [] } }))}
     </div></details>
-    <details open><summary>Line items</summary>
-      <CustomColumns s={s} change={change} />
+    <details open><summary>Bill entries</summary>
       <Items s={s} change={change} />
       <div className="field-grid">
         {text('Total override', s.total ?? '', value => change({ ...s, total: value || null }))}
@@ -114,7 +110,9 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
         }}>Fill amount in words</button>
       </div>
     </details>
-    <details><summary>Branding</summary><div className="stack">
+    </>}
+    {tab === 'branding' && <>
+    <details open><summary>Logos, signatures and stamps</summary><div className="stack">
       {kinds.map(kind => {
         const current = s[assetFields[kind]];
         const options = catalogue.filter(asset => asset.status === 'complete' && (asset.kind === kind || !asset.kind));
@@ -130,6 +128,7 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
             event.target.value = '';
           }} /></label>
           {images[kind] && <img className="asset-preview" src={images[kind]} alt={'Selected ' + kind} />}
+          {current && options.find(asset => asset.id === current) && removed && <DeleteSavedImage asset={options.find(asset => asset.id === current)!} removed={removed} disabled={busy} />}
           {current && <button type="button" onClick={() => change(changeBranding(s, kind, null))}>Clear {kind}</button>}
         </div></fieldset>;
       })}
@@ -137,6 +136,11 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
     </>}
     {tab === 'design' && <>
     <details open><summary>Layout and typography</summary><div className="field-grid">
+      <label>Bill or invoice<select value={meta.documentKind} onChange={event => {
+        const value = event.target.value as typeof meta.documentKind;
+        updateMeta({ documentKind: value, documentType: value });
+      }}><option value="expense-bill">Expense bill</option><option value="invoice">Invoice</option></select></label>
+
       <label>Template<select value={s.template} onChange={event => change({ ...s, template: event.target.value as TemplateId })}>
         {templateIds.map(key => <option value={key} key={key}>{templateNames[key]}</option>)}
       </select></label>
@@ -178,12 +182,24 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
       })}
     </div></details>
     </>}
-    {tab === 'content' && <details><summary>Visible fields and columns</summary><div className="field-grid">
+    {tab === 'columns' && <><CustomColumns s={s} change={change} />
+      <fieldset className="stack column-label-editor"><legend>Column headings</legend>
+        <p className="muted">Rename the headings shown in your PDF. Clear a heading to use its usual name.</p>
+        {process.env.REACT_APP_COLUMN_LABELS_ENABLED!=='true'&&<p className="muted">Heading customization will be available after your workspace update is published.</p>}
+        <div className="field-grid">{Object.entries({serialNumber:'S.No',partyName:'Party Name',particular:'Particular',quantity:'Quantity',unitPrice:'Unit Price',taxRate:'Tax Rate',amount:'Amount'}).map(([key,label])=><label key={key}>{label}<input aria-label={'Column heading: '+label} maxLength={60} placeholder={key==='particular'&&s.template!=='advocate-expense-bill'?'Description':key==='quantity'?'Qty':key==='taxRate'?'Tax %':label} disabled={busy||process.env.REACT_APP_COLUMN_LABELS_ENABLED!=='true'} value={s.columnLabels?.[key as keyof typeof s.columns]??''} onChange={event=>{
+          const next={...s.columnLabels},value=event.target.value;
+          if(value.trim())next[key as keyof typeof s.columns]=value;else delete next[key as keyof typeof s.columns];
+          change({...s,columnLabels:Object.keys(next).length?next:undefined});
+        }}/></label>)}</div>
+        <button type="button" disabled={busy||!s.columnLabels||process.env.REACT_APP_COLUMN_LABELS_ENABLED!=='true'} onClick={()=>change({...s,columnLabels:undefined})}>Reset column headings</button>
+      </fieldset>
+
+    <details open><summary>Choose what appears in the PDF</summary><div className="field-grid">
       {(Object.keys(s.columns) as (keyof Snapshot['columns'])[]).map(key => <Check key={key} name={key} checked={s.columns[key]}
         change={value => change({ ...s, columns: { ...s.columns, [key]: value } })} />)}
       {(Object.keys(s.fields) as (keyof Snapshot['fields'])[]).map(key => <Check key={key} name={key} checked={s.fields[key]}
         change={value => change({ ...s, fields: { ...s.fields, [key]: value } })} />)}
-    </div></details>}
+    </div></details></>}
   </>;
 }
 
@@ -197,7 +213,7 @@ function CustomColumns({ s, change }: { s: Snapshot; change: (value: Snapshot) =
   const [label, setLabel] = useState('');
   const columns = s.customColumns ?? [];
   return <section className="stack custom-columns" aria-label="Table columns">
-    <h3>Table columns</h3><p className="muted">Add up to six extra columns. Enter their values in each line item below.</p>
+    <h3>Table columns</h3><p className="muted">Add up to six extra columns. Enter their values in the Bill entries section.</p>
     <div className="field-grid"><label>New column name<input value={label} maxLength={150} onChange={event => setLabel(event.target.value)} /></label>
       <button type="button" disabled={!label.trim() || columns.length >= 6} onClick={() => {
         change({ ...s, customColumns: [...columns, { id: id(), label: label.trim(), visible: true }] }); setLabel('');
@@ -250,13 +266,13 @@ function Items({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }
           })} /></label>)}
         <Check name="Start on a new page" checked={row.pageBreakBefore} change={value => patch(row.id, { pageBreakBefore: value })} />
         {amount && <span>{s.metadata.currency} {decimalAmount(amount.total)}</span>}
-        <button type="button" onClick={() => change({ ...s, lineItems: rows.filter(value => value.id !== row.id) })}>Remove item</button>
+        <button type="button" onClick={() => change({ ...s, lineItems: rows.filter(value => value.id !== row.id) })}>Remove entry</button>
       </div></SortableRow>;
     })}
     </SortableContext></DndContext>
     <div className="actions"><button type="button" disabled={rows.length >= 250} onClick={() => change({
       ...s, lineItems: [...rows, lineItemSchema.parse({ id: id() })],
-    })}>Add line item</button>
+    })}>Add bill entry</button>
     {rows.length > 0 && !summary.missing && <span>{s.metadata.currency} {decimalAmount(summary.total)}</span>}</div>
   </div>;
 }
@@ -266,13 +282,13 @@ function SortableRow({ rowId, index, count, move, children }: {
   const sortable = useSortable({ id: rowId });
   return <fieldset ref={sortable.setNodeRef} className={'line-item line-item-' + (index % 2 === 0 ? 'blue' : 'green')} style={{
     transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, opacity: sortable.isDragging ? .8 : 1,
-  }}><legend>Item {index + 1}</legend>
+  }}><legend>Entry {index + 1}</legend>
     <div className="actions reorder">
-      <button type="button" className="icon drag-handle" aria-label={'Drag item ' + (index + 1)}
+      <button type="button" className="icon drag-handle" aria-label={'Drag entry ' + (index + 1)}
         ref={sortable.setActivatorNodeRef} {...sortable.attributes} {...sortable.listeners}><GripVertical size={17} /></button>
-      <button type="button" className="icon" aria-label={'Move item ' + (index + 1) + ' up'} disabled={index === 0}
+      <button type="button" className="icon" aria-label={'Move entry ' + (index + 1) + ' up'} disabled={index === 0}
         onClick={() => move(index, index - 1)}><ArrowUp size={17} /></button>
-      <button type="button" className="icon" aria-label={'Move item ' + (index + 1) + ' down'} disabled={index + 1 === count}
+      <button type="button" className="icon" aria-label={'Move entry ' + (index + 1) + ' down'} disabled={index + 1 === count}
         onClick={() => move(index, index + 1)}><ArrowDown size={17} /></button>
     </div>{children}
   </fieldset>;

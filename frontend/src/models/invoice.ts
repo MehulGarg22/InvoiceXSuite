@@ -100,6 +100,13 @@ const shown = z.boolean().default(true);
 export const columnsSchema = z.strictObject({
   serialNumber: shown, partyName: shown, particular: shown, quantity: shown, unitPrice: shown, taxRate: shown, amount: shown,
 });
+
+const columnLabel=z.string().trim().max(60);
+export const columnLabelsSchema=z.strictObject({
+ serialNumber:columnLabel.optional(),partyName:columnLabel.optional(),particular:columnLabel.optional(),
+ quantity:columnLabel.optional(),unitPrice:columnLabel.optional(),taxRate:columnLabel.optional(),amount:columnLabel.optional(),
+});
+
 export const fieldsSchema = z.strictObject({
   issuerContact: shown, issuerAddress: shown, recipientContact: shown, taxIds: shown, dueDate: shown,
   amountInWords: shown, notes: shown, terms: shown, logo: shown, signature: shown, stamp: shown,
@@ -126,7 +133,7 @@ export const snapshotSchema = z.strictObject({
   issuer: issuerProfileSchema.prefault({}), recipient: recipientSchema.prefault({}),
   metadata: metadataSchema.prefault({}), lineItems: lineItemSchema.array().max(250).default([]),
   customColumns: customColumnSchema.array().max(6).optional(),
-  design: designSchema.prefault({}), columns: columnsSchema.prefault({}), fields: fieldsSchema.prefault({}),
+  design: designSchema.prefault({}), columns: columnsSchema.prefault({}), columnLabels: columnLabelsSchema.optional(), fields: fieldsSchema.prefault({}),
   total: money, amountInWords: short.default(''), notes: text.default(''), terms: text.default(''),
 }).superRefine((value, context) => {
   if (new Set(value.lineItems.map(item => item.id)).size !== value.lineItems.length) {
@@ -173,7 +180,7 @@ export const originalSchema = originalRequestSchema.extend({ ...fileState, invoi
 const rawPreset = z.strictObject({
   schemaVersion, ...branding, name, template: templateIdSchema.default(defaultTemplate),
   design: designSchema.prefault({}), issuer: issuerProfileSchema.nullable().default(null),
-  columns: columnsSchema.prefault({}), fields: fieldsSchema.prefault({}),
+  columns: columnsSchema.prefault({}), columnLabels: columnLabelsSchema.optional(), fields: fieldsSchema.prefault({}),
 });
 function normalizePreset<T extends z.infer<typeof rawPreset>>(value: T, context: z.RefinementCtx): T {
   if (!value.issuer) return value;

@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {maintenanceInvoice as operation} from '../src/backup.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/maintenance/invoices/{invoice_id}","key":"REACT_APP_MAINTENANCE_INVOICE","folder":"maintenance-invoice","status":200},'invoices',{dependencies:services});

@@ -2,3 +2,9 @@
 *.pdf binary
 *.woff binary
 frontend/src/fonts/*/LICENSE -whitespace
+
+# Reproducible bundles contain third-party code. Review src and entry.mjs.
+backend/*/index.mjs linguist-generated=true -diff
+backend/*/extract-worker.mjs linguist-generated=true -diff
+backend/*/pdf.mjs linguist-generated=true -diff
+backend/*/pdf.worker.mjs linguist-generated=true -diff

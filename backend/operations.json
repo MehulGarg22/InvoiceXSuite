@@ -1,0 +1,498 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/session",
+    "key": "REACT_APP_SESSION_GET",
+    "folder": "session-get",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerSessionFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices",
+    "key": "REACT_APP_INVOICES_FETCH",
+    "folder": "invoices-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerInvoicesFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices",
+    "key": "REACT_APP_INVOICES_POST",
+    "folder": "invoices-post",
+    "stack": "invoice",
+    "logicalId": "NyayDeskInvoicesPostFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}",
+    "key": "REACT_APP_INVOICES_GET",
+    "folder": "invoices-get",
+    "stack": "invoice",
+    "logicalId": "NyayDeskInvoicesGetFunction"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/invoices/{invoice_id}",
+    "key": "REACT_APP_INVOICES_UPDATE",
+    "folder": "invoices-update",
+    "stack": "invoice",
+    "logicalId": "NyayDeskInvoicesUpdateFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/invoices/{invoice_id}",
+    "key": "REACT_APP_INVOICES_DELETE",
+    "folder": "invoices-delete",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerDeleteFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/duplicate",
+    "key": "REACT_APP_INVOICES_DUPLICATE",
+    "folder": "invoices-duplicate",
+    "stack": "invoice",
+    "logicalId": "NyayDeskInvoicesDuplicateFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/copy-sections",
+    "key": "REACT_APP_INVOICES_COPY_SECTIONS",
+    "folder": "invoices-copy-sections",
+    "stack": "invoice",
+    "logicalId": "NyayDeskInvoicesCopySectionsFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/revisions",
+    "key": "REACT_APP_REVISIONS_FETCH",
+    "folder": "revisions-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerRevisionsFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/revisions",
+    "key": "REACT_APP_REVISIONS_POST",
+    "folder": "revisions-post",
+    "stack": "invoice",
+    "logicalId": "NyayDeskRevisionsPostFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/revisions/{revision_id}",
+    "key": "REACT_APP_REVISIONS_GET",
+    "folder": "revisions-get",
+    "stack": "invoice",
+    "logicalId": "NyayDeskRevisionsGetFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/revisions/{revision_id}/restore",
+    "key": "REACT_APP_REVISIONS_RESTORE",
+    "folder": "revisions-restore",
+    "stack": "invoice",
+    "logicalId": "NyayDeskRevisionsRestoreFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/assets",
+    "key": "REACT_APP_ASSETS_FETCH",
+    "folder": "assets-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerAssetsFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/assets",
+    "key": "REACT_APP_ASSETS_PRESIGNED_URL",
+    "folder": "assets-presigned-url",
+    "stack": "invoice",
+    "logicalId": "NyayDeskAssetsPresignedUrlFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/assets/{asset_id}/complete",
+    "key": "REACT_APP_ASSETS_COMPLETE",
+    "folder": "assets-complete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskAssetsCompleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/assets/{asset_id}/download",
+    "key": "REACT_APP_ASSETS_DOWNLOAD",
+    "folder": "assets-download",
+    "stack": "invoice",
+    "logicalId": "NyayDeskAssetsDownloadFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/assets/{asset_id}",
+    "key": "REACT_APP_ASSETS_DELETE",
+    "folder": "assets-delete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskAssetsDeleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/presets",
+    "key": "REACT_APP_PRESETS_FETCH",
+    "folder": "presets-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerPresetsSettingsFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/presets",
+    "key": "REACT_APP_PRESETS_POST",
+    "folder": "presets-post",
+    "stack": "invoice",
+    "logicalId": "NyayDeskPresetsPostFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/presets/{preset_id}",
+    "key": "REACT_APP_PRESETS_DELETE",
+    "folder": "presets-delete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskPresetsDeleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings",
+    "key": "REACT_APP_SETTINGS_GET",
+    "folder": "settings-get",
+    "stack": "invoice",
+    "logicalId": "NyayDeskSettingsGetFunction"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings",
+    "key": "REACT_APP_SETTINGS_PUT",
+    "folder": "settings-put",
+    "stack": "invoice",
+    "logicalId": "NyayDeskSettingsPutFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/exports",
+    "key": "REACT_APP_EXPORTS_FETCH",
+    "folder": "exports-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerExportsFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/exports",
+    "key": "REACT_APP_EXPORTS_PRESIGNED_URL",
+    "folder": "exports-presigned-url",
+    "stack": "invoice",
+    "logicalId": "NyayDeskExportsPresignedUrlFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/exports/{export_id}/complete",
+    "key": "REACT_APP_EXPORTS_COMPLETE",
+    "folder": "exports-complete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskExportsCompleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/exports/{export_id}/download",
+    "key": "REACT_APP_EXPORTS_DOWNLOAD",
+    "folder": "exports-download",
+    "stack": "invoice",
+    "logicalId": "NyayDeskExportsDownloadFunction"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/invoices/{invoice_id}/exports/{export_id}",
+    "key": "REACT_APP_EXPORTS_RENAME",
+    "folder": "exports-rename",
+    "stack": "invoice",
+    "logicalId": "NyayDeskExportsRenameFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/invoices/{invoice_id}/exports/{export_id}",
+    "key": "REACT_APP_EXPORTS_DELETE",
+    "folder": "exports-delete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskExportsDeleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/originals",
+    "key": "REACT_APP_ORIGINALS_FETCH",
+    "folder": "originals-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerOriginalsFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/originals",
+    "key": "REACT_APP_ORIGINALS_PRESIGNED_URL",
+    "folder": "originals-presigned-url",
+    "stack": "invoice",
+    "logicalId": "NyayDeskOriginalsPresignedUrlFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/originals/{original_id}/complete",
+    "key": "REACT_APP_ORIGINALS_COMPLETE",
+    "folder": "originals-complete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskOriginalsCompleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/invoices/{invoice_id}/originals/{original_id}/download",
+    "key": "REACT_APP_ORIGINALS_DOWNLOAD",
+    "folder": "originals-download",
+    "stack": "invoice",
+    "logicalId": "NyayDeskOriginalsDownloadFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/invoices/{invoice_id}/originals/{original_id}",
+    "key": "REACT_APP_ORIGINALS_DELETE",
+    "folder": "originals-delete",
+    "stack": "invoice",
+    "logicalId": "NyayDeskOriginalsDeleteFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/import/text",
+    "key": "REACT_APP_IMPORT_TEXT",
+    "folder": "import-text",
+    "stack": "invoice",
+    "logicalId": "NyayDeskImportTextFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/import/file",
+    "key": "REACT_APP_IMPORT_FILE",
+    "folder": "import-file",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerImportFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/invoices/{invoice_id}/import/{original_id}",
+    "key": "REACT_APP_IMPORT_ATTACH",
+    "folder": "import-attach",
+    "stack": "invoice",
+    "logicalId": "NyayDeskImportAttachFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/backup/manifest",
+    "key": "REACT_APP_BACKUP_MANIFEST",
+    "folder": "backup-manifest",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerBackupMaintenanceFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/backup/{collection}",
+    "key": "REACT_APP_BACKUP_COLLECTION",
+    "folder": "backup-collection",
+    "stack": "invoice",
+    "logicalId": "NyayDeskBackupCollectionFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/backup/stage",
+    "key": "REACT_APP_BACKUP_STAGE",
+    "folder": "backup-stage",
+    "stack": "invoice",
+    "logicalId": "NyayDeskBackupStageFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/backup/restore",
+    "key": "REACT_APP_BACKUP_RESTORE",
+    "folder": "backup-restore",
+    "stack": "invoice",
+    "logicalId": "NyayDeskBackupRestoreFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/maintenance/abandoned-uploads",
+    "key": "REACT_APP_MAINTENANCE_ABANDONED",
+    "folder": "maintenance-abandoned",
+    "stack": "invoice",
+    "logicalId": "NyayDeskMaintenanceAbandonedFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/maintenance/invoices/{invoice_id}",
+    "key": "REACT_APP_MAINTENANCE_INVOICE",
+    "folder": "maintenance-invoice",
+    "stack": "invoice",
+    "logicalId": "NyayDeskMaintenanceInvoiceFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/cases",
+    "key": "REACT_APP_CASES_FETCH",
+    "folder": "cases-fetch",
+    "stack": "msme",
+    "logicalId": "MsmepetitionsCases"
+  },
+  {
+    "method": "POST",
+    "path": "/api/msmepetitions/cases",
+    "key": "REACT_APP_CASES_POST",
+    "folder": "cases-post",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesPostFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/cases/{case_id}",
+    "key": "REACT_APP_CASES_GET",
+    "folder": "cases-get",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesGetFunction"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/msmepetitions/cases/{case_id}",
+    "key": "REACT_APP_CASES_UPDATE",
+    "folder": "cases-update",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesUpdateFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/msmepetitions/cases/{case_id}",
+    "key": "REACT_APP_CASES_DELETE",
+    "folder": "cases-delete",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesDeleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/backup",
+    "key": "REACT_APP_CASES_BACKUP",
+    "folder": "cases-backup",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesBackupFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/msmepetitions/backup/restore",
+    "key": "REACT_APP_CASES_RESTORE",
+    "folder": "cases-restore",
+    "stack": "msme",
+    "logicalId": "NyayDeskCasesRestoreFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/recoveries",
+    "key": "REACT_APP_RECOVERIES_FETCH",
+    "folder": "recoveries-fetch",
+    "stack": "msme",
+    "logicalId": "MsmepetitionsRecovery"
+  },
+  {
+    "method": "POST",
+    "path": "/api/msmepetitions/recoveries",
+    "key": "REACT_APP_RECOVERIES_POST",
+    "folder": "recoveries-post",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesPostFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/recoveries/{recovery_id}",
+    "key": "REACT_APP_RECOVERIES_GET",
+    "folder": "recoveries-get",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesGetFunction"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/msmepetitions/recoveries/{recovery_id}",
+    "key": "REACT_APP_RECOVERIES_UPDATE",
+    "folder": "recoveries-update",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesUpdateFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/msmepetitions/recoveries/{recovery_id}",
+    "key": "REACT_APP_RECOVERIES_DELETE",
+    "folder": "recoveries-delete",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesDeleteFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/msmepetitions/recoveries/backup",
+    "key": "REACT_APP_RECOVERIES_BACKUP",
+    "folder": "recoveries-backup",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesBackupFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/msmepetitions/recoveries/backup/restore",
+    "key": "REACT_APP_RECOVERIES_RESTORE",
+    "folder": "recoveries-restore",
+    "stack": "msme",
+    "logicalId": "NyayDeskRecoveriesRestoreFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/profile/image/presigned-url",
+    "key": "REACT_APP_PROFILE_IMAGE_PRESIGNED_URL",
+    "folder": "profile-image-presigned-url",
+    "stack": "invoice",
+    "logicalId": "NyayDeskProfileImagePresignedUrlFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/profile/image",
+    "key": "REACT_APP_PROFILE_IMAGE_FETCH",
+    "folder": "profile-image-fetch",
+    "stack": "invoice",
+    "logicalId": "NyayDeskProfileImageFetchFunction"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/profile/image",
+    "key": "REACT_APP_PROFILE_IMAGE_SAVE",
+    "folder": "profile-image-save",
+    "stack": "invoice",
+    "logicalId": "NyayDeskProfileImageSaveFunction"
+  },
+  {
+    "method": "GET",
+    "path": "/api/trash",
+    "key": "REACT_APP_TRASH_FETCH",
+    "folder": "trash-fetch",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerTrashFetchFunction"
+  },
+  {
+    "method": "POST",
+    "path": "/api/trash/{invoice_id}/restore",
+    "key": "REACT_APP_TRASH_RESTORE",
+    "folder": "trash-restore",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerTrashRestoreFunction"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/trash/{invoice_id}",
+    "key": "REACT_APP_TRASH_DELETE",
+    "folder": "trash-delete",
+    "stack": "invoice",
+    "logicalId": "InvoiceLedgerTrashDeleteFunction"
+  }
+]

@@ -4,7 +4,7 @@ import { assets, createAsset, presets } from '../../services/api';
 import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { defaultProfileName } from './defaultProfile';
 
-jest.mock('../../services/api', () => ({ assets: { list: jest.fn(), download: jest.fn() }, presets: { list: jest.fn(), create: jest.fn() }, createAsset: jest.fn(), errorText: String }));
+jest.mock('../../services/api', () => ({ assets: { list: jest.fn(), download: jest.fn(), delete: jest.fn() }, presets: { list: jest.fn(), create: jest.fn() }, createAsset: jest.fn(), errorText: String }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -61,4 +61,16 @@ test('opens locked, blocks saving and uploads, then enables every field after ex
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
   expect(fields.disabled).toBe(false); expect(save.disabled).toBe(false);
   for (const field of fields.querySelectorAll('input, select, textarea')) expect(field.matches(':disabled')).toBe(false);
+});
+
+test('deleting the selected saved logo clears the new-bill default after confirmation',async()=>{
+  (assets.delete as jest.Mock).mockResolvedValue(undefined);
+  await open();
+  fireEvent.change(screen.getByLabelText('Upload logo'),{target:{files:[new File(['image'],'logo.png',{type:'image/png'})]}});
+  fireEvent.click(await screen.findByRole('button',{name:'Delete saved logo'}));
+  expect(assets.delete).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Delete saved image'}));
+  await waitFor(()=>expect((screen.getByLabelText('Saved logo') as HTMLSelectElement).value).toBe(''));
+  fireEvent.click(screen.getByRole('button',{name:'Save default profile'}));
+  await waitFor(()=>expect(presets.create).toHaveBeenCalledWith(expect.objectContaining({logoAssetId:null,issuer:expect.objectContaining({logoAssetId:null})})));
 });

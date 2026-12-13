@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import sample from './recovery-parity.json';
 import { RecoveryBackupDialog } from './RecoveryBackupDialog';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 import { inspectRecoveryArchive, restoreRecoveryArchive } from './recoveryArchive';
-jest.mock('./recoveryApi', () => ({ recoveryApi: { backup: jest.fn() } }));
+jest.mock('../../services/recoveryApi', () => ({ recoveryApi: { backup: jest.fn() } }));
 jest.mock('./recoveryArchive', () => ({ exportRecoveryArchive: jest.fn(), inspectRecoveryArchive: jest.fn(), restoreBatches: jest.fn(), restoreRecoveryArchive: jest.fn() }));
 jest.mock('../../services/api', () => ({ errorText: (e: Error) => e.message, downloadBlob: jest.fn() }));
 beforeAll(() => { HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open',''); }; HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); }; });

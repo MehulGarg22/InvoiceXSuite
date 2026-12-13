@@ -1,0 +1,19 @@
+{
+  "httpMethod": "GET",
+  "path": "/api/invoices",
+  "headers": {
+    "Origin": "http://localhost:3000"
+  },
+  "pathParameters": {},
+  "requestContext": {
+    "authorizer": {
+      "claims": {
+        "sub": "example-user",
+        "aud": "example-public-client",
+        "token_use": "id",
+        "exp": "4102444800"
+      }
+    }
+  },
+  "body": null
+}

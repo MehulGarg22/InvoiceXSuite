@@ -1,6 +1,6 @@
 import axios from 'axios';
 import sample from './case-parity.json';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 import { getSession } from '../loginAuth/auth';
 jest.mock('axios', () => ({ request: jest.fn() }));
 jest.mock('../loginAuth/auth', () => ({ getSession: jest.fn() }));

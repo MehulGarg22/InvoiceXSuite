@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {presetsPost as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/presets","key":"REACT_APP_PRESETS_POST","folder":"presets-post","status":201},'invoices',{dependencies:services});

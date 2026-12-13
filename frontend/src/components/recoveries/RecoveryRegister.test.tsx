@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import sample from './recovery-parity.json';
 import { recoverySchema } from './model';
 import { RecoveryRegister } from './RecoveryRegister';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 import { downloadBlob } from '../../services/api';
 jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
 jest.mock('../../services/api', () => ({ errorText: (e: Error) => e.message, downloadBlob: jest.fn() }));
-jest.mock('./recoveryApi', () => ({ recoveryApi: { list: jest.fn(), delete: jest.fn() } }));
+jest.mock('../../services/recoveryApi', () => ({ recoveryApi: { list: jest.fn(), delete: jest.fn() } }));
 jest.mock('./RecoveryFormDialog', () => ({ RecoveryFormDialog: ({ saved, close }: any) => <button onClick={() => { saved({ ...require('./recovery-parity.json'), id: 'new', clientName: 'New Example Client' }); close(); }}>Save synthetic recovery</button> }));
 jest.mock('./RecoveryBackupDialog', () => ({ RecoveryBackupDialog: () => <div role="dialog" aria-label="Synthetic recovery backup" /> }));
 const row = recoverySchema.parse(sample);
@@ -52,7 +52,7 @@ test('client copy is the default and the explicit fee choice controls exported C
 });
 test('More closes before backup opens and deletion requires confirmation', async () => {
   await open(); fireEvent.click(screen.getByRole('button', { name: 'More recovery actions' }));
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Recovery actions' })).getByRole('button', { name: 'Backup & restore' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Recovery actions' })).getByRole('button', { name: 'Recovery backups' }));
   expect(screen.queryByRole('dialog', { name: 'Recovery actions' })).toBeNull(); expect(screen.getByRole('dialog', { name: 'Synthetic recovery backup' })).toBeTruthy();
 });
 test('delete failure keeps the confirmation and record available', async () => {

@@ -1,34 +1,33 @@
-## Migration status on 13 December 2026
+Current release checkpoint: Cloud cutover completed on 13 December 2026. Both existing stacks are UPDATE_COMPLETE: 48 invoice and 14 MSME Node.js 24 operations, no shared layers. All three table backups remain available. TTL on expiresAt is ENABLED. Invoice live checks passed 16 trusted-IAM synthetic handler calls (bill versions, 30-day Trash restore/permanent deletion, heading persistence, signed avatar upload/download/removal), 111 preflights across the approved origins, and readable unauthorized gateway responses. MSME previously passed 10 synthetic calls and 24 preflights. Synthetic rows and files were cleaned; no real client records were edited. Trash/profile/column-label flags are enabled in the single ignored local frontend/.env, and the localhost development server was restarted. Valid signed-in browser verification remains distinct from the trusted-IAM handler checks. The owner still performs production frontend build/publication and supplies the same flags in hosting.
 
-Work from D:\project\NyayDesk\backend. This checkout is in transition. Only the session Lambda has moved to standalone Node.js 24 ESM. The other ten handlers still use Python and their existing contracts. Do not describe the full migration as complete.
+The implementation details and earlier release procedure below are retained for reference; this checkpoint supersedes earlier pending-cutover statements.
 
-The sole application environment file is ignored frontend/.env. npm start runs react-scripts start and calls Cognito, the two REST API stages and signed S3 URLs directly. No local API or storage proxy is part of this workflow. The frontend install helper only copies the PDF worker.
+# NyayDesk architecture
 
-Use REACT_APP_UserPoolId, REACT_APP_ClientId, REACT_APP_BASE_URL, REACT_APP_MSME_PETITIONS_BASE_URL and INLINE_RUNTIME_CHUNK=false. Every REST operation has its own endpoint path variable. See backend/routes.json for the full method, path, variable and planned Lambda folder mapping. Profile routes in that manifest are proposed and have no deployed implementation yet.
+Local source now implements 62 independently deployed Node.js 24 ESM operations. Production has not yet been cut over. Current CORS behavior is maintained in the SAM templates and backend/src/http.mjs.
 
-Local SAM definitions allow localhost:3000, Netlify and the configured CloudFront origin. Pass CloudFrontOrigin to the MSME stack. Session OPTIONS is public and returns 204. GET uses verified Cognito ID-token claims, aud and sub. Gateway error responses include CORS headers. Browser behavior against AWS remains unverified until these changes are deployed with separate approval.
+The CRA React/TypeScript client uses Ant Design 5, Headless UI, Heroicons, Tailwind 3 utilities and CSS tokens. BrowserRouter retains older hash bookmarks and Netlify has an SPA fallback. The AWS template also includes CloudFront fallback. The owner runs the production frontend build.
 
-Existing logical IDs and storage resources are preserved. Never replace or import over existing tables and buckets during code migration. AWS mutations require verified Free account plan, credits, non-root identity, us-east-1 and explicit approval of the concrete deployment plan.
+The shell is responsive from 320 CSS pixels through desktop widths. Container queries decide when the bill editor can show two panes. Registers use mobile cards and internally scrollable desktop tables. Dialog bodies scroll while their controls stay reachable. PDF preview areas accept keyboard focus. Light, Dark and System preferences apply before the main application loads.
 
-The remaining work includes the other standalone Node handlers, profile operations, domain service extraction, the responsive UI upgrade, operational scripts and full feature preservation checks. Do not remove Python source until its replacement preserves the existing data and concurrency contracts.
+The frontend service layer separates HTTP/endpoint resolution, signed files and each domain. API requests carry a Cognito ID token. Signed S3 requests carry no API Authorization header. One ignored frontend/.env configures the existing pool/client and the two regional APIs. See backend/routes.json.
 
----
+Backend source modules:
+- http.mjs validates REST v1 events, allowed origins, verified ID-token claims, request bodies and record identifiers.
+- aws.mjs implements the DynamoDB JSON envelope, version/prior conditions, atomic transactions and create-only SHA-256 S3 transfers.
+- records.mjs implements bills, presets, settings, revisions and 30-day Trash.
+- files.mjs implements saved images, original documents and archived PDF exports.
+- registers.mjs implements petitions and recoveries using the matching frontend Zod contracts and exact scaled-decimal calculations.
+- imports.mjs and extract-worker.mjs implement bounded text/PDF/DOCX review and exact original attachment. Parsing runs in a separate process with an eight-second deadline and a 160 MiB JavaScript heap limit. Input is limited to 2 MiB, extracted text to 70,000 characters, PDFs to 35 pages, decoded streams to 4 MiB and total expansion to 12 MiB.
+- backup.mjs implements manifest/collections, staged files, dependency validation, immutable revisions and atomic restore, plus attachment maintenance that respects recoverable Trash.
+- profile.mjs stores a separately versioned account avatar.
 
-# InvoiceLedger architecture
+Ownership always comes from verified Cognito ID-token claims. Storage retains PK USER#<sub>, the existing SK prefixes, string data JSON and numeric version. Compare-and-swap keeps the original serialized JSON bytes when reading older Python records. Object keys remain under users/<sub>/. Restores enforce 100 distinct transaction keys, 320 KiB per record and a 4 MiB transaction allowance with reserved overhead.
 
-The React and TypeScript CRA client uses HashRouter, Axios, Zod, React Hook Form, dnd-kit, PDF.js, React PDF, and fflate. `frontend/src/components/invoices` contains the dashboard, split-pane editor, and document dialogs. `frontend/src/models/invoice.ts` is the wire-level counterpart to `backend/invoice_ledger_common/models.py`.
+Edit backend/src, then run backend/package-handlers.mjs. Each operation has a readable generated entry.mjs and a self-contained index.mjs with bundled dependencies. Document import folders also contain their isolated parser and pinned PDF resources. There are no deployed Lambda layers or shared runtime filesystem dependencies.
 
-## Tenant and storage boundaries
+The existing main and MSME stacks, retained tables, buckets, Cognito parameters and API addresses are preserved. backend/generate-templates.mjs maintains the infrastructure templates and writes equivalent path-adjusted templates in backend/. Legacy Python code is retained only as a historical rollback reference.
 
-- The regional API Gateway REST API uses Lambda proxy v1 at stage `prod` in `us-east-1`. Its Cognito user pool and app client are provided by CloudX Suite, and Cognito ID-token claims are validated at the Lambda boundary.
-- The verified subject selects the DynamoDB `USER#<sub>` partition and S3 `users/<sub>/` prefix. DynamoDB uses conditional versions and conditional transaction writes. The archive flag is a document field. A deletion tombstone retires an ID.
-- Private files use short-lived signed storage URLs. The browser PUTs with the returned SHA-256 and `If-None-Match` headers, then calls complete. Exact originals and PDFs use independent records. A PDF archive references an immutable revision.
-- The backup dialog assembles a client-side private ZIP. Restore previews a strict ZIP inventory and verifies checksums, stages bytes, and then commits metadata and reference checks in a single DynamoDB transaction. Staging can survive a failed commit for retry or later cleanup.
+Register PDFs use A4 landscape tables with repeated headers, wrapped continuation cells and client/office fee separation. Optional built-in columnLabels travels through snapshots, presets, revisions and backups; frontend/backend contracts match. ReadableFields keeps long field values visible, contextual accordion controls avoid empty toolbars, and the action rail reserves layout space. The preloader and solid sidebar states use the restored navy/royal-blue identity.
 
-## Rendering and local mode
-
-The advocate expense bill is the default of six templates. React PDF builds searchable A4 or Letter output with linked contact fields, optional branded images and continued line-item tables. PDF.js renders it in the browser and audits blank pages. Monetary input is stored as decimal strings and calculated in integer minor units.
-
-For hosted local development, CRA on `localhost:3000` forwards authenticated API requests and signed-file requests to the deployed API Gateway and private S3 storage in `us-east-1`. The browser signs in to Cognito and requests the API through its localhost origin.
-
-For isolated development and Playwright, CRA forwards API requests to the Python loopback server on `localhost:8000`. The loopback server runs the nine Lambda route groups with memory stores. Browser drafts are stored by verified owner and document ID. Sign-out removes that owner's cached edits.
+Retired runtime/source archives were deleted with explicit owner approval; active smoke checks use standard npm start.

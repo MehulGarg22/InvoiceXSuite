@@ -3,10 +3,10 @@ import { id } from '../../models/invoice';
 import { errorText } from '../../services/api';
 import { Dialog, Notice } from '../invoices/Controls';
 import { useSavedClients } from '../invoices/clientDirectory';
-import { caseApi } from '../cases/caseApi';
+import { caseApi } from '../../services/caseApi';
 import type { CaseRecord } from '../cases/model';
 import { freshRecovery, inputFor, inr, modes, recoveryInputSchema, statuses, statusNames, totalsFor, type RecoveryInput, type RecoveryRecord } from './model';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 
 export function RecoveryFormDialog({ owner, rows, record, close, saved }: {
   owner: string; rows: RecoveryRecord[]; record?: RecoveryRecord; close: () => void; saved: (row: RecoveryRecord) => void;

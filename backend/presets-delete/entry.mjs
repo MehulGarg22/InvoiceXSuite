@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {presetsDelete as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"DELETE","path":"/api/presets/{preset_id}","key":"REACT_APP_PRESETS_DELETE","folder":"presets-delete","status":204},'invoices',{dependencies:services});

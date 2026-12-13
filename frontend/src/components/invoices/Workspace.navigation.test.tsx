@@ -25,17 +25,17 @@ async function open() {
   button.focus(); fireEvent.click(button);
   return { button, drawer: screen.getByRole('dialog', { name: 'Navigation menu' }) };
 }
-test('drawer exposes every sidebar action, traps a native modal, and dismisses on Escape with focus restored', async () => {
+test('drawer exposes every sidebar action, exposes an accessible modal, and dismisses on Escape with focus restored', async () => {
   const { button, drawer } = await open();
   expect(button.getAttribute('aria-expanded')).toBe('true'); expect(drawer.getAttribute('aria-modal')).toBe('true');
-  for (const name of ['Bills & Invoices', 'MSME Petitions', 'MSME Recovery', 'Client Reports', 'Saved Company Clients', 'Backup & restore']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
+  for (const name of ['Bills & Invoices', 'MSME Petitions', 'MSME Recovery', 'Client Reports', 'Saved Company Clients', 'Bill backups']) expect(within(drawer).getByRole('link', { name })).toBeTruthy();
   expect(within(drawer).getByRole('button', { name: 'My Default Profile' })).toBeTruthy();
   expect(document.body.style.overflow).toBe('hidden');
-  fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
+  fireEvent.keyDown(drawer.closest('.ant-drawer')!, { key: 'Escape', code: 'Escape', keyCode: 27 });
   expect(screen.queryByRole('dialog')).toBeNull(); expect(button.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(button); expect(document.body.style.overflow).toBe('auto');
 });
-test.each([['Bills & Invoices', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Client Reports', '/reports'], ['Saved Company Clients', '/dashboard?action=clients'], ['Backup & restore', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
+test.each([['Bills & Invoices', '/dashboard?status=all'], ['MSME Petitions', '/cases'], ['MSME Recovery', '/recoveries'], ['Client Reports', '/reports'], ['Saved Company Clients', '/dashboard?action=clients'], ['Bill backups', '/dashboard?action=backup']])('navigates through %s and closes automatically', async (name, expected) => {
   const { drawer } = await open();
   fireEvent.click(within(drawer).getByRole('link', { name }));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByTestId('location').textContent).toBe(expected);
@@ -46,12 +46,12 @@ test('opens My Default Profile from the drawer after closing navigation', async 
   expect(screen.getByRole('dialog', { name: 'My Default Profile' })).toBeTruthy();
 });
 test('backdrop taps dismiss the drawer', async () => {
-  const { drawer } = await open(); fireEvent.click(drawer, { clientX: 100, clientY: 100 });
+  const { drawer } = await open(); fireEvent.click(document.querySelector('.ant-drawer-mask')!);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 test('returning to desktop closes the mobile drawer and restores scrolling', async () => {
   await open(); media.matches = false;
-  act(() => media.addEventListener.mock.calls[0][1]());
+  act(() => media.addEventListener.mock.calls.forEach(call => call[1]()));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(document.body.style.overflow).toBe('auto');
 });
 
@@ -72,14 +72,14 @@ test('theme failures are visible and dismissible inside the mobile drawer', asyn
 });
 
 
-test('NyayDesk branding keeps the existing third-party notices link intact', async () => {
+test('NyayDesk branding remains in navigation and the uncluttered footer', async () => {
   const { drawer } = await open();
   const sidebar = screen.getByRole('complementary', { name: 'Workspace navigation' });
   expect(within(sidebar).getByRole('link', { name: 'NyayDesk' })).toBeTruthy();
   expect(within(drawer).getByRole('link', { name: 'NyayDesk' })).toBeTruthy();
   const footer = screen.getByRole('contentinfo');
   expect(within(footer).getByText('NyayDesk')).toBeTruthy();
-  expect(within(footer).getByRole('link', { name: 'Third-party notices' }).getAttribute('href')).toBe('/invoice-ledger-third-party-notices.txt');
+  expect(within(footer).queryByRole('link', { name: 'Third-party notices' })).toBeNull();
 });
 
 test('My Default Profile is outside primary navigation and grouped with chamber settings', async () => {
@@ -97,7 +97,7 @@ test('My Default Profile is outside primary navigation and grouped with chamber 
 
 test('desktop profile control lives in the utility bar and opens the existing profile modal', async () => {
   const { drawer } = await open();
-  fireEvent(drawer, new Event('cancel', { bubbles: true, cancelable: true }));
+  fireEvent.keyDown(drawer.closest('.ant-drawer')!, { key: 'Escape', code: 'Escape', keyCode: 27 });
   const tools = document.querySelector('.app-bar .app-tools') as HTMLElement;
   const profile = within(tools).getByRole('button', { name: 'My Default Profile' });
   expect(within(tools).getByLabelText('Theme')).toBeTruthy();

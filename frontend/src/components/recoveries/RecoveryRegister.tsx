@@ -1,3 +1,4 @@
+import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
 import { ContentLoading } from '../invoices/ContentLoading';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { useWorkspace } from '../invoices/Workspace';
 import { DeleteDialog, Dialog, Notice } from '../invoices/Controls';
 import { useTimedMessage } from '../invoices/useTimedMessage';
 import { allClients, csvFor, emptyFilters, filterRecoveries, inr, modes, statuses, statusNames, totalsFor, type RecoveryFilters, type RecoveryRecord } from './model';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 import { RecoveryFormDialog } from './RecoveryFormDialog';
 import { RecoveryBackupDialog } from './RecoveryBackupDialog';
 const day = (s: string | null) => s ? s.split('-').reverse().join('.') : '—';
@@ -22,6 +23,8 @@ function PaymentHistory({ row }: { row: RecoveryRecord }) {
 function Remaining({ value }: { value: bigint }) { return <span>{value < 0n ? 'Overpaid by ' : ''}INR {inr(value < 0n ? -value : value)}</span>; }
 export function RecoveryRegister() { const { owner } = useWorkspace(); return <Register key={owner} owner={owner} />; }
 function Register({ owner }: { owner: string }) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [printOpen, setPrintOpen] = useState(false);
   const [rows, setRows] = useState<RecoveryRecord[]>([]), [loading, setLoading] = useState(true), [failure, setFailure] = useState('');
   const feeConfirmationDescription = useId();
   const [confirmFees, setConfirmFees] = useState(false);
@@ -39,14 +42,17 @@ function Register({ owner }: { owner: string }) {
     remaining: sum.remaining + (t.remainingDue > 0n ? t.remainingDue : 0n), overpaid: sum.overpaid + (t.remainingDue < 0n ? -t.remainingDue : 0n), fee: sum.fee + t.feeAmount, feeBalance: sum.feeBalance + t.feeBalance }; }, { due: 0n, recovered: 0n, remaining: 0n, overpaid: 0n, fee: 0n, feeBalance: 0n });
   const scope = [filters.query.trim() && 'Search: ' + filters.query.trim(), filters.district && 'District: ' + filters.district, filters.status && 'Status: ' + statusNames[filters.status as RecoveryRecord['status']], filters.mode && 'Payment mode: ' + filters.mode, filters.priority && 'Priority only'].filter(Boolean).join(' · ');
   function actions(row: RecoveryRecord) { return <div className="recovery-row-actions"><button onClick={() => setEditing({ record: row })}>Edit / add payment</button><button className="danger" aria-label={'Delete recovery ' + row.serialNo} onClick={() => { setDeleteError(''); setDeleting(row); }}>Delete</button></div>; }
-  const secondary = <><button disabled={loading} onClick={() => choose(() => { void load(); })}><RefreshCw size={17} />Refresh</button><button onClick={() => choose(() => setBackup(true))}>Backup &amp; restore</button>
+  const secondary = <><button disabled={loading} onClick={() => choose(() => { void load(); })}><RefreshCw size={17} />Refresh</button><button onClick={() => choose(() => setBackup(true))}>Recovery backups</button>
     <button disabled={loading || !shown.length} onClick={() => choose(() => downloadBlob(new Blob([csvFor(shown, includeFees)], { type: 'text/csv;charset=utf-8' }), 'msme-recovery-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button></>;
-  return <main className="page recovery-register" id="main" tabIndex={-1} data-include-fees={includeFees}>
+  return <main className="page recovery-register" id="main" tabIndex={-1} ref={sectionRef} data-include-fees={includeFees}>
     <div className="heading recovery-toolbar"><div><p className="eyebrow"><Banknote size={17} /> ADVOCATE WORKSPACE</p><h1>MSME Recovery</h1><p className="muted">Payments, client balances and advocate fees in one clear register.</p></div><div className="actions recovery-toolbar-actions">
-      <button className="primary" disabled={loading || !shown.length} onClick={() => choose(() => window.print())}><Printer size={17} />Print register</button>
-      <button className="recovery-desktop-new" onClick={() => setEditing({})}><Plus size={17} />New recovery</button><div className="recovery-desktop-actions">{secondary}</div>
+      <div className="recovery-desktop-actions">{secondary}</div>
       <button className="recovery-more" aria-label="More recovery actions" aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}><MoreHorizontal size={18} />More</button>
     </div></div>
+    <div className="floating-register-actions" role="region" aria-label="Register actions">
+      <button className="primary" onClick={() => setEditing({})}><Plus size={17} />New recovery</button>
+      <button disabled={loading || !shown.length} onClick={() => choose(() => setPrintOpen(true))}><Printer size={17} />Print register</button>
+    </div>
     <Notice kind="error" message={failure} onDismiss={() => setFailure('')} /><Notice message={notice} onDismiss={() => setNotice('')} />
     {!!shown.length && <header className="recovery-print-header"><div><p>Recovery of MSME cases</p><h2>MSME Recovery</h2><h3>{filters.client === allClients ? 'All Clients' : filters.client}</h3></div>
       <div><p>Prepared on {reportDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p><p>{shown.length} {shown.length === 1 ? 'party' : 'parties'} · All amounts in INR</p><strong>{includeFees ? 'Office copy' : 'Client copy'}</strong></div>{scope && <p className="recovery-print-scope">{scope}</p>}</header>}
@@ -65,7 +71,7 @@ function Register({ owner }: { owner: string }) {
       <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="recoveries" compact /> : <p role="status">{!filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p>}<button onClick={() => setFilters(emptyFilters)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
     </section>
     {loading && rows.length === 0 && <ContentLoading kind="recoveries" />}
-    {!loading && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
+    {!loading && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p></div>}
     {!loading && !!filters.client && !shown.length && <div className="panel empty recovery-empty"><h2>No matching recoveries</h2><p>Try another search or add a new recovery. Payments can be entered even without a linked petition.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
     {!!shown.length && <><div className="recovery-table-scroll" role="region" aria-label="Recovery register table" tabIndex={0}><table className="recovery-table"><caption>Recovery details · INR</caption><thead><tr>
       <th scope="col">S. No.</th><th scope="col">Client / Party Name</th><th scope="col">District / Petition Date</th><th scope="col" className="numeric">Due Amount</th><th scope="col">Recovery Date · Mode / Particulars · Recover Amount</th><th scope="col" className="numeric">Total Recovery Till Date</th><th scope="col" className="numeric">Client Remaining Balance</th><th scope="col">Status</th>
@@ -89,9 +95,10 @@ function Register({ owner }: { owner: string }) {
         </div>
       </div>
     </Dialog>}
-    {more && <Dialog title="Recovery actions" close={() => setMore(false)} className="case-actions-dialog"><div className="case-action-list"><button onClick={() => choose(() => setEditing({}))}><Plus size={17} />New recovery</button>{secondary}</div></Dialog>}
+    {more && <Dialog title="Recovery actions" close={() => setMore(false)} className="case-actions-dialog"><div className="case-action-list">{secondary}</div></Dialog>}
     {editing && <RecoveryFormDialog owner={owner} rows={rows} record={editing.record} close={() => setEditing(undefined)} saved={row => { setRows(current => [...current.filter(r => r.id !== row.id), row]); if (!editing.record && !filters.client) setFilters({ ...emptyFilters, client: row.clientName }); setNotice('Recovery saved.'); }} />}
     {deleting && <DeleteDialog title="Delete recovery" name={deleting.partyName} description="This recovery record, its payment history and advocate fee details will be permanently deleted." confirmLabel="Delete recovery" error={deleteError} clearError={() => setDeleteError('')} close={() => setDeleting(undefined)} onConfirm={async () => { try { await recoveryApi.delete(deleting); setRows(current => current.filter(row => row.id !== deleting.id)); setDeleting(undefined); setNotice('Recovery deleted.'); } catch (e) { setDeleteError(errorText(e)); } }} />}
     {backup && <RecoveryBackupDialog close={() => setBackup(false)} restored={load} />}
+    {printOpen && <RegisterPrintDialog owner={owner} recoveries={shown} includeFees={includeFees} scope={(filters.client===allClients?'All Clients':filters.client)+' · Filtered register'+(scope?' · '+scope:'')} close={()=>setPrintOpen(false)} />}
   </main>;
 }

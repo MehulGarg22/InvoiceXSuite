@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {backupManifest as operation} from '../src/backup.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/backup/manifest","key":"REACT_APP_BACKUP_MANIFEST","folder":"backup-manifest","status":200},'invoices',{dependencies:services});

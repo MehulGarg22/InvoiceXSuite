@@ -1,62 +1,40 @@
-## Migration status on 13 December 2026
+# NyayDesk
 
-Work from D:\project\NyayDesk\backend. This checkout is in transition. Only the session Lambda has moved to standalone Node.js 24 ESM. The other ten handlers still use Python and their existing contracts. Do not describe the full migration as complete.
+NyayDesk brings bills, MSME petitions, recovery payments and client reports into one advocate workspace.
 
-The sole application environment file is ignored frontend/.env. npm start runs react-scripts start and calls Cognito, the two REST API stages and signed S3 URLs directly. No local API or storage proxy is part of this workflow. The frontend install helper only copies the PDF worker.
+The current checkout is `D:\project\NyayDesk\backend`. Cloud cutover completed on 13 December 2026. Both existing stacks are UPDATE_COMPLETE: 48 invoice and 14 MSME Node.js 24 operations, no shared layers. All three table backups remain available. TTL on expiresAt is ENABLED. Invoice live checks passed 16 trusted-IAM synthetic handler calls (bill versions, 30-day Trash restore/permanent deletion, heading persistence, signed avatar upload/download/removal), 111 preflights across the approved origins, and readable unauthorized gateway responses. MSME previously passed 10 synthetic calls and 24 preflights. Synthetic rows and files were cleaned; no real client records were edited. Trash/profile/column-label flags are enabled in the single ignored local frontend/.env, and the localhost development server was restarted. Valid signed-in browser verification remains distinct from the trusted-IAM handler checks. The owner still performs production frontend build/publication and supplies the same flags in hosting.
 
-Use REACT_APP_UserPoolId, REACT_APP_ClientId, REACT_APP_BASE_URL, REACT_APP_MSME_PETITIONS_BASE_URL and INLINE_RUNTIME_CHUNK=false. Every REST operation has its own endpoint path variable. See backend/routes.json for the full method, path, variable and planned Lambda folder mapping. Profile routes in that manifest are proposed and have no deployed implementation yet.
-
-Local SAM definitions allow localhost:3000, Netlify and the configured CloudFront origin. Pass CloudFrontOrigin to the MSME stack. Session OPTIONS is public and returns 204. GET uses verified Cognito ID-token claims, aud and sub. Gateway error responses include CORS headers. Browser behavior against AWS remains unverified until these changes are deployed with separate approval.
-
-Existing logical IDs and storage resources are preserved. Never replace or import over existing tables and buckets during code migration. AWS mutations require verified Free account plan, credits, non-root identity, us-east-1 and explicit approval of the concrete deployment plan.
-
-The remaining work includes the other standalone Node handlers, profile operations, domain service extraction, the responsive UI upgrade, operational scripts and full feature preservation checks. Do not remove Python source until its replacement preserves the existing data and concurrency contracts.
-
----
-
-# InvoiceLedger
-
-InvoiceLedger is a private, multi-user workspace for invoices and expense bills. It supports versioned drafts, six PDF layouts, reusable logo/signature/stamp assets, immutable revisions, exact attached originals and archived PDFs, and private ZIP backup and restore.
-
-## Start locally
-
-From the inner checkout at `D:\project\InvoiceLedger\backend`, start the frontend in one PowerShell window.
+Run the frontend from `frontend/`:
 
 ```powershell
-Set-Location frontend
 npm.cmd ci
 npm.cmd start
 ```
 
-Open `http://localhost:3000` and sign in with Cognito. The start command reads the deployed pool, public app client, and API URL from the gitignored `frontend/.env.production.local`. The localhost CRA server forwards API calls and signed-file requests to the deployed AWS services in `us-east-1`. Edits affect the signed-in AWS workspace.
+Keep exactly one ignored application environment file, `frontend/.env`. It holds the existing Cognito public app identifiers, both API base URLs and the operation paths from [routes.json](backend/routes.json). The client calls AWS directly using Cognito ID tokens. Keep `REACT_APP_TRASH_ENABLED=false` `REACT_APP_PROFILE_ENABLED=false` and `REACT_APP_COLUMN_LABELS_ENABLED=false` until their cloud routes are deployed and verified.
 
-For isolated testing with throwaway data, start `./scripts/invoice-ledger-local-backend.ps1` from the project root and run `npm.cmd run start:local` in `frontend`. Playwright starts both local processes automatically.
-
-## Verify locally
-
-From the project root:
+Run backend verification from `backend/`:
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path -LiteralPath backend).Path
-backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
-backend/.venv/Scripts/python.exe -m pytest -q
-sam validate --lint --template-file infrastructure/template.yaml --region us-east-1
-./scripts/invoice-ledger-build-lambda.ps1
-backend/.venv/Scripts/python.exe scripts/invoice-ledger-verify-lambda.py
+npm.cmd ci
+node package-handlers.mjs
+node generate-templates.mjs
+npm.cmd test
+sam validate --lint --region us-east-1 -t template.yaml
+sam validate --lint --region us-east-1 -t msmepetitions-template.yaml
 ```
 
-From `frontend`, with the local development servers stopped so Playwright can start them:
+Run focused frontend checks from `frontend/`:
 
 ```powershell
 npm.cmd run typecheck
-npm.cmd test -- --watchAll=false
-npm.cmd run test:e2e
+npm.cmd test -- --watchAll=false --watch=false --runInBand --runTestsByPath src/components/invoices/Workspace.navigation.test.tsx src/components/registers/period.test.ts
 ```
 
-The Lambda packaging tool writes nine function ZIPs and the shared Linux x86-64 Python 3.13 layer to `.invoice-ledger-artifacts`. The owner runs the frontend production build manually. AWS changes require separate approval.
+The owner runs the production frontend build. Do not run legacy Python suites or the old local-memory server workflow for this migration. Retired Python/runtime archives were deleted with owner approval; current Node source, tests and fresh-account deployment tools remain.
 
-- [User guide](docs/invoice-ledger-user-guide.md)
-- [Architecture](docs/invoice-ledger-architecture.md)
-- [Deployment](docs/invoice-ledger-deployment.md)
-- [Release checklist](docs/invoice-ledger-checklist.md)
-- [Implementation handoff](docs/invoice-ledger-handoff.md)
+The responsive shell uses available pane width for the editor split, touch-sized controls, scrollable dialogs, rendered PDF previews and Light/Dark/System themes. The full architecture, eleven product features and eight PDF/UI additions are listed in [the upgrade report](docs/nyaydesk-upgrade.md). Browser checks use only synthetic data and block external services.
+
+Every operation has a readable `entry.mjs` and a reproducible self-contained `index.mjs`. Edit source in `backend/src/`, then repackage. The two templates under `infrastructure/` preserve the existing stacks and stateful logical IDs. The generator also writes path-adjusted copies under `backend/`. No Lambda layers are deployed.
+
+AWS changes require a reviewed plan, explicit approval, a non-root identity, active Free account credits and `us-east-1`. See [the deployment procedure](backend/MIGRATION_SOP.md), [architecture](docs/invoice-ledger-architecture.md), [deployment details](docs/invoice-ledger-deployment.md) and [verification history](docs/invoice-ledger-handoff.md).

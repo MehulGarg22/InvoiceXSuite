@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dialog, Notice } from '../invoices/Controls';
 import { downloadBlob, errorText } from '../../services/api';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 import { exportRecoveryArchive, inspectRecoveryArchive, restoreBatches, restoreRecoveryArchive } from './recoveryArchive';
 import type { RecoveryBackup } from './model';
 export function RecoveryBackupDialog({ close, restored }: { close: () => void; restored: () => Promise<void> }) {

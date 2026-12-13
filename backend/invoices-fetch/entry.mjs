@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {invoicesFetch as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/invoices","key":"REACT_APP_INVOICES_FETCH","folder":"invoices-fetch","status":200},'invoices',{dependencies:services});

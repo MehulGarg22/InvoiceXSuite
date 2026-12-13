@@ -3,12 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import sample from './case-parity.json';
 import { allClients, caseSchema } from './model';
 import { CaseRegister } from './CaseRegister';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 jest.mock('../invoices/Workspace', () => ({ useWorkspace: () => ({ owner: 'synthetic-owner' }) }));
 jest.mock('./CaseFormDialog', () => ({ CaseFormDialog: ({ saved, close, quick }: { saved: (row: any) => void; close: () => void; quick?: boolean }) =>
   <button onClick={() => { saved({ ...require('./case-parity.json'), id: 'new-example', clientName: 'New Example Client' }); close(); }}>{quick ? 'Save synthetic hearing' : 'Save synthetic petition'}</button> }));
 jest.mock('./CaseBackupDialog', () => ({ CaseBackupDialog: () => <div role="dialog" aria-label="Synthetic backup">Backup file options</div> }));
-jest.mock('./caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
+jest.mock('../../services/caseApi', () => ({ caseApi: { list: jest.fn(), delete: jest.fn() } }));
 const row = caseSchema.parse(sample);
 beforeEach(() => { (caseApi.list as jest.Mock).mockResolvedValue([row, { ...row, id: 'other', clientName: 'Other Example' }]); });
 async function open() { render(<MemoryRouter><CaseRegister /></MemoryRouter>); await screen.findByRole('heading', { name: 'Choose a client' }); }
@@ -60,27 +60,21 @@ test('More exposes every secondary action and opens backup after closing its act
   await open();
   fireEvent.click(screen.getByRole('button', { name: 'More petition actions' }));
   const dialog = screen.getByRole('dialog', { name: 'Petition actions' });
-  for (const name of ['New petition', 'Refresh', 'Backup & restore', 'Download spreadsheet (CSV)']) expect(within(dialog).getByRole('button', { name })).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Backup & restore' }));
+  for (const name of ['Refresh', 'Petition backups', 'Download spreadsheet (CSV)']) expect(within(dialog).getByRole('button', { name })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Petition backups' }));
   expect(screen.queryByRole('dialog', { name: 'Petition actions' })).toBeNull();
   expect(screen.getByRole('dialog', { name: 'Synthetic backup' })).toBeTruthy();
 });
-test('mobile Print is visible as the primary control, while creation is available in More', async () => {
-  const print = jest.spyOn(window, 'print').mockImplementation(() => {});
-  try {
-    await open();
-    const primary = screen.getAllByRole('button', { name: 'Print register' }).find(button => button.classList.contains('case-mobile-print')) as HTMLButtonElement;
-    expect(primary.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Client'), { target: { value: row.clientName } });
-    expect(primary.disabled).toBe(false);
-    fireEvent.click(primary); expect(print).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'More petition actions' }));
-    const dialog = screen.getByRole('dialog', { name: 'Petition actions' });
-    expect(within(dialog).queryByRole('button', { name: 'Print register' })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'New petition' }));
-    expect(screen.queryByRole('dialog', { name: 'Petition actions' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save synthetic petition' })).toBeTruthy();
-  } finally { print.mockRestore(); }
+test('Print opens PDF options without printing the page', async () => {
+  const print=jest.spyOn(window,'print').mockImplementation(()=>{});
+  await open();
+  const primary=screen.getByRole('button',{name:'Print register'}) as HTMLButtonElement;
+  expect(primary.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Client'),{target:{value:row.clientName}});
+  fireEvent.click(primary);
+  expect(await screen.findByRole('dialog',{name:'Prepare register PDF'})).toBeTruthy();
+  expect(print).not.toHaveBeenCalled();
+  print.mockRestore();
 });
 
 test('mobile cards separate parties, dates, hearing history and financial details without changing the table', async () => {
@@ -178,4 +172,16 @@ test('Monthly Client PDF shortcut is available only for a single selected client
   expect(screen.getByRole('link', { name: 'Monthly Client PDF' }).getAttribute('href')).toBe('/reports?client=' + encodeURIComponent(row.clientName));
   fireEvent.change(screen.getByLabelText('Client'), { target: { value: '__ALL__' } });
   expect(screen.queryByRole('link', { name: 'Monthly Client PDF' })).toBeNull();
+});
+
+test('optional selection changes the print action without hiding unselected rows',async()=>{
+  await open();
+  fireEvent.change(screen.getByLabelText('Client'),{target:{value:allClients}});
+  fireEvent.click(screen.getByLabelText('Select petitions for PDF'));
+  const choices=screen.getAllByLabelText('Select petition '+row.serialNo);
+  fireEvent.click(choices[0]);
+  expect(screen.getByRole('button',{name:'Print selected'})).toBeTruthy();
+  expect(screen.getByRole('table').textContent).toContain('Other Example');
+  fireEvent.click(screen.getByRole('button',{name:'Clear selection'}));
+  expect(screen.getByRole('button',{name:'Print register'})).toBeTruthy();
 });

@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {exportsRename as operation} from '../src/files.mjs';export const handler=createHandler(operation,{"method":"PATCH","path":"/api/invoices/{invoice_id}/exports/{export_id}","key":"REACT_APP_EXPORTS_RENAME","folder":"exports-rename","status":200},'invoices',{dependencies:services});

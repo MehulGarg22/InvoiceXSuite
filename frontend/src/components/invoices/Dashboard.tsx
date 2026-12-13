@@ -1,3 +1,4 @@
+import { TrashDialog } from './TrashDialog';
 import { ContentLoading } from './ContentLoading';
 import { ClientDirectoryDialog } from './ClientDirectoryDialog';
 import { applyClient, clientName, deleteClient, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
@@ -61,7 +62,7 @@ export function Dashboard() {
   const [loadFailure, setLoadFailure] = useState('');
   const [failure, setFailure] = useTimedMessage();
   const [notice, setNotice] = useTimedMessage();
-  const [dialog, setDialog] = useState<'new' | 'backup' | 'clients'>();
+  const [dialog, setDialog] = useState<'new' | 'backup' | 'clients' | 'trash'>();
   const [initialClient, setInitialClient] = useState('');
   const [clientQuery, setClientQuery] = useState('');
   const [clientToDelete, setClientToDelete] = useState<SavedClient>();
@@ -131,7 +132,7 @@ export function Dashboard() {
     <div className="heading">
       <div><h1>Bills &amp; Invoices</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
       <div className="actions">
-        <button onClick={() => setDialog('backup')}><Archive size={17} />Backup &amp; restore</button>
+        <button onClick={() => setDialog('trash')}><Trash2 size={17} />Trash</button>
         <button className="primary" onClick={() => { setInitialClient(''); setDialog('new'); }}><FilePlus size={17} />New invoice / bill</button>
       </div>
     </div>
@@ -273,13 +274,14 @@ export function Dashboard() {
       })}
     />}
     {deleteTarget && <DeleteDialog name={deleteTarget.name}
-      description="The document will be deleted and its attachments hidden from the workspace."
+      unavailableReason={process.env.REACT_APP_TRASH_ENABLED!=='true' ? 'Your bill has been kept. Recoverable Trash is temporarily unavailable while the update finishes. Please try again after the update.' : undefined}
+      reversible pendingLabel="Moving…" title="Move bill to Trash" confirmLabel="Move to Trash" description="You can restore this bill from Trash for 30 days."
       close={() => setDeleteTarget(undefined)} busy={busy} error={failure} clearError={() => setFailure('')}
       onConfirm={() => run(async () => {
-        await invoices.delete(deleteTarget.id);
+        await invoices.delete(deleteTarget.id, deleteTarget.version);
         try { localStorage.removeItem(draftKey(owner, deleteTarget.id)); } catch { /* Browser storage is optional. */ }
         setDocuments(rows => rows?.filter(row => row.id !== deleteTarget.id));
-        setDeleteTarget(undefined); setNotice('Document deleted.'); searchInput.current?.focus();
+        setDeleteTarget(undefined); setNotice('Bill moved to Trash for 30 days.'); searchInput.current?.focus();
       })} />}
     {dialog === 'clients' && <ClientDirectoryDialog key={owner} owner={owner} close={() => { setClientToDelete(undefined); setClientQuery(''); setDialog(undefined); }}>
       <div className="stack"><p className="muted">Contacts are combined from your bills and the client entries saved on this device.</p>
@@ -310,7 +312,8 @@ export function Dashboard() {
       const [documents] = await Promise.all([invoices.list(), refreshConfig()]);
       setDocuments(documents);
     })} />}
-  </main>;
+  {dialog === 'trash' && <TrashDialog close={() => setDialog(undefined)} restored={() => { invoices.list().then(setDocuments).catch(error => setFailure(errorText(error))); }} />}
+    </main>;
 }
 
 function NewDialog({ close, currency, owner, clients, documents, initialClient }: {
@@ -363,7 +366,7 @@ function NewDialog({ close, currency, owner, clients, documents, initialClient }
       <label>Bill / Invoice number<input maxLength={300} {...register('number')} aria-describedby="company-number-help" /></label>
       <p className="muted form-hint" id="company-number-help">Company numbers are suggested from existing bills. You can edit the number before creating.</p>
       {Boolean(selected?.latestBill?.snapshot.lineItems.length) && <label className="check"><input type="checkbox" {...register('copyItems')} />
-        Copy line items from this client's latest bill
+        Copy bill entries from this client's latest bill
       </label>}
       <label>Template<select {...register('template')}>
         {templateIds.map(template => <option key={template} value={template}>{templateNames[template]}</option>)}

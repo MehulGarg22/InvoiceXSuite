@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {casesPost as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/msmepetitions/cases","key":"REACT_APP_CASES_POST","folder":"cases-post","status":201},'invoices',{dependencies:services});

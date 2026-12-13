@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {recoveriesFetch as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/msmepetitions/recoveries","key":"REACT_APP_RECOVERIES_FETCH","folder":"recoveries-fetch","status":200},'recoveries',{dependencies:services});

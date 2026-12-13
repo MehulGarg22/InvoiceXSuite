@@ -1,0 +1,154 @@
+Current release checkpoint: Cloud cutover completed on 13 December 2026. Both existing stacks are UPDATE_COMPLETE: 48 invoice and 14 MSME Node.js 24 operations, no shared layers. All three table backups remain available. TTL on expiresAt is ENABLED. Invoice live checks passed 16 trusted-IAM synthetic handler calls (bill versions, 30-day Trash restore/permanent deletion, heading persistence, signed avatar upload/download/removal), 111 preflights across the approved origins, and readable unauthorized gateway responses. MSME previously passed 10 synthetic calls and 24 preflights. Synthetic rows and files were cleaned; no real client records were edited. Trash/profile/column-label flags are enabled in the single ignored local frontend/.env, and the localhost development server was restarted. Valid signed-in browser verification remains distinct from the trusted-IAM handler checks. The owner still performs production frontend build/publication and supplies the same flags in hosting.
+
+The implementation details and earlier release procedure below are retained for reference; this checkpoint supersedes earlier pending-cutover statements.
+
+# NyayDesk upgrade status - 13 December 2026
+
+The read-only audit and local implementation phases are complete. All 62 Node.js 24 ESM operations are packaged locally. Both existing stacks now run the Node handlers. Future AWS changes still require explicit approval.
+
+## Requirement status
+
+[DONE] below means implemented and verified locally. It does not mean deployed or authenticated against production. Trash, avatars and new column headings remain gated off until their Node routes/contracts pass the approved cloud cutover.
+
+| Requirement | Local status | Result | Exact file evidence |
+|---|---|---|---|
+| 2.1 | [DONE] | Flat structure and legacy retirement | backend/src/, backend/operations.json, frontend/src/services/, frontend/cloud-smoke/ |
+| 2.2 | [DONE] | One ignored .env and explicit endpoint map | frontend/.env (ignored), backend/routes.json, scripts/invoice-ledger-upload-frontend.ps1 |
+| 2.3 | [DONE] | Direct-cloud npm start | frontend/package.json, frontend/src/services/apiClient.ts, frontend/src/services/files.ts |
+| 2.4 | [DONE] | ID-token session and CORS | backend/src/http.mjs, backend/session.test.mjs, both SAM templates, docs/invoice-ledger-handoff.md |
+| 2.5 | [DONE] | 62 standalone Node operations and preserved storage | backend/package-handlers.mjs, backend/src/, backend/deploy-stack.ps1, backend/test/domain.test.mjs |
+| 3.1 | [DONE] | 30-day Trash, restore and permanent delete | frontend/src/components/invoices/TrashDialog.tsx, backend/src/records.mjs, backend/src/backup.mjs |
+| 3.2 | [DONE] | Optional petition selection | frontend/src/components/cases/CaseRegister.tsx, frontend/src/components/cases/CaseRegister.test.tsx |
+| 3.3 | [DONE] | Fixed primary register/editor actions | frontend/src/styles/studio.css, CaseRegister.tsx, RecoveryRegister.tsx, Editor.tsx |
+| 3.4 | [DONE] | Final generated PDF preview | frontend/src/components/registers/RegisterPrintDialog.tsx, frontend/src/components/invoices/preview.tsx |
+| 3.5 | [DONE] | Bill/invoice choice moved to Design | frontend/src/components/invoices/Fields.tsx, frontend/src/components/invoices/Fields.test.tsx |
+| 3.6 | [DONE] | Safe saved logo/signature/stamp removal | frontend/src/components/invoices/DeleteSavedImage.tsx, backend/src/files.mjs |
+| 3.7 | [DONE] | Bill entries and separate column controls | frontend/src/components/invoices/Fields.tsx |
+| 3.8 | [DONE] | Fields & columns and Branding tabs | frontend/src/components/invoices/Editor.tsx, frontend/src/components/invoices/Fields.tsx |
+| 3.9 | [DONE] | Weekly/monthly/yearly statements | frontend/src/components/registers/period.ts, RegisterPrintDialog.tsx, period.test.ts |
+| 3.10 | [DONE] | Optional name/Advocate/logo letterhead | frontend/src/components/registers/RegisterPrintDialog.tsx, RegisterPdf.tsx |
+| 3.11 | [DONE] | Contextual Collapse/Expand all | frontend/src/components/invoices/AccordionActions.tsx, AccordionActions.test.tsx |
+| 4.1 | [DONE] | A4 landscape tables, KPIs and repeating headers | frontend/src/components/registers/RegisterPdf.tsx, registerLayout.ts, registerLayout.test.ts |
+| 4.2 | [DONE] | Editable optional built-in column headings | frontend/src/models/invoice.ts, frontend/src/components/invoices/pdf.tsx, Fields.tsx, backend/src/contracts.ts |
+| 4.3 | [DONE] | Fully readable input/select/textarea values | frontend/src/components/features/ReadableFields.tsx, frontend/src/styles/studio.css |
+| 4.4 | [DONE] | One home per navigation/action control | frontend/src/components/invoices/Workspace.tsx, frontend/src/components/navbar/NavigationDrawer.tsx, frontend/src/components/footer/footer.tsx |
+| 4.5 | [DONE] | Compact layout and protected action space | frontend/src/styles/studio.css, frontend/src/components/invoices/Dashboard.tsx |
+| 4.6 | [DONE] | Atmospheric preloader and solid blue sidebar | frontend/public/boot.css, frontend/public/index.html, frontend/src/components/invoices/LoadingScreen.tsx, frontend/src/styles/studio.css |
+| 4.7 | [DONE] | Leading selection and Select All | frontend/src/components/cases/CaseRegister.tsx, frontend/src/styles/studio.css |
+| 4.8 | [DONE] | Responsive themes/accessibility and retained features | frontend/src/components/features/theme.tsx, frontend/public/theme-init.js, frontend/scripts/check-pages.cjs, frontend/src/components/invoices/pdf.test.tsx |
+
+## Decisions and behavior
+
+The original pre-edit audit identified the portrait register regression, missing optional heading schema, clipped native field values, repeated navigation, whitespace and sidebar/preloader overrides. These are corrected while preserving existing wire formats and retained storage. CloudX reference projects were inspected read-only.
+
+Register preview, download and print use the same generated PDF Blob. PDFs are A4 landscape with structured petition/recovery columns, summary KPIs, wrapped content, continuation rows, repeated headers and Page X of Y footers. Long fields continue instead of being clipped. Client recovery copies exclude office fee columns and KPIs; including them requires the existing explicit confirmation.
+
+An empty petition selection prints all currently filtered rows. Only selected rows still visible under the filters are included otherwise. Desktop selection occupies the first column with an indeterminate Select All header; mobile selection has a leading 44px target.
+
+Weeks run Monday to Sunday. Petitions use filing dates. Recovery periods include a petition date or payment in the period, show period payments, and label lifetime balances. Undated records remain available under All dates. Name, Advocate and logo are independently optional; missing saved details are explained before generation.
+
+Optional columnLabels preserves legacy documents. Clearing/resetting an override restores the template's default heading. All six bill templates render overrides; revisions, presets, section copies and backups preserve them. Frontend and backend contract sources match. Keep REACT_APP_COLUMN_LABELS_ENABLED=false against the old strict backend.
+
+The editor separates Content, Design, Fields & columns, Branding and Checks. Bill entries contains row controls; Design holds bill/invoice choice. Collapse/Expand controls only appear when the current panel contains multiple accordions. Native text fields keep their editing behavior; long full values wrap below cramped inputs/selects, and textareas expand. Password values are excluded.
+
+Saved image deletion archives the image from future choices while historical bills/revisions can still resolve it. Trash preserves bills for 30 days; restore increments the version. Logical expiry is exact while physical DynamoDB TTL removal is asynchronous. Maintenance protects recoverable attachments. Active-record ZIP backups exclude Trash; restore a trashed bill before including it in a backup.
+
+The desktop sidebar and mobile drawer own navigation. Account/profile/theme actions have one location for each device. Domain backups are named Bill backups, Petition backups and Recovery backups. Primary New/Print and Save/Export actions occupy a protected bottom rail with reserved space. Sidebar hover is #1b3457 and active is #284575.
+
+## Verification performed
+
+- Final TypeScript typecheck and clean development compilation.
+- 26 focused Node tests: all operation wrappers, CORS/ID claims, exact money, conditional versions, tenant isolation, immutable revisions, atomic restore limits, original bytes, saved assets, profile removal, bounded PDF/DOCX parsing, isolated deployed parser and optional heading parity.
+- Latest four affected Jest suites: 55 passing tests, including heading edit/reset, six PDF templates, register pagination/privacy and print options. Earlier focused navigation, registers, clients, archive, reports and API suites also passed.
+- Both SAM templates pass lint. All retained table/bucket identities and properties were compared with the existing checkout; only reviewed CORS/TTL changes are allowed.
+- Synthetic Edge checks covered all five main routes at 320, 375, 430, 768, 844x390, 1024, 1280 and 1440 widths. Forms, backups, account/profile/import/status/history/export dialogs and authentication screens were checked at relevant mobile/desktop sizes. No document-level overflow was found.
+- Mobile drawer Escape, backdrop dismissal and focus return passed. Axe reported zero WCAG A/AA violations across the five main dark-theme routes.
+- Long native input values and expanding textareas were checked at 320 and 1440; the initial phone boot screen was inspected.
+- Actual exported synthetic register PDFs have A4 landscape dimensions. All 12 repeated party/payment values were retained; multi-page renders and first/last pages were inspected. Synthetic fixtures remain ignored.
+- The canonical Playwright smoke setup uses standard npm start. The owner subsequently approved deleting retired archives; active Jest, Node and cloud-smoke tests remain.
+
+No frontend production build, legacy Python suite, frontend publication or full AWS cutover was run. Physical-device testing and authenticated Node gateway workflows remain release verification steps.
+
+## Approval-gated release checklist
+
+1. Review the private .invoice-ledger-artifacts/cloud-cutover/2026-12-13/plan.md and reviewed-plan.json. They capture both existing stacks, retained resources, parameters, rollback ZIPs and package/template hashes.
+2. Obtain explicit approval for the exact backups, artifact uploads and in-place stack changes. Reverify non-root identity, active FREE plan, positive credits and us-east-1 immediately before changes.
+3. Create and verify AVAILABLE backups of all three retained tables. Record their ARNs in the reviewed plan; do not import or rewrite client records.
+4. Use backend/deploy-stack.ps1 for each existing stack. It verifies every package file and prepares change sets without execution. Inspect the actual change sets; stop on retained-storage/Cognito replacement, ownership-key changes or unexpected IAM changes.
+5. Execute only reviewed changes. Replace grouped handlers with standalone Node operations, remove layer references, enable Trash TTL, preserve APIs/storage/Cognito and add SPA fallback.
+6. Verify public OPTIONS, readable unauthenticated errors, authenticated ID-token sessions, signed S3 transfers and synthetic versions/revisions/register/backup/Trash/avatar/heading flows from each approved browser origin.
+7. Only then enable REACT_APP_TRASH_ENABLED, REACT_APP_PROFILE_ENABLED and REACT_APP_COLUMN_LABELS_ENABLED in the single local environment and hosting configuration. Supply all endpoint variables.
+8. The owner builds and publishes the frontend. Retain rollback code/templates until acceptance. If verification fails, pause deletion and preserve all stored data.
+
+## Operation map
+
+Each row is implemented locally. Cloud deployment of the complete map remains pending.
+
+| Method | Path | Frontend variable | Independent package |
+|---|---|---|---|
+| GET | /api/session | REACT_APP_SESSION_GET | backend/session-get |
+| GET | /api/invoices | REACT_APP_INVOICES_FETCH | backend/invoices-fetch |
+| POST | /api/invoices | REACT_APP_INVOICES_POST | backend/invoices-post |
+| GET | /api/invoices/{invoice_id} | REACT_APP_INVOICES_GET | backend/invoices-get |
+| PUT | /api/invoices/{invoice_id} | REACT_APP_INVOICES_UPDATE | backend/invoices-update |
+| DELETE | /api/invoices/{invoice_id} | REACT_APP_INVOICES_DELETE | backend/invoices-delete |
+| POST | /api/invoices/{invoice_id}/duplicate | REACT_APP_INVOICES_DUPLICATE | backend/invoices-duplicate |
+| POST | /api/invoices/{invoice_id}/copy-sections | REACT_APP_INVOICES_COPY_SECTIONS | backend/invoices-copy-sections |
+| GET | /api/invoices/{invoice_id}/revisions | REACT_APP_REVISIONS_FETCH | backend/revisions-fetch |
+| POST | /api/invoices/{invoice_id}/revisions | REACT_APP_REVISIONS_POST | backend/revisions-post |
+| GET | /api/invoices/{invoice_id}/revisions/{revision_id} | REACT_APP_REVISIONS_GET | backend/revisions-get |
+| POST | /api/invoices/{invoice_id}/revisions/{revision_id}/restore | REACT_APP_REVISIONS_RESTORE | backend/revisions-restore |
+| GET | /api/assets | REACT_APP_ASSETS_FETCH | backend/assets-fetch |
+| POST | /api/assets | REACT_APP_ASSETS_PRESIGNED_URL | backend/assets-presigned-url |
+| POST | /api/assets/{asset_id}/complete | REACT_APP_ASSETS_COMPLETE | backend/assets-complete |
+| GET | /api/assets/{asset_id}/download | REACT_APP_ASSETS_DOWNLOAD | backend/assets-download |
+| DELETE | /api/assets/{asset_id} | REACT_APP_ASSETS_DELETE | backend/assets-delete |
+| GET | /api/presets | REACT_APP_PRESETS_FETCH | backend/presets-fetch |
+| POST | /api/presets | REACT_APP_PRESETS_POST | backend/presets-post |
+| DELETE | /api/presets/{preset_id} | REACT_APP_PRESETS_DELETE | backend/presets-delete |
+| GET | /api/settings | REACT_APP_SETTINGS_GET | backend/settings-get |
+| PUT | /api/settings | REACT_APP_SETTINGS_PUT | backend/settings-put |
+| GET | /api/invoices/{invoice_id}/exports | REACT_APP_EXPORTS_FETCH | backend/exports-fetch |
+| POST | /api/invoices/{invoice_id}/exports | REACT_APP_EXPORTS_PRESIGNED_URL | backend/exports-presigned-url |
+| POST | /api/invoices/{invoice_id}/exports/{export_id}/complete | REACT_APP_EXPORTS_COMPLETE | backend/exports-complete |
+| GET | /api/invoices/{invoice_id}/exports/{export_id}/download | REACT_APP_EXPORTS_DOWNLOAD | backend/exports-download |
+| PATCH | /api/invoices/{invoice_id}/exports/{export_id} | REACT_APP_EXPORTS_RENAME | backend/exports-rename |
+| DELETE | /api/invoices/{invoice_id}/exports/{export_id} | REACT_APP_EXPORTS_DELETE | backend/exports-delete |
+| GET | /api/invoices/{invoice_id}/originals | REACT_APP_ORIGINALS_FETCH | backend/originals-fetch |
+| POST | /api/invoices/{invoice_id}/originals | REACT_APP_ORIGINALS_PRESIGNED_URL | backend/originals-presigned-url |
+| POST | /api/invoices/{invoice_id}/originals/{original_id}/complete | REACT_APP_ORIGINALS_COMPLETE | backend/originals-complete |
+| GET | /api/invoices/{invoice_id}/originals/{original_id}/download | REACT_APP_ORIGINALS_DOWNLOAD | backend/originals-download |
+| DELETE | /api/invoices/{invoice_id}/originals/{original_id} | REACT_APP_ORIGINALS_DELETE | backend/originals-delete |
+| POST | /api/import/text | REACT_APP_IMPORT_TEXT | backend/import-text |
+| POST | /api/import/file | REACT_APP_IMPORT_FILE | backend/import-file |
+| POST | /api/invoices/{invoice_id}/import/{original_id} | REACT_APP_IMPORT_ATTACH | backend/import-attach |
+| GET | /api/backup/manifest | REACT_APP_BACKUP_MANIFEST | backend/backup-manifest |
+| GET | /api/backup/{collection} | REACT_APP_BACKUP_COLLECTION | backend/backup-collection |
+| POST | /api/backup/stage | REACT_APP_BACKUP_STAGE | backend/backup-stage |
+| POST | /api/backup/restore | REACT_APP_BACKUP_RESTORE | backend/backup-restore |
+| POST | /api/maintenance/abandoned-uploads | REACT_APP_MAINTENANCE_ABANDONED | backend/maintenance-abandoned |
+| POST | /api/maintenance/invoices/{invoice_id} | REACT_APP_MAINTENANCE_INVOICE | backend/maintenance-invoice |
+| GET | /api/msmepetitions/cases | REACT_APP_CASES_FETCH | backend/cases-fetch |
+| POST | /api/msmepetitions/cases | REACT_APP_CASES_POST | backend/cases-post |
+| GET | /api/msmepetitions/cases/{case_id} | REACT_APP_CASES_GET | backend/cases-get |
+| PUT | /api/msmepetitions/cases/{case_id} | REACT_APP_CASES_UPDATE | backend/cases-update |
+| DELETE | /api/msmepetitions/cases/{case_id} | REACT_APP_CASES_DELETE | backend/cases-delete |
+| GET | /api/msmepetitions/backup | REACT_APP_CASES_BACKUP | backend/cases-backup |
+| POST | /api/msmepetitions/backup/restore | REACT_APP_CASES_RESTORE | backend/cases-restore |
+| GET | /api/msmepetitions/recoveries | REACT_APP_RECOVERIES_FETCH | backend/recoveries-fetch |
+| POST | /api/msmepetitions/recoveries | REACT_APP_RECOVERIES_POST | backend/recoveries-post |
+| GET | /api/msmepetitions/recoveries/{recovery_id} | REACT_APP_RECOVERIES_GET | backend/recoveries-get |
+| PUT | /api/msmepetitions/recoveries/{recovery_id} | REACT_APP_RECOVERIES_UPDATE | backend/recoveries-update |
+| DELETE | /api/msmepetitions/recoveries/{recovery_id} | REACT_APP_RECOVERIES_DELETE | backend/recoveries-delete |
+| GET | /api/msmepetitions/recoveries/backup | REACT_APP_RECOVERIES_BACKUP | backend/recoveries-backup |
+| POST | /api/msmepetitions/recoveries/backup/restore | REACT_APP_RECOVERIES_RESTORE | backend/recoveries-restore |
+| POST | /api/profile/image/presigned-url | REACT_APP_PROFILE_IMAGE_PRESIGNED_URL | backend/profile-image-presigned-url |
+| GET | /api/profile/image | REACT_APP_PROFILE_IMAGE_FETCH | backend/profile-image-fetch |
+| PUT | /api/profile/image | REACT_APP_PROFILE_IMAGE_SAVE | backend/profile-image-save |
+| GET | /api/trash | REACT_APP_TRASH_FETCH | backend/trash-fetch |
+| POST | /api/trash/{invoice_id}/restore | REACT_APP_TRASH_RESTORE | backend/trash-restore |
+| DELETE | /api/trash/{invoice_id} | REACT_APP_TRASH_DELETE | backend/trash-delete |
+
+Release readiness: the final local plan hashes 224 deployed files. The latest AWS CLI credential refresh failed; reauthentication and fresh identity/Free-plan/credit checks are mandatory before approved deployment. The plan retains the last successful verification timestamp and clearly marks it as historical. No full-cutover cloud mutation has occurred.
+
+Current cloud checkpoint (13 December 2026): MSME is UPDATE_COMPLETE on 14 Node.js 24 operations, with 10 live isolated synthetic checks and 24 public preflights passed; synthetic rows were removed. Invoice cutover failed on an empty SAM-generated API method map and remains UPDATE_ROLLBACK_IN_PROGRESS on InvoiceLedgerTable. Corrected explicit methods and per-method Cognito/public-OPTIONS definitions are ready locally; their processed MSME counterpart passed review and deployed. Invoice retry must wait until AWS finishes rollback. The published invoice session preflight still passes. All three retained-table backups are AVAILABLE. Trash/profile/column-label flags stay false; frontend build/publication remains pending. Existing cutover approval remains recorded; no repeat approval is needed for the same corrected scope.

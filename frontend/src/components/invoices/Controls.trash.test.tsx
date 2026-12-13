@@ -1,0 +1,4 @@
+import {fireEvent,render,screen} from '@testing-library/react';
+import {DeleteDialog} from './Controls';
+beforeAll(()=>{HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
+test('paused Trash explains the interruption without offering a failed deletion',()=>{const confirm=jest.fn(),close=jest.fn();render(<DeleteDialog name="Synthetic bill" description="Restore for 30 days" reversible confirmLabel="Move to Trash" unavailableReason="Your bill has been kept. Trash is temporarily unavailable." close={close} onConfirm={confirm}/>);expect(screen.queryByRole('button',{name:'Move to Trash'})).toBeNull();expect(screen.queryByText('Restore for 30 days')).toBeNull();fireEvent.click(screen.getByRole('button',{name:/^Close$/}));expect(close).toHaveBeenCalledTimes(1);expect(confirm).not.toHaveBeenCalled();});

@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {trashFetch as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/trash","key":"REACT_APP_TRASH_FETCH","folder":"trash-fetch","status":200},'invoices',{dependencies:services});

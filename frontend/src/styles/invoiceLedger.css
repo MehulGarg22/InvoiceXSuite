@@ -1283,3 +1283,17 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .report-file-preview .viewer-controls select { min-height: 44px; max-width: 8rem; }
 .report-file-preview .viewer:fullscreen { height: 100dvh; max-height: none; width: 100%; border-radius: 0; }
 @media (max-width: 600px) { .report-file-preview .viewer-bar { justify-content: center; gap: .5rem; } .report-file-preview .viewer-workspace { padding: .6rem; } .report-file-preview .viewer-controls select { max-width: 7rem; } }
+
+/* Keep register actions reachable while leaving room for the final row. */
+.case-register, .recovery-register { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+.floating-register-actions { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: .5rem; z-index: 30; padding: .5rem; border: 1px solid var(--line); border-radius: 18px; background: var(--surface, Canvas); box-shadow: 0 4px 20px #10213a26; max-width: calc(100vw - 2rem); }
+.floating-register-actions button, .accordion-actions button { min-height: 44px; }
+.accordion-actions { flex-wrap: wrap; margin-bottom: .75rem; }
+.editor-fields > .tabs { flex-wrap: wrap; }
+.editor-fields > .tabs button { flex: 1 1 auto; min-height: 44px; }
+.case-selection { flex-wrap: wrap; margin-block: 1rem; }
+.register-pdf-dialog { width: min(72rem, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); }
+.register-pdf-dialog .viewer { min-width: 0; width: 100%; height: 65dvh; }
+.register-pdf-dialog .viewer-bar, .register-pdf-dialog .viewer-controls { flex-wrap: wrap; }
+@media(max-width: 600px) { .register-pdf-dialog input, .register-pdf-dialog select { font-size:16px; } .floating-register-actions { left: max(.5rem, env(safe-area-inset-left)); right: max(.5rem, env(safe-area-inset-right)); justify-content:center; } }
+@media print { .floating-register-actions, .accordion-actions, .case-selection { display:none !important; } }

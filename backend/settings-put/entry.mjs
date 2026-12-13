@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {settingsPut as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"PUT","path":"/api/settings","key":"REACT_APP_SETTINGS_PUT","folder":"settings-put","status":200},'invoices',{dependencies:services});

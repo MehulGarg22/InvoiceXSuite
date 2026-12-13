@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {revisionsGet as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/invoices/{invoice_id}/revisions/{revision_id}","key":"REACT_APP_REVISIONS_GET","folder":"revisions-get","status":200},'invoices',{dependencies:services});

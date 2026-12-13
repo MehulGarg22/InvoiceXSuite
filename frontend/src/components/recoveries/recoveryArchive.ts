@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '../../services/api';
 import { recoveryBackupSchema, type RecoveryBackup, type RecoveryRecord } from './model';
-import { recoveryApi } from './recoveryApi';
+import { recoveryApi } from '../../services/recoveryApi';
 const MANIFEST = 'msmepetitions-recovery-backup.json', HASH = 'msmepetitions-recovery-sha256.txt', MAX = 16 * 1024 * 1024;
 const blobFor = (data: Uint8Array, type: string) => new Blob([new Uint8Array(data).buffer], { type });
 export async function exportRecoveryArchive(records: RecoveryRecord[]) {

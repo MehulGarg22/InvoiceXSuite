@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dialog, Notice } from '../invoices/Controls';
 import { downloadBlob, errorText } from '../../services/api';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 import { exportCaseArchive, inspectCaseArchive, restoreBatches, restoreCaseArchive } from './caseArchive';
 import type { CaseBackup } from './model';
 export function CaseBackupDialog({ close, restored }: { close: () => void; restored: () => Promise<void> }) {

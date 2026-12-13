@@ -162,7 +162,7 @@ export function PdfViewer({ blob, pending = false, error }: { blob?: Blob; pendi
     {(error || failure) && (
       <Notice message={error || failure} kind="error" onDismiss={failure && !error ? () => setFailure('') : undefined} />
     )}
-    <div className="viewer-workspace" ref={workspace}>
+    <div className="viewer-workspace" ref={workspace} role="region" aria-label="PDF document pages" tabIndex={0}>
       {blob ? <div className="pdf-page"><canvas ref={canvas} aria-label={'Document page ' + index} /><div ref={textLayer} className="textLayer" /><div ref={links} className="pdf-links" /></div>
         : <div className="preview-empty">{error ? 'Correct the design or content to retry.' : 'Preparing the document…'}</div>}
     </div>

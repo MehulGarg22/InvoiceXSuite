@@ -17,7 +17,8 @@ test('advocate forms hide tax inputs while other invoice templates retain them',
 test('custom columns can be added, filled, renamed and hidden without losing cell values', () => {
   function Form() {
     const [value, change] = useState(snapshotSchema.parse({ lineItems: [{ id: 'test' }] }));
-    return <><Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />
+    return <><Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="columns" images={{}} />
+      <Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />
       <output data-testid="snapshot">{JSON.stringify(value)}</output></>;
   }
   render(<Form />);
@@ -50,4 +51,30 @@ test.each(['Example Contact', ''])('removes client and legacy names while preser
   const updated = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).recipient;
   expect(updated.clientName).toBe('New Contact');
   expect(updated.name).toBe('New Contact');
+});
+
+test('keeps the saved bill kind while moving its control to Design',()=>{
+  const value=newDraft().snapshot;
+  value.metadata.documentKind='invoice';value.metadata.documentType='invoice';
+  const {rerender}=render(<Fields value={value} change={()=>{}} catalogue={[]} upload={()=>{}} busy={false} tab="content" images={{}}/>);
+  expect(screen.queryByLabelText('Document type')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Add column'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Add bill entry'})).toBeTruthy();
+  rerender(<Fields value={value} change={()=>{}} catalogue={[]} upload={()=>{}} busy={false} tab="design" images={{}}/>);
+  expect((screen.getByLabelText('Bill or invoice') as HTMLSelectElement).value).toBe('invoice');
+});
+
+test('renames built-in PDF headings and clears overrides back to template defaults',()=>{
+ const before=process.env.REACT_APP_COLUMN_LABELS_ENABLED;process.env.REACT_APP_COLUMN_LABELS_ENABLED='true';
+ try{
+  function Form(){const[value,change]=useState(newDraft().snapshot);return <><Fields value={value} change={change} catalogue={[]} upload={()=>{}} busy={false} tab="columns" images={{}}/><output data-testid="snapshot">{JSON.stringify(value)}</output></>;}
+  render(<Form/>);
+  fireEvent.change(screen.getByLabelText('Column heading: Particular'),{target:{value:'Services provided'}});
+  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels?.particular).toBe('Services provided');
+  fireEvent.change(screen.getByLabelText('Column heading: Particular'),{target:{value:''}});
+  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels).toBeUndefined();
+  fireEvent.change(screen.getByLabelText('Column heading: Amount'),{target:{value:'Payable'}});
+  fireEvent.click(screen.getByRole('button',{name:'Reset column headings'}));
+  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels).toBeUndefined();
+ }finally{if(before===undefined)delete process.env.REACT_APP_COLUMN_LABELS_ENABLED;else process.env.REACT_APP_COLUMN_LABELS_ENABLED=before;}
 });

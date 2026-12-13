@@ -20,7 +20,7 @@ export function applyDefaultProfile(draft: Draft, profile?: Preset): Draft {
   if (!profile) return draft;
   const refs = Object.fromEntries(Object.values(assetFields).map(field => [field, profile[field] ?? profile.issuer?.[field] ?? null])) as Pick<Snapshot, 'logoAssetId' | 'signatureAssetId' | 'stampAssetId'>;
   return { ...draft, snapshot: { ...draft.snapshot, template: profile.template, design: { ...profile.design, margins: { ...profile.design.margins } },
-    columns: { ...profile.columns }, fields: { ...profile.fields }, ...refs,
+    columns: { ...profile.columns }, columnLabels:profile.columnLabels?{...profile.columnLabels}:undefined, fields: { ...profile.fields }, ...refs,
     issuer: { ...(profile.issuer ?? draft.snapshot.issuer), stampLines: [...(profile.issuer?.stampLines ?? [])], ...refs },
     logoSize: profile.logoSize, signatureSize: profile.signatureSize, stampSize: profile.stampSize,
   } };
@@ -28,7 +28,7 @@ export function applyDefaultProfile(draft: Draft, profile?: Preset): Draft {
 export async function saveDefaultProfile(owner: string, snapshot: Snapshot) {
   if (!owner || typeof presets?.create !== 'function') throw new Error('Saving a default profile is unavailable. Please sign in and try again.');
   const profile = await presets.create({ name: defaultProfileName, issuer: snapshot.issuer, template: snapshot.template,
-    design: snapshot.design, columns: snapshot.columns, fields: snapshot.fields,
+    design: snapshot.design, columns: snapshot.columns, columnLabels:snapshot.columnLabels, fields: snapshot.fields,
     logoAssetId: snapshot.logoAssetId, signatureAssetId: snapshot.signatureAssetId, stampAssetId: snapshot.stampAssetId,
     logoSize: snapshot.logoSize, signatureSize: snapshot.signatureSize, stampSize: snapshot.stampSize,
   });

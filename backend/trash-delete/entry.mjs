@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {trashDelete as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"DELETE","path":"/api/trash/{invoice_id}","key":"REACT_APP_TRASH_DELETE","folder":"trash-delete","status":204},'invoices',{dependencies:services});

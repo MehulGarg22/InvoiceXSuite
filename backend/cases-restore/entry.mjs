@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {casesRestore as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/msmepetitions/backup/restore","key":"REACT_APP_CASES_RESTORE","folder":"cases-restore","status":200},'invoices',{dependencies:services});

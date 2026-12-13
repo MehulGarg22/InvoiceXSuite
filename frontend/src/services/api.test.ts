@@ -84,3 +84,15 @@ test('explains invalid dates without exposing raw schema JSON', () => {
   if (result.success) throw new Error('Invalid date was accepted.');
   expect(errorText(result.error)).toBe('Check issue date. Enter a valid calendar date.');
 });
+
+test('pauses deletion until the recoverable Trash deployment is enabled',async()=>{
+ const previous=process.env.REACT_APP_TRASH_ENABLED;process.env.REACT_APP_TRASH_ENABLED='false';
+ try { await expect(invoices.delete('bill',1)).rejects.toThrow('paused');expect(request).not.toHaveBeenCalled(); }
+ finally { if(previous===undefined)delete process.env.REACT_APP_TRASH_ENABLED;else process.env.REACT_APP_TRASH_ENABLED=previous; }
+});
+test('enabled Trash deletion sends the displayed version for conflict protection',async()=>{
+ const previous=process.env.REACT_APP_TRASH_ENABLED;process.env.REACT_APP_TRASH_ENABLED='true';
+ request.mockResolvedValueOnce({status:204,data:undefined});
+ try {await invoices.delete('bill',3);expect(request).toHaveBeenCalledWith(expect.objectContaining({method:'DELETE',data:{version:3}}));}
+ finally {if(previous===undefined)delete process.env.REACT_APP_TRASH_ENABLED;else process.env.REACT_APP_TRASH_ENABLED=previous;}
+});

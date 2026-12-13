@@ -1,3 +1,4 @@
+import { DeleteSavedImage } from './DeleteSavedImage';
 import { useEffect, useState } from 'react';
 import { LockKeyhole, Pencil } from 'lucide-react';
 import { assetFields, assetSizeFields, newDraft, snapshotSchema, templateIds, type Asset, type AssetKind, type Snapshot, type TemplateId } from '../../models/invoice';
@@ -85,6 +86,7 @@ export function DefaultProfileDialog({ owner, templates, close }: { owner: strin
                 setValue(current => ({ ...current, [sizeField]: number === null ? null : { ...(current[sizeField] ?? { width: 48, height: 48 }), [dimension]: number } }));
               }} /></label>)}
             </div>
+            {currentId && options.find(asset => asset.id === currentId) && <DeleteSavedImage asset={options.find(asset => asset.id === currentId)!} disabled={!editing || busy} removed={id => { setCatalogue(items => items.filter(item => item.id !== id)); setValue(current => branding(current, kind, null)); setNotice('Saved image deleted. Save your default profile to apply the change to new bills.'); }} />}
             {currentId && <BrandPreview assetId={currentId} kind={kind} />}
           </fieldset>;
         })}

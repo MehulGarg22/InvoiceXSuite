@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {casesGet as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/msmepetitions/cases/{case_id}","key":"REACT_APP_CASES_GET","folder":"cases-get","status":200},'invoices',{dependencies:services});

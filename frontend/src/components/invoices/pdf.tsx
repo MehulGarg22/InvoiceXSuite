@@ -135,13 +135,14 @@ function columnsFor(s: Snapshot): Column[] {
       { key: 'taxRate', title: 'Tax %', width: 9, right: true } as const,
     ] : []), amount,
   ];
-  const visible = options.filter(column => s.columns[column.key as keyof Snapshot['columns']]);
+  const label=(column:Column)=>({...column,title:s.columnLabels?.[column.key as keyof Snapshot['columns']]?.trim()||column.title});
+  const visible = options.filter(column => s.columns[column.key as keyof Snapshot['columns']]).map(label);
   const extra = (s.customColumns ?? []).filter(column => column.visible).map(column => ({
     key: 'custom:' + column.id, customId: column.id, title: column.label, width: 22,
   }));
   const amountIndex = visible.findIndex(column => column.key === 'amount');
   visible.splice(amountIndex < 0 ? visible.length : amountIndex, 0, ...extra);
-  return visible.length ? visible : [particular];
+  return visible.length ? visible : [label(particular)];
 }
 
 function wrapLines(text: string, limit: number): string[] {

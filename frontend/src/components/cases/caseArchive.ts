@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '../../services/api';
 import { caseBackupSchema, type CaseBackup, type CaseRecord } from './model';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 const MANIFEST = 'msmepetitions-backup.json', HASH = 'msmepetitions-sha256.txt', MAX = 16 * 1024 * 1024;
 const blobFor = (data: Uint8Array, type: string) => new Blob([new Uint8Array(data).buffer], { type });
 export async function exportCaseArchive(records: CaseRecord[]) {

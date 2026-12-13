@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {backupCollection as operation} from '../src/backup.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/backup/{collection}","key":"REACT_APP_BACKUP_COLLECTION","folder":"backup-collection","status":200},'invoices',{dependencies:services});

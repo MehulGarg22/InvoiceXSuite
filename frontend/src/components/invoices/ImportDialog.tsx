@@ -66,7 +66,7 @@ export function ImportDialog({ invoiceId, snapshot, close, apply }: {
           Object.keys(fields).length ? <div key={name}><h4>{name}</h4><dl className="review-fields">
             {Object.entries(fields).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{value}</dd></div>)}
           </dl></div> : null)}
-        {!!review.lineItems.length && <div className="table-scroll"><table className="review-table"><caption>Extracted line items</caption>
+        {!!review.lineItems.length && <div className="table-scroll"><table className="review-table"><caption>Extracted bill entries</caption>
           <thead><tr><th scope="col">Party</th><th scope="col">Particular</th><th scope="col">Amount</th></tr></thead>
           <tbody>{review.lineItems.map(row => <tr key={row.id}><td>{row.partyName}</td><td>{row.particular}</td><td className="numeric">{row.amount ?? '—'}</td></tr>)}</tbody>
         </table></div>}

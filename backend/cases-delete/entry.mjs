@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {casesDelete as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"DELETE","path":"/api/msmepetitions/cases/{case_id}","key":"REACT_APP_CASES_DELETE","folder":"cases-delete","status":204},'invoices',{dependencies:services});

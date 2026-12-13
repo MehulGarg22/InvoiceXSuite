@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {recoveriesPost as operation} from '../src/registers.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/msmepetitions/recoveries","key":"REACT_APP_RECOVERIES_POST","folder":"recoveries-post","status":201},'recoveries',{dependencies:services});

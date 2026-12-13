@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {invoicesDuplicate as operation} from '../src/records.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/invoices/{invoice_id}/duplicate","key":"REACT_APP_INVOICES_DUPLICATE","folder":"invoices-duplicate","status":201},'invoices',{dependencies:services});

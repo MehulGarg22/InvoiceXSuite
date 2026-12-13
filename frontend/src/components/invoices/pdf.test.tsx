@@ -56,3 +56,10 @@ describe.each(templateIds)('%s recipient identity', template => {
     expect(container.textContent?.match(/Example University Press/g)).toHaveLength(1);
   });
 });
+
+test.each(templateIds)('renders custom built-in headings in %s and restores defaults when cleared',template=>{
+ const snapshot=newDraft(template).snapshot;snapshot.columnLabels={particular:'Services provided',amount:'Payable'};
+ const {container,rerender}=render(<InvoicePdf snapshot={snapshot} images={{}}/>);
+ expect(container.textContent).toContain('Services provided');expect(container.textContent).toContain('Payable');
+ rerender(<InvoicePdf snapshot={{...snapshot,columnLabels:{amount:'  '}}} images={{}}/>);expect(container.textContent).toContain('Amount');expect(container.textContent).not.toContain('Payable');
+});

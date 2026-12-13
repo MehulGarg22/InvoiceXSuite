@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {assetsDownload as operation} from '../src/files.mjs';export const handler=createHandler(operation,{"method":"GET","path":"/api/assets/{asset_id}/download","key":"REACT_APP_ASSETS_DOWNLOAD","folder":"assets-download","status":200},'invoices',{dependencies:services});

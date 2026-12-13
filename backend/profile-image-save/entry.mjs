@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {profileImageSave as operation} from '../src/profile.mjs';export const handler=createHandler(operation,{"method":"PUT","path":"/api/profile/image","key":"REACT_APP_PROFILE_IMAGE_SAVE","folder":"profile-image-save","status":200},'invoices',{dependencies:services});

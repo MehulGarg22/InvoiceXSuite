@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {importText as operation} from '../src/imports.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/import/text","key":"REACT_APP_IMPORT_TEXT","folder":"import-text","status":200},'invoices',{dependencies:services});

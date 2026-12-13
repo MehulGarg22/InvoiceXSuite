@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import sample from './case-parity.json';
 import { caseSchema } from './model';
 import { CaseFormDialog } from './CaseFormDialog';
-import { caseApi } from './caseApi';
+import { caseApi } from '../../services/caseApi';
 jest.mock('../invoices/clientDirectory', () => ({ useSavedClients: () => ({ clients: [{ name: 'Example Publishing Ltd' }] }) }));
-jest.mock('./caseApi', () => ({ caseApi: { create: jest.fn(), update: jest.fn() } }));
+jest.mock('../../services/caseApi', () => ({ caseApi: { create: jest.fn(), update: jest.fn() } }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };

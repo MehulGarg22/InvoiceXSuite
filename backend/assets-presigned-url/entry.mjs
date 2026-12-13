@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {assetsPresignedUrl as operation} from '../src/files.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/assets","key":"REACT_APP_ASSETS_PRESIGNED_URL","folder":"assets-presigned-url","status":201},'invoices',{dependencies:services});

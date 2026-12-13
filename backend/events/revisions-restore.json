@@ -1,0 +1,22 @@
+{
+  "httpMethod": "POST",
+  "path": "/api/invoices/example-id/revisions/example-id/restore",
+  "headers": {
+    "Origin": "http://localhost:3000"
+  },
+  "pathParameters": {
+    "invoice_id": "example-id",
+    "revision_id": "example-id"
+  },
+  "requestContext": {
+    "authorizer": {
+      "claims": {
+        "sub": "example-user",
+        "aud": "example-public-client",
+        "token_use": "id",
+        "exp": "4102444800"
+      }
+    }
+  },
+  "body": null
+}

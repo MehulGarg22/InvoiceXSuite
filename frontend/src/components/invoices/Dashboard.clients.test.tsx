@@ -42,7 +42,7 @@ test('client card shortcut suggests the next number and copies rows only after e
   await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Create document' }) as HTMLButtonElement).disabled).toBe(false));
   expect((within(dialog).getByLabelText('Company client') as HTMLSelectElement).value).toBe('example company');
   expect((within(dialog).getByLabelText('Bill / Invoice number') as HTMLInputElement).value).toBe('VUP-003');
-  const copy = within(dialog).getByLabelText("Copy line items from this client's latest bill") as HTMLInputElement;
+  const copy = within(dialog).getByLabelText("Copy bill entries from this client's latest bill") as HTMLInputElement;
   expect(copy.checked).toBe(false); fireEvent.click(copy);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create document' }));
   await waitFor(() => expect(invoices.create).toHaveBeenCalledTimes(1));

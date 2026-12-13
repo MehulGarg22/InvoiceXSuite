@@ -1,0 +1,1 @@
+import {services} from '../src/aws.mjs';import {createHandler} from '../src/http.mjs';import {backupRestore as operation} from '../src/backup.mjs';export const handler=createHandler(operation,{"method":"POST","path":"/api/backup/restore","key":"REACT_APP_BACKUP_RESTORE","folder":"backup-restore","status":200},'invoices',{dependencies:services});

@@ -352,5 +352,23 @@
     "path": "/api/profile/image",
     "key": "REACT_APP_PROFILE_IMAGE_SAVE",
     "folder": "profile-image-save"
+  },
+  {
+    "method": "GET",
+    "path": "/api/trash",
+    "key": "REACT_APP_TRASH_FETCH",
+    "folder": "trash-fetch"
+  },
+  {
+    "method": "POST",
+    "path": "/api/trash/{invoice_id}/restore",
+    "key": "REACT_APP_TRASH_RESTORE",
+    "folder": "trash-restore"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/trash/{invoice_id}",
+    "key": "REACT_APP_TRASH_DELETE",
+    "folder": "trash-delete"
   }
 ]
