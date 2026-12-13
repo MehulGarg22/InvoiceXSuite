@@ -5,7 +5,7 @@ import sample from '../cases/case-parity.json';
 import recovery from '../recoveries/recovery-parity.json';
 test('petition register retains all fourteen table columns and exact Indian totals',()=>{
  const table=registerTable([{id:sample.id,petition:caseSchema.parse(sample)}]);
- expect(table.columns.map(c=>c.label)).toEqual(['S. No.','Court','Client V/S Opposite Party','District','Filing Date','Notice Issue','1st Hearing','2nd Hearing','3rd+ Hearing','Arbitration','Amt.','Int.','Total','Stage']);
+ expect(table.columns.map(c=>c.label)).toEqual(['S. No.','Court','Client V/S Opposite Party','District','Filing Date','File No. / Notice Date','1st Hearing','2nd Hearing','3rd+ Hearing','Arbitration','Amt.','Int.','Total','Stage']);
  expect(table.kpis.find(k=>k.label==='Total · INR')?.value).toBe('1,299.75');
  expect(table.rows[0].cells.join(' ')).toContain('Example Publishing Ltd');
 });

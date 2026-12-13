@@ -19,12 +19,15 @@ export const caseInputSchema = z.strictObject({
 export type CaseInput = z.infer<typeof caseInputSchema>;
 export const totalFor = (row: Pick<CaseInput, 'principal' | 'interest' | 'totalOverride'>) =>
   row.totalOverride !== null ? asScaled(row.totalOverride, 2)! : asScaled(row.principal, 2)! + asScaled(row.interest, 2)!;
-export const caseSchema = caseInputSchema.extend({ version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+export const caseSchema = caseInputSchema.extend({
+  version: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   total: totalMoney, createdAt: z.string().datetime({ offset: true }), updatedAt: z.string().datetime({ offset: true }),
 }).refine(row => asScaled(row.total, 2) === totalFor(row), 'Total does not match amounts.');
 export type CaseRecord = z.infer<typeof caseSchema>;
-export const caseBackupSchema = z.strictObject({ schemaVersion: z.literal(1), createdAt: z.string().datetime({ offset: true }),
-  cases: caseSchema.array().max(10000).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Duplicate case IDs.') });
+export const caseBackupSchema = z.strictObject({
+  schemaVersion: z.literal(1), createdAt: z.string().datetime({ offset: true }),
+  cases: caseSchema.array().max(10000).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Duplicate case IDs.')
+});
 export type CaseBackup = z.infer<typeof caseBackupSchema>;
 export function freshCase(serialNo = 1): CaseInput {
   return caseInputSchema.parse({ id: id(), serialNo, clientName: 'New client', oppositeParty: 'New opposite party' });
@@ -52,8 +55,8 @@ export function filterCases(rows: CaseRecord[], filters: CaseFilters) {
 }
 export function csvFor(rows: CaseRecord[]) {
   const cell = (value: unknown) => { const s = String(value ?? ''); return '"' + (/^[\s]*[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
-  const header = ['S. No.', 'Court', 'Client', 'Opposite Party', 'District', 'Filing Date', 'Notice No.', 'Notice Date', 'Hearings / Orders', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Recovered', 'Stage', 'Priority', 'Notes'];
+  const header = ['S. No.', 'Court', 'Client', 'Opposite Party', 'District', 'Filing Date', 'File No.', 'Notice Date', 'Hearings / Orders', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Recovered', 'Stage', 'Priority', 'Notes'];
   return '\uFEFF' + [header, ...rows.map(r => [r.serialNo, r.courtName, r.clientName, r.oppositeParty, r.district, r.filingDate, r.noticeNumber,
-    r.noticeDate, hearingSummary(r), r.arbitrationNotes, r.principal, r.interest, r.total, r.recoveredAmount, r.stage, r.highlighted ? 'Yes' : 'No', r.notes])]
+  r.noticeDate, hearingSummary(r), r.arbitrationNotes, r.principal, r.interest, r.total, r.recoveredAmount, r.stage, r.highlighted ? 'Yes' : 'No', r.notes])]
     .map(row => row.map(cell).join(',')).join('\r\n');
 }

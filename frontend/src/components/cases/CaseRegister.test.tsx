@@ -84,7 +84,7 @@ test('mobile cards separate parties, dates, hearing history and financial detail
   expect(within(card).getByText('Client')).toBeTruthy();
   expect(within(card).getByText('Opposite Party')).toBeTruthy();
   expect(within(card).getByRole('heading', { name: row.oppositeParty })).toBeTruthy();
-  for (const label of ['Court', 'District', 'Filed on', 'Notice number', 'Notice date', 'Principal · INR', 'Interest · INR', 'Total · INR', 'Recovered · INR']) {
+  for (const label of ['Court', 'District', 'Filed on', 'File No.', 'Notice date', 'Principal · INR', 'Interest · INR', 'Total · INR', 'Recovered · INR']) {
     expect(within(card).getByText(label)).toBeTruthy();
   }
   const history = within(card).getByText('Hearings & orders (1)').closest('details')!;

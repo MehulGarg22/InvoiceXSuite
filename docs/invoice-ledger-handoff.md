@@ -57,3 +57,7 @@ Shell verification: npm run typecheck passed; isolated npm start compiled succes
 Additional audit checks: account modal fits 1440x900, 375x852 and 844x390 without moving when badge clearance changes; its body scrolls within the viewport. Rechecked tablet/landscape report labels and the final editor inputs plus register action hit targets. All checks passed using synthetic fixtures.
 
 Simplified fixed actions (13 December 2026, supersedes dynamic badge tracking): floating Save/Export and register actions use a fixed bottom offset of 96px plus the device safe-area inset. Removed the unused hostingBadge observer/bootstrap. No badge height is subtracted from the shell, sidebar, footer or dialogs. Bottom content padding is limited to the editor/register scrollers and flowing report controls; dashboard/auth keep their normal spacing.
+
+Petition table (13 December 2026): Stage / Actions header and row cells now stick to the right edge of the table scroll container. The left client and optional selection columns retain their existing sticky behavior. Screen-only rules preserve mobile cards and print/PDF layout.
+
+Petition terminology (13 December 2026): File No. is now consistent across the form, desktop register, mobile cards, search guidance, register PDF and client-report preview/PDF. Frontend and backend CSV headings already use File No. The persisted/API field remains noticeNumber for existing-record compatibility; Notice Date and notice-stage semantics are unchanged.
