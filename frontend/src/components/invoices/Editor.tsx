@@ -3,7 +3,7 @@ import { ContentLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
@@ -115,9 +115,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     }
   }}>
     <div className="heading editor-heading">
-      <div><Link to="/dashboard" className="muted">Documents</Link>
-        <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><Status value={snapshot.metadata.status} /></div>
-        <p className="muted">{templateNames[snapshot.template]} <span aria-hidden="true">·</span> <span className="save-state nd-tabular-nums" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></p>
+      <div>
+        <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><span className="document-status-pair"><Status value={snapshot.metadata.status} /><span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></span></div>
       </div>
       <div className="actions">
         <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
@@ -167,8 +166,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <div className="mobile-tabs"><Tabs label="Workspace pane" items={panes} value={pane} select={setPane} scope="workspace-pane" /></div>
     <div className="editor-grid" data-pane={pane} ref={sections}>
       <section id="workspace-pane-panel-editor" className="panel editor-fields" aria-label="Document editor">
-        <div className="editor-section-heading"><h2>Build your document</h2><p className="muted">Add the details, choose a design, then review before sharing.</p></div>
-        <Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" /><AccordionActions target={sections} />
+        <div className="editor-pane-controls"><Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" /><AccordionActions target={sections} /></div>
+        <div className="editor-form-scroll" role="region" aria-label="Bill form fields" tabIndex={0}>
         {tabs.map(item => <div id={'document-panel-' + item.value} aria-labelledby={'document-tab-' + item.value}
           role="tabpanel" key={item.value} hidden={item.value !== tab}>
           {item.value === tab && (tab === 'checks' ? <Checks snapshot={snapshot} blankPages={blankPages} /> : <>
@@ -192,6 +191,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             }} />}
           </>)}
         </div>)}
+        </div>
       </section>
       <div id="workspace-pane-panel-preview" className="preview-panel">
         {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}

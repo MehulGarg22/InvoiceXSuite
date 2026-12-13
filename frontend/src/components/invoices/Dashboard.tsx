@@ -6,7 +6,7 @@ import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Search, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
+import { Archive, Copy, Download, FilePlus, History, LayoutGrid, List, Trash2, RefreshCw, FileText, FolderOpen, FilePenLine, Send, CircleCheck, SlidersHorizontal } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { defaultTemplate, newDraft, recipientSchema, templateIds, type Invoice, type TemplateId } from '../../models/invoice';
 import { decimalAmount } from '../../models/amounts';
@@ -130,7 +130,7 @@ export function Dashboard() {
     }
   }}>
     <div className="heading">
-      <div><h1>Bills &amp; Invoices</h1><p className="muted">Create, find, and manage your invoices and expense bills.</p></div>
+      <div><h1>Bills &amp; Invoices</h1></div>
       <div className="actions">
         <button onClick={() => setDialog('trash')}><Trash2 size={17} />Trash</button>
         <button className="primary" onClick={() => { setInitialClient(''); setDialog('new'); }}><FilePlus size={17} />New invoice / bill</button>
@@ -152,10 +152,16 @@ export function Dashboard() {
     <div className="panel dashboard-controls">
       <Tabs label="Document status" items={filters} value={filter} select={setFilter} scope="documents" />
       <div className="dashboard-filters">
-        <label className="search-control"><Search size={17} /><span className="sr-only">Search documents</span>
+        <label className="bill-search"><span>Search bills</span>
           <input ref={searchInput} type="search" placeholder="Search company, number, bill date or notes" value={query} onChange={event => setQuery(event.target.value)} />
         </label>
-        <label className="inline">Sort by<select value={sort} onChange={event => setSort(event.target.value as Sort)}>
+      </div>
+      <div className="bill-filter-grid">
+        <label>Company<input type="search" list="document-companies" placeholder="Type a company name" value={company} onChange={event => setCompany(event.target.value)} /></label>
+        <datalist id="document-companies">{companies.map(name => <option key={name} value={name} />)}</datalist>
+        <label>Bill date from<input type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} /></label>
+        <label>Bill date to<input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} /></label>
+        <label>Sort<select value={sort} onChange={event => setSort(event.target.value as Sort)}>
           <option value="modified">Last modified</option><option value="created">Date created</option>
           <option value="issueDate">Bill date - newest first</option><option value="issueDateOldest">Bill date - oldest first</option>
           <option value="company">Company A-Z</option><option value="total">Total by currency</option><option value="name">Name</option>
@@ -167,23 +173,11 @@ export function Dashboard() {
             void run(() => setConfig({ ...config, layout: 'list' }))}><List size={17} /></button>
         </div>
       </div>
-      <details className="additional-filters"><summary>Company and date filters{(company || dateFrom || dateTo) && <span> - Applied</span>}</summary>
-      <div className="dashboard-filters detail-filters">
-        <label>Company<input type="search" list="document-companies" placeholder="Type a company name" value={company} onChange={event => setCompany(event.target.value)} /></label>
-        <datalist id="document-companies">{companies.map(name => <option key={name} value={name} />)}</datalist>
-        <label>Bill date from<input type="date" value={dateFrom} onChange={event => setDateFrom(event.target.value)} /></label>
-        <label>Bill date to<input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} /></label>
-      </div>
       {invalidDates && <p className="notice error" role="alert">The end date must be on or after the start date.</p>}
-      </details>
       <div className="dashboard-results">
         <p role="status">{documents && `${shown?.length ?? 0} of ${documents.length} documents`}</p>
         {hasFilters && <button className="clear-filters" onClick={resetFilters}>Clear filters</button>}
         <button className="refresh-documents" disabled={busy} onClick={() => void run(async () => { setDocuments(await invoices.list()); setLoadFailure(''); setNotice('Documents refreshed.'); })}><RefreshCw size={16} />Refresh</button>
-        <details className="shortcut-help"><summary>Keyboard shortcuts</summary>
-          <p>Press / to search. Tab to a document card, then use Enter to open, D to duplicate, A to archive or unarchive,
-            H for history, X to export, S to change status, or Delete to review deletion. Shortcuts pause while typing.</p>
-        </details>
       </div>
     </div>
     {loadFailure && <p className="notice error" role="alert">{loadFailure} Use Refresh to try again.</p>}

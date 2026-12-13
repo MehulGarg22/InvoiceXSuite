@@ -199,9 +199,6 @@ pre { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-he
 .detail-filters { align-items: end; }
 .detail-filters label { flex: 1 1 10rem; max-width: 20rem; }
 .dashboard-results { display: flex; gap: 1rem; justify-content: space-between; flex-wrap: wrap; margin-top: .85rem; color: var(--muted); font-size: .9rem; }
-.shortcut-help { max-width: 36rem; }
-.shortcut-help summary { cursor: pointer; }
-.shortcut-help p { margin-top: .5rem; }
 .document-company { font-weight: 600; overflow-wrap: anywhere; }
 .document-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -252,8 +249,6 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .detail-filters { gap: .9rem; padding-top: 1rem; margin-top: 1rem; border-top: 1px solid var(--line); }
 .detail-filters label { max-width: none; }
 .dashboard-results { align-items: center; font-size: .82rem; }
-.shortcut-help { margin: 0; padding: .3rem .5rem; border: 0; font-size: .82rem; }
-.shortcut-help summary { font-weight: 400; }
 .document-card { padding: 1.25rem; box-shadow: 0 2px 5px #142b4b04; transition: border-color .15s, box-shadow .15s; }
 .document-card:hover { border-color: var(--border-strong); box-shadow: 0 5px 18px #142b4b09; }
 .document-heading { align-items: start; gap: .7rem; }
@@ -359,12 +354,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
 
-.additional-filters { padding: .75rem 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; margin-top: 1rem; }
-.additional-filters > summary { font-size: .86rem; color: var(--muted); font-weight: 600; }
-.additional-filters > summary > span { color: var(--accent); }
-.additional-filters .detail-filters { border: 0; padding-top: .25rem; margin-top: .75rem; }
 .clear-filters { min-height: 30px; padding: .15rem .45rem; color: var(--accent); border: 0; font-size: .82rem; }
-.shortcut-help { margin-left: auto; }
 
 .refresh-documents { min-height: 30px; padding: .2rem .4rem; border: 0; font-size: .82rem; color: var(--muted); }
 
@@ -440,7 +430,6 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .card-actions button.danger { margin-left: 0; }
   .dashboard-filters > .inline { flex-basis: calc(100% - 7rem); min-width: 0; }
   .dashboard-results { gap: .6rem; }
-  .shortcut-help { width: 100%; margin-left: 0; }
   .dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); overflow-y: auto; overscroll-behavior: contain; }
   .dialog-heading { gap: .5rem; }
   .viewer { min-height: 22rem; height: 68dvh; }

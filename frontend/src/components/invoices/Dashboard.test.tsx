@@ -41,19 +41,19 @@ test('filters companies, typed bill dates and inclusive date ranges across all s
   fireEvent.click(screen.getByRole('tab', { name: 'All' }));
   expect(screen.getByRole('listitem', { name: 'archived, archived' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents' }), { target: { value: '27/11/2026' } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search bills' }), { target: { value: '27/11/2026' } });
   expect(screen.getAllByRole('listitem')).toHaveLength(2);
 });
 test('sorts bill dates in both directions with undated bills last', async () => {
   await open();
-  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'issueDateOldest' } });
+  fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'issueDateOldest' } });
   expect(screen.getAllByRole('listitem').map(node => node.getAttribute('aria-label'))).toEqual(['early', 'late', 'undated']);
-  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'issueDate' } });
+  fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'issueDate' } });
   expect(screen.getAllByRole('listitem').map(node => node.getAttribute('aria-label'))).toEqual(['late', 'early', 'undated']);
 });
 test('card Delete requires confirmation and shortcuts do not fire while typing', async () => {
   await open();
-  const search = screen.getByRole('searchbox', { name: 'Search documents' });
+  const search = screen.getByRole('searchbox', { name: 'Search bills' });
   fireEvent.keyDown(search, { key: 'd' });
   expect(invoices.duplicate).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('listitem', { name: 'early' }), { key: 'Delete' });
@@ -82,7 +82,7 @@ test('company sorting uses document titles when company fields are empty', async
   (invoices.list as jest.Mock).mockResolvedValue([zulu, alpha]);
   render(<MemoryRouter><Dashboard /></MemoryRouter>);
   await screen.findByRole('listitem', { name: 'Zulu Company' });
-  fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'company' } });
+  fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'company' } });
   expect(screen.getAllByRole('listitem').map(node => node.getAttribute('aria-label'))).toEqual(['Alpha Company', 'Zulu Company']);
   fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'zulu' } });
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -120,7 +120,7 @@ test('card status action saves only the chosen status with the current version',
 
 test('status shortcut allows cancellation and never fires while typing', async () => {
   await open();
-  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search documents' }), { key: 's' });
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search bills' }), { key: 's' });
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.keyDown(screen.getByRole('listitem', { name: 'early' }), { key: 's' });
   const dialog = screen.getByRole('dialog');

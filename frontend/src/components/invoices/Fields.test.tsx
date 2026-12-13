@@ -78,3 +78,17 @@ test('renames built-in PDF headings and clears overrides back to template defaul
   expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels).toBeUndefined();
  }finally{if(before===undefined)delete process.env.REACT_APP_COLUMN_LABELS_ENABLED;else process.env.REACT_APP_COLUMN_LABELS_ENABLED=before;}
 });
+
+ test('an empty bill shows an initial entry, commits edits, and keeps a form after the last removal',()=>{
+ const initial=snapshotSchema.parse({});const changes=jest.fn();
+ function Form(){const [value,setValue]=useState(initial);return <><Fields value={value} change={next=>{changes(next);setValue(next);}} catalogue={[]} upload={()=>{}} busy={false} tab="content" images={{}}/><output data-testid="entry-state">{JSON.stringify(value.lineItems)}</output></>;}
+ render(<Form/>);expect(screen.getByLabelText('Particular')).toBeTruthy();expect(changes).not.toHaveBeenCalled();
+ fireEvent.change(screen.getByLabelText('Particular'),{target:{value:'Professional services'}});
+ fireEvent.change(screen.getByLabelText('Amount override'),{target:{value:'1200'}});
+ expect(JSON.parse(screen.getByTestId('entry-state').textContent!)).toEqual([expect.objectContaining({particular:'Professional services',amount:'1200'})]);
+ fireEvent.click(screen.getByRole('button',{name:'Add bill entry'}));expect(screen.getAllByLabelText('Particular')).toHaveLength(2);
+ fireEvent.click(screen.getAllByRole('button',{name:'Remove entry'})[1]);
+ expect((screen.getByLabelText('Particular') as HTMLTextAreaElement).value).toBe('Professional services');
+ fireEvent.click(screen.getByRole('button',{name:'Remove entry'}));expect(screen.getByLabelText('Particular')).toBeTruthy();
+ expect((screen.getByRole('button',{name:'Remove entry'}) as HTMLButtonElement).disabled).toBe(true);
+ });

@@ -12,6 +12,7 @@ draft.snapshot.issuer.officeAddress='Suite 12, Example Chambers, High Court Road
 draft.snapshot.lineItems=[model.lineItemSchema.parse({id:'entry-one',serialLabel:'1',partyName:'Example Manufacturing and Publishing Private Limited',particular:'Professional services, appearances and related correspondence for the month',quantity:'187',amount:'48200.00'})];
 recovery.clientName=petition.clientName;
 const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,createdAt:'2026-12-13T00:00:00Z',updatedAt:'2026-12-13T00:00:00Z'});
+if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
 const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',issuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
 const base='http://localhost:3001';
 async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},10000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
@@ -75,9 +76,101 @@ async function closeDialog(){
  await page.getByRole('button',{name:'Close',exact:true}).last().click();
 }
 const layout=process.argv.includes('--layout');
+if(process.argv.includes('--editor-layout')){
+ for(const viewport of [{width:1920,height:1000},{width:1440,height:900},{width:1024,height:768},{width:393,height:852},{width:320,height:852},{width:844,height:390}]){
+  await page.setViewportSize(viewport);await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('tab',{name:'Content',exact:true}).waitFor();
+  if(process.argv.includes('--empty-entry')){
+   await page.getByLabel('Particular',{exact:true}).waitFor({state:'attached'});
+   await page.getByRole('button',{name:'Sections',exact:true}).click();await page.getByRole('menuitem',{name:'Collapse all',exact:true}).click();
+   if(await page.locator('.editor-form-scroll details[open]').count())throw Error('Sections did not collapse');
+   await page.getByRole('button',{name:'Sections',exact:true}).click();await page.getByRole('menuitem',{name:'Expand all',exact:true}).click();
+   const values=await page.locator('.editor-form-scroll details').evaluateAll(els=>els.every(el=>el.open));if(!values)throw Error('Sections did not expand');
+  }
+  const form=page.locator('.editor-form-scroll'),preview=page.getByRole('tab',{name:'Preview',exact:true}),split=!(await preview.isVisible());
+  if(split)await waitForPdf('.preview-panel');
+  const initial=await page.evaluate(()=>{const f=document.querySelector('.editor-fields'),p=document.querySelector('.preview-panel'),a=document.querySelector('.floating-editor-actions'),h=document.querySelector('.editor-heading'),t=h.querySelector('.actions');return{form:f.getBoundingClientRect().top,preview:p.getBoundingClientRect().top,actions:a.getBoundingClientRect().top,right:t.getBoundingClientRect().right,edge:h.getBoundingClientRect().left+h.clientWidth,tabs:document.querySelector('.editor-pane-controls .tabs').getBoundingClientRect().top,height:document.querySelector('.editor-form-scroll').clientHeight,scroll:document.querySelector('.editor-form-scroll').scrollHeight};});
+  if(initial.height<80)throw Error('Form has no usable scroll area '+viewport.width);
+  if(Math.abs(initial.right-initial.edge)>2)throw Error('Header actions are not aligned right '+viewport.width);
+  if(split&&Math.abs(initial.form-initial.preview)>1)throw Error('Panes start at different heights');
+  await form.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const after=await page.evaluate(()=>({preview:document.querySelector('.preview-panel').getBoundingClientRect().top,actions:document.querySelector('.floating-editor-actions').getBoundingClientRect().top,page:document.querySelector('.page.editor').scrollTop,scroll:document.querySelector('.editor-form-scroll').scrollTop}));
+  if(after.scroll<=0||Math.abs(after.actions-initial.actions)>1||after.page!==0||(split&&Math.abs(after.preview-initial.preview)>1))throw Error('Pane scrolling moved fixed controls '+viewport.width);
+  const pinned=await page.locator('.editor-fields').evaluate(el=>{const tabs=el.querySelector('.editor-pane-controls > .tabs').getBoundingClientRect(),form=el.getBoundingClientRect();return {top:tabs.top,form:form.top,bottom:tabs.bottom,edge:form.bottom,padding:parseFloat(getComputedStyle(el).paddingTop)};});if(Math.abs(pinned.top-initial.tabs)>1||pinned.bottom>=pinned.edge)throw Error('Editor tabs did not stay pinned '+viewport.width+' '+JSON.stringify(pinned));await screenshot('editor-scrolled-'+viewport.width);
+  await form.evaluate(el=>el.scrollTop=0);
+  if(!split){await preview.click();await waitForPdf('.preview-panel');}
+  await assertFits('Independent editor '+viewport.width);await screenshot('editor-layout-'+viewport.width);
+  console.log('Independent panes and fixed right-aligned actions passed '+viewport.width+'x'+viewport.height);
+ }
+ return;
+}
+
 if(process.argv.includes('--preview')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('tab',{name:'Content',exact:true}).waitFor();const tab=page.getByRole('tab',{name:'Preview',exact:true});if(await tab.isVisible())await tab.click();await waitForPdf('.preview-panel');await assertFits('Final preview toolbar '+width);if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Zoom value duplicated');const fits=await page.locator('.viewer-controls').evaluateAll(nodes=>nodes.every(el=>{const p=el.closest('.viewer'),r=el.getBoundingClientRect(),b=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}));if(!fits)throw Error('Preview controls overflow');}console.log('Final PDF preview controls fit at 320 and 1440');return;}
 if(process.argv.includes('--fields')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});const name=page.getByRole('textbox',{name:'Document name',exact:true});await name.waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('.complete-field-value')].some(el=>el.textContent.startsWith('Monthly professional services')));const field=page.getByRole('textbox',{name:'Particular',exact:true}).first();await field.fill('Long professional services description and retained correspondence. '.repeat(8));await page.waitForFunction(()=>[...document.querySelectorAll('textarea')].some(el=>el.value.startsWith('Long professional')&&el.clientHeight>=el.scrollHeight-2));await assertFits('Full field values '+width);await screenshot('readable-fields-'+width);}if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Preview toolbar duplicated a readable zoom value');console.log('Full long input and textarea values remain visible at 320 and 1440');return;}
-const viewports=layout?[{width:430,height:932},{width:844,height:390},{width:768,height:1024},{width:1024,height:768},{width:1280,height:900}]:process.argv.includes('--pdf')?[{width:1440,height:1000}]:(process.argv.includes('--dialogs')||process.argv.includes('--a11y'))?[]:process.argv.includes('--baseline')?[{width:1440,height:900}]:[{width:320,height:852},{width:375,height:852},{width:1440,height:1000}];
+if(process.argv.includes('--badge-fixed')){
+ for(const viewport of [{width:320,height:852},{width:393,height:852},{width:768,height:1024},{width:1024,height:768},{width:1920,height:1000},{width:844,height:390}]){
+  await page.setViewportSize(viewport);
+  for(const route of ['/invoices/synthetic-bill','/cases','/recoveries']){
+   await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('.workspace-content').waitFor();
+   await page.evaluate(()=>{const marker=document.createElement('script');marker.dataset.nfVariant='public';document.head.append(marker);});
+   await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='96px');
+   const actions=page.locator('.floating-editor-actions,.floating-register-actions');await actions.waitFor();
+   const verify=async()=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const result=await actions.evaluate(el=>{const r=el.getBoundingClientRect(),frame=document.getElementById('nl-badge-frame'),top=frame?frame.getBoundingClientRect().top:innerHeight-96;return {fixed:getComputedStyle(el).position==='fixed',clear:r.bottom<=top-8,left:r.left>=0,right:r.right<=innerWidth,top:r.top>=0,clickable:[...el.querySelectorAll('button')].filter(b=>!b.disabled).every(b=>{const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return hit&&b.contains(hit);})};});if(Object.values(result).some(v=>!v))throw Error('Badge action protection failed '+route+' '+JSON.stringify(viewport)+' '+JSON.stringify(result));};
+   await verify();
+   await page.evaluate(()=>{const f=document.createElement('iframe');f.id='nl-badge-frame';f.title='Powered by Netlify';f.style.cssText='position:fixed;right:0;bottom:0;width:216px;height:92px;border:0;z-index:2147483645';document.body.append(f);});await verify();
+   await page.evaluate(()=>document.getElementById('nl-badge-frame').style.height='160px');await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='160px');await verify();
+   await page.evaluate(()=>document.getElementById('nl-badge-frame').remove());await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='96px');await verify();
+   if(route.startsWith('/invoices'))await screenshot('fixed-above-netlify-'+viewport.width);
+  }
+  console.log('Fixed clickable actions above badge passed '+viewport.width+'x'+viewport.height);
+ }
+ return;
+}
+if(process.argv.includes('--filter-layout')){
+ for(const width of [768,1024])for(const route of ['/dashboard','/cases','/recoveries']){
+  await page.setViewportSize({width,height:900});await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('.workspace-content').waitFor();await assertFits('Filters '+route+' '+width);
+  const fits=await page.locator('.bill-filter-grid input,.bill-filter-grid select,.recovery-filter-grid input,.recovery-filter-grid select').evaluateAll(els=>els.filter(el=>el.getClientRects().length).every(el=>{const r=el.getBoundingClientRect(),p=el.closest('label').getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1;}));if(!fits)throw Error('A filter overflows its column '+route+' '+width);
+  console.log('Filter columns and controls fit '+route+' '+width);
+ }
+ return;
+}
+if(process.argv.includes('--header')){
+ for(const width of [320,1440]){
+  await page.setViewportSize({width,height:900});
+  for(const route of ['/dashboard','/cases','/recoveries','/reports','/invoices/synthetic-bill']){
+   await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('.workspace-content').waitFor();
+   const redundant=await page.locator('.heading').innerText();
+   if(/Advocate expense bill|Payments, client balances|Track petitions, hearings|A clear statement/.test(redundant))throw Error('Redundant header copy remains '+route);
+   await assertFits('Compact header '+route+' '+width);
+   if(route==='/dashboard'){
+    if(await page.getByText('Keyboard shortcuts',{exact:true}).count())throw Error('Shortcut help remains');
+    const search=page.getByRole('searchbox',{name:'Search bills',exact:true});await page.locator('main').focus();await page.keyboard.press('/');if(!await search.evaluate(el=>el===document.activeElement))throw Error('Search shortcut stopped working');
+    await search.fill('no-such-synthetic-company');await page.waitForFunction(()=>document.querySelector('.dashboard-results').textContent.includes('0 of 1'));
+    await page.getByRole('button',{name:'Clear filters',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.dashboard-results').textContent.includes('1 of 1'));
+    await page.getByLabel('Bill date from',{exact:true}).fill('2026-12-20');await page.getByLabel('Bill date to',{exact:true}).fill('2026-12-01');await page.getByRole('alert').filter({hasText:'The end date'}).waitFor();
+    await page.getByRole('button',{name:'Clear filters',exact:true}).click();await screenshot('bill-filters-'+width);
+   }
+  }
+  if(width===1440){
+   const avatar=page.getByRole('button',{name:'My account',exact:true});
+   await avatar.focus();await page.keyboard.press('Enter');await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My Default Profile'}).waitFor();
+   await assertFits('Avatar menu');await page.keyboard.press('Escape');
+   if(!await avatar.evaluate(el=>el===document.activeElement))throw Error('Avatar did not regain keyboard focus');
+   await avatar.click();await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My Default Profile'}).click();
+  }else{
+   await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('button',{name:'My Default Profile',exact:true}).click();
+  }
+  await page.getByRole('dialog',{name:'My Default Profile'}).waitFor();await assertFits('Default profile '+width);await closeDialog();
+  if(width===1440){
+   await page.getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('dark');await page.keyboard.press('Escape');await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+   await page.getByRole('button',{name:'My account',exact:true}).click();
+   const background=await page.getByRole('dialog',{name:'Account and appearance'}).evaluate(el=>getComputedStyle(el).backgroundColor);if(background==='rgb(255, 255, 255)')throw Error('Avatar menu lost dark theme');
+   await screenshot('avatar-menu-dark');await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('dialog',{name:'My account'}).waitFor();await assertFits('Account profile');await closeDialog();
+  }
+  console.log('Compact feature headers, profile access and account controls passed '+width);
+ }
+ if(errors.length)throw Error(errors.join(' | '));return;
+}
+const viewports=process.argv.includes('--actions')?[{width:393,height:852},{width:1440,height:900}]:layout?[{width:430,height:932},{width:844,height:390},{width:768,height:1024},{width:1024,height:768},{width:1280,height:900}]:process.argv.includes('--pdf')?[{width:1440,height:1000}]:(process.argv.includes('--dialogs')||process.argv.includes('--a11y'))?[]:process.argv.includes('--baseline')?[{width:1440,height:900}]:[{width:320,height:852},{width:375,height:852},{width:1440,height:1000}];
 for(const viewport of viewports){
  const width=viewport.width;await page.setViewportSize(viewport);
  for(const route of process.argv.includes('--pdf')?(process.argv.includes('--office')?['/recoveries']:['/cases','/recoveries']):process.argv.includes('--baseline')?['/invoices/synthetic-bill']:['/dashboard','/cases','/recoveries','/reports','/invoices/synthetic-bill']){
@@ -100,6 +193,19 @@ for(const viewport of viewports){
    if(width===320||width===1440)for(const tab of ['Design','Fields & columns','Branding','Checks','Content']){await page.getByRole('tab',{name:tab,exact:true}).click();await assertFits('Editor '+tab+' '+width);}
   }
   await assertFits(route+' '+width);
+  if(process.argv.includes('--badge')){
+    await page.locator('.workspace-content').waitFor();
+    await page.evaluate(()=>{const frame=document.createElement('iframe');frame.id='nl-badge-frame';frame.title='Powered by Netlify';frame.style.cssText='position:fixed;right:0;bottom:0;width:216px;height:92px;border:0;z-index:2147483645';document.body.append(frame);});
+    await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='96px');
+    const safe=await page.evaluate(()=>{const top=document.getElementById('nl-badge-frame').getBoundingClientRect().top;return document.querySelector('.workspace-content').getBoundingClientRect().bottom<=top+1&&[...document.querySelectorAll('.floating-editor-actions,.floating-register-actions')].every(el=>el.getBoundingClientRect().bottom<=top-8);});
+    if(!safe)throw Error('Netlify badge overlaps application '+route+' '+JSON.stringify(await page.evaluate(()=>({workspace:document.querySelector('.workspace-content').getBoundingClientRect().toJSON(),badge:document.getElementById('nl-badge-frame').getBoundingClientRect().toJSON(),actions:[...document.querySelectorAll('.floating-editor-actions,.floating-register-actions')].map(el=>el.getBoundingClientRect().toJSON())}))));
+    await page.evaluate(()=>document.getElementById('nl-badge-frame').style.height='64px');
+    await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='96px');
+    await page.evaluate(()=>document.getElementById('nl-badge-frame').remove());
+    await page.waitForFunction(()=>document.documentElement.style.getPropertyValue('--hosting-badge-clearance')==='96px');
+    console.log('Hosting badge insertion, resize and removal passed '+route+' '+viewport.width);
+  }
+  if(process.argv.includes('--actions')){const bad=await page.locator('.heading > .actions').evaluateAll(groups=>groups.filter(el=>el.getClientRects().length).filter(el=>Math.abs(el.getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right)>2).map(el=>el.className));if(bad.length)throw Error('Toolbar not right aligned '+route+' '+bad.join(','));const edges=await page.locator('.heading > .actions').evaluateAll(groups=>groups.filter(el=>el.getClientRects().length).filter(el=>{const buttons=[...el.querySelectorAll('button,a,select')].filter(x=>x.getClientRects().length);return buttons.length&&Math.abs(Math.max(...buttons.map(x=>x.getBoundingClientRect().right))-el.parentElement.getBoundingClientRect().right)>2;}).map(el=>el.className));if(edges.length)throw Error('Visible buttons not right aligned '+route);const docked=await page.locator('.floating-editor-actions,.floating-register-actions').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).position==='fixed'&&Math.abs(innerWidth-el.getBoundingClientRect().right-16)<=2&&Math.abs(innerHeight-el.getBoundingClientRect().bottom-16-parseFloat(document.documentElement.style.getPropertyValue('--hosting-badge-clearance')||'0'))<=2));if(!docked)throw Error('Primary actions not fixed to bottom right '+route);}
   if(width===375||width===1440)await screenshot(route.split('/')[1]+'-'+width);
   console.log(route+' '+width+'x'+viewport.height+' passed');
   if(!layout&&(width===320||width===1440)&&route.startsWith('/invoices/')){
@@ -115,7 +221,7 @@ for(const viewport of viewports){
    if(width===320)await page.getByRole('button',{name:'Open navigation menu'}).click();
    await page.getByRole('link',{name:'Bill backups',exact:true}).locator('visible=true').click();await page.locator('dialog[open]').last().waitFor();await assertFits('Bill backup '+width);await closeDialog();
    if(width===320){await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('dialog',{name:'Navigation menu'}).waitFor();await assertFits('Mobile navigation');await screenshot('navigation-320');await page.getByRole('button',{name:'My Default Profile',exact:true}).click();}
-   else await page.getByRole('button',{name:'My Default Profile',exact:true}).click();
+   else {await page.getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My Default Profile',exact:true}).click();}
    await page.getByRole('dialog',{name:'My Default Profile'}).waitFor();await page.getByRole('button',{name:'Edit profile',exact:true}).click();await assertFits('Default profile '+width);await closeDialog();
   }
   if(!layout&&(width===375||width===1440)&&(route==='/cases'||route==='/recoveries')){
@@ -162,16 +268,16 @@ if(process.argv.includes('--dialogs')){
 }
 
 await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/dashboard',{waitUntil:'networkidle'});
-await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('dark');
+await page.getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('dark');await page.keyboard.press('Escape');
 await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
 await assertFits('Dark dashboard');await screenshot('dashboard-dark-1440');
-await page.getByRole('button',{name:'My account'}).click();await page.getByRole('dialog',{name:'My account'}).waitFor();await assertFits('Account modal');await screenshot('account-dark-1440');await closeDialog();
+await page.getByRole('button',{name:'My account'}).click();await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('dialog',{name:'My account'}).waitFor();await assertFits('Account modal');await screenshot('account-dark-1440');await closeDialog();
 
 if(process.argv.includes('--a11y')){
  const AxeBuilder=require('@axe-core/playwright').default,failures=[];
  for(const route of ['/dashboard','/cases','/recoveries','/reports','/invoices/synthetic-bill']){
   await page.goto(base+route,{waitUntil:'networkidle'});
-  await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('dark');
+  await page.getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('combobox',{name:'Theme',exact:true}).selectOption('dark');await page.keyboard.press('Escape');
   if(route==='/cases'||route==='/recoveries')await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption(cases.allClients);
   await page.waitForTimeout(350);
   const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();

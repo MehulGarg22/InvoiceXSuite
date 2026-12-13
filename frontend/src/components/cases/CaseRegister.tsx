@@ -76,7 +76,7 @@ function Register({ owner }: { owner: string }) {
     <button disabled={loading || !shown.length} onClick={() => chooseAction(() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button>
   </>;
   return <main className="page case-register" id="main" tabIndex={-1} ref={sectionRef}>
-    <div className="heading case-toolbar"><div><p className="eyebrow"><Scale size={16} /> ADVOCATE WORKSPACE</p><h1>MSME Petitions</h1><p className="muted">Track petitions, hearings and recoveries in one place.</p></div>
+    <div className="heading case-toolbar"><div><p className="eyebrow"><Scale size={16} /> ADVOCATE WORKSPACE</p><h1>MSME Petitions</h1></div>
       <div className="actions case-toolbar-actions">
         <button className="case-mobile-more" aria-label="More petition actions" aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} />More</button>
         <div className="case-desktop-actions">{secondaryActions()}</div>

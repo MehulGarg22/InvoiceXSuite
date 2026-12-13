@@ -46,7 +46,6 @@
   .editor-heading > .actions > button { min-height: 44px; }
   .workspace .editor-grid { inline-size: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1rem, 1.6vw, 1.5rem); }
   .editor-fields { container: editor-form / inline-size; border-radius: 20px; padding: clamp(1rem,1.6vw,1.5rem); }
-  .editor-section-heading h2 { font-size: 1.12rem; }
   .editor-fields > .tabs { margin-inline: 0; padding-inline: 0; gap: .25rem; flex-wrap: wrap; overflow: visible; padding-block: .5rem; border: 0; }
   .editor-fields > .tabs button { min-inline-size: 0; flex: 1 1 auto; white-space: normal; font-size: .83rem; padding: .6rem .65rem; border: 1px solid transparent; border-radius: 10px; }
   .editor-fields > .tabs button[aria-selected='true'] { background: var(--mark); border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); color: var(--accent); }
@@ -201,7 +200,6 @@
  .case-kpis,.recovery-kpis { margin-block:.75rem; gap:.6rem; }
  .case-kpis > .panel,.recovery-kpis > .panel { padding:.8rem 1rem; }
  .workspace .empty { padding:1.5rem 1rem; margin-top:.75rem; border-radius:14px; }
- .editor-section-heading { margin-bottom:.75rem; }
  .editor-fields > .tabs { padding-top:0; margin-bottom:.5rem; }
  .accordion-actions { margin-block:.25rem .8rem; gap:.5rem; }
  .accordion-actions button { min-height:44px; padding:.45rem .7rem; font-size:.84rem; }
@@ -238,3 +236,158 @@
 @media screen and (max-width:600px){.editor-fields > .tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; padding-bottom:.5rem; }.editor-fields > .tabs button { flex:0 0 auto; white-space:nowrap; }}
 
 @media screen { .viewer-controls select { min-width:7.25rem; } .ant-modal-close,.ant-drawer-close,.ant-notification-notice-close { min-width:44px; min-height:44px; } }
+
+/* Align toolbars and keep editor panes within the available viewport. */
+@media screen {
+ .workspace .heading > .actions { margin-inline-start:auto; justify-content:flex-end; }
+ .workspace .editor-heading > .actions { justify-content:flex-end; }
+ .workspace-content:has(.floating-editor-actions,.floating-register-actions)::after { display:none; }
+ .workspace .page:has(.floating-register-actions) { padding-bottom:6rem; }
+ .workspace .page.editor { display:flex; flex-direction:column; overflow:hidden; }
+ .page.editor > .editor-heading,.page.editor > .mobile-tabs { flex:none; }
+ .workspace .editor .editor-grid { flex:1 1 0; min-block-size:0; align-items:stretch; }
+ .workspace .editor .editor-fields { block-size:100%; min-block-size:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding-bottom:5.5rem; }
+ .workspace .editor .preview-panel { position:static; top:auto; block-size:100%; min-block-size:0; display:flex; flex-direction:column; align-self:stretch; }
+ .workspace .editor .preview-panel > .viewer { flex:1 1 0; block-size:100%; min-block-size:0; height:100%; }
+ .workspace .editor .viewer-workspace { padding-bottom:5.5rem; }
+ .workspace :is(.floating-editor-actions,.floating-register-actions) { position:fixed; left:auto; right:max(1rem,env(safe-area-inset-right)); bottom:max(1rem,env(safe-area-inset-bottom)); min-height:0; max-inline-size:calc(100vw - 2rem); padding:.5rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); box-shadow:0 8px 28px #10203926; z-index:35; gap:.5rem; }
+ .workspace :is(.floating-editor-actions,.floating-register-actions) button { border-radius:999px; }
+ .viewer-bar > .viewer-controls:last-child { margin-inline-start:auto; }
+}
+@media screen and (max-height:520px) {
+ .page.editor > .editor-heading { max-block-size:32dvh; overflow:auto; }
+}
+
+/* Compact editor chrome; navigation stays available while its form scrolls. */
+@media screen {
+ .workspace .editor-heading { gap:.65rem; margin-bottom:.85rem; padding-bottom:.8rem; }
+ .workspace .editor-heading h1 { font-size:clamp(1.25rem,1.8vw,1.65rem); line-height:1.2; margin-block:.2rem; }
+ .workspace .editor-heading :is(p,a) { font-size:.85rem; }
+ .workspace .editor-heading p { margin-block:.25rem; }
+ .workspace .editor-heading > .actions { gap:.4rem; }
+ .workspace .editor-heading > .actions > button { min-height:44px; padding:.45rem .65rem; font-size:.85rem; }
+ .workspace .editor .editor-fields { display:flex; flex-direction:column; padding:1rem; overflow:hidden; }
+ .editor-pane-controls { flex:none; min-width:0; }
+ .editor-form-scroll { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding-bottom:5.5rem; }
+ .editor-form-scroll:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+ .workspace .editor .editor-pane-controls > .tabs { position:relative; z-index:5; min-height:52px; padding-block:4px; margin-block:0 .35rem; background:var(--surface); border-bottom:1px solid var(--line); flex-wrap:nowrap; overflow-x:auto; }
+ .workspace .editor .editor-pane-controls > .tabs button { flex:1 0 auto; min-height:44px; padding:.4rem .6rem; font-size:.8rem; white-space:nowrap; }
+ .workspace .editor .editor-pane-controls > .accordion-actions { position:relative; z-index:4; margin-block:0 .5rem; padding-block:.25rem; background:var(--surface); }
+ .workspace .editor .editor-fields label { font-size:.88rem; line-height:1.4; }
+ .workspace .editor .editor-fields :is(input,select,textarea) { font-size:.92rem; min-height:44px; }
+ .workspace .editor .editor-fields details { padding:.7rem; margin-top:.6rem; }
+ .workspace .editor .editor-fields details > summary { font-size:.95rem; min-height:44px; padding:.4rem .2rem; }
+ .workspace .editor .editor-fields .field-grid { gap:.7rem; }
+ .workspace .editor .column-label-editor { margin-block:.6rem; padding:.75rem; }
+}
+@media screen and (max-width:600px) {
+ .workspace .editor .editor-fields :is(input,select,textarea) { font-size:16px; }
+ .workspace .editor .editor-pane-controls > .tabs button { flex:0 0 auto; }
+}
+
+@media screen and (max-height:520px) {
+
+ .workspace-content:has(.page.editor) > .site-footer { display:none; }
+ .workspace-content:has(.page.editor) > .app-bar { min-height:56px; padding-block:6px; }
+ .workspace .page.editor { padding-block:.5rem; }
+ .page.editor > .editor-heading { max-block-size:16dvh; margin-bottom:.4rem; padding-bottom:.4rem; }
+ .page.editor > .mobile-tabs { margin-block:0 .35rem; }
+ .workspace .editor .editor-fields { padding:.5rem; }
+ .workspace .editor .editor-pane-controls > .tabs { min-height:44px; padding-block:0; margin-bottom:.2rem; }
+ .workspace .editor .editor-pane-controls > .accordion-actions { padding-block:0; margin-block:0 .25rem; }
+}
+
+/* Netlify injects its badge after delivery; reserve its measured frame on every page. */
+@media screen {
+ .workspace-content { block-size:calc(100dvh - var(--hosting-badge-clearance,0px)); min-height:0; }
+ .workspace .app-sidebar { height:calc(100dvh - var(--hosting-badge-clearance,0px)); }
+ .entry { padding-bottom:var(--hosting-badge-clearance,0px); }
+ .workspace :is(.floating-editor-actions,.floating-register-actions) { bottom:calc(var(--hosting-badge-clearance,0px) + max(1rem,env(safe-area-inset-bottom))); }
+ .dialog { max-height:calc(100dvh - var(--hosting-badge-clearance,0px) - 2rem); bottom:var(--hosting-badge-clearance,0px); }
+}
+
+/* Compact shared page chrome; retain touch-friendly targets on phones/tablets. */
+@media screen {
+ .workspace .app-bar { min-block-size:60px; padding-block:.35rem; }
+ .workspace .page { padding-block:.8rem; }
+ .workspace .heading { gap:.6rem; margin-bottom:.75rem; }
+ .workspace .heading h1 { font-size:clamp(1.3rem,1.8vw,1.65rem); line-height:1.2; margin-block:.15rem; }
+ .workspace .heading p { font-size:.85rem; line-height:1.4; margin-block:.25rem; }
+ .workspace .heading .eyebrow { display:none; }
+ .workspace .heading > .actions { gap:.4rem; }
+ .workspace .heading > .actions > button { padding:.4rem .6rem; font-size:.82rem; }
+ .workspace .editor-heading { padding-bottom:.55rem; }
+ .workspace .editor .editor-fields { padding:.7rem; }
+ .workspace .editor .editor-pane-controls > .tabs { min-height:44px; padding-block:0; margin-bottom:.25rem; }
+ .workspace .editor .editor-pane-controls > .accordion-actions { padding-block:0; margin-bottom:.35rem; }
+ .workspace :is(.case-filters,.recovery-filters,.report-step) { padding:1rem; gap:.7rem; }
+ .workspace :is(.case-filters,.recovery-filters) label { font-size:.85rem; }
+ .workspace :is(.case-filters,.recovery-filters) .actions p { margin-block:.25rem; font-size:.85rem; }
+ .workspace .report-step-heading h2 { font-size:1rem; }
+ .workspace .report-step-heading p,.workspace .report-help { font-size:.82rem; line-height:1.45; margin-block:.25rem; }
+ .workspace .report-controls { gap:1rem; }
+}
+@media screen and (min-width:901px) and (pointer:fine) {
+ .workspace .app-bar :is(button,select),
+ .workspace .heading > .actions > button,
+ .workspace .editor-pane-controls button,
+ .workspace .viewer-bar :is(button,select) { min-height:36px; min-block-size:36px; padding-block:.3rem; font-size:.82rem; }
+ .workspace .heading > .actions > button.icon,
+ .workspace .viewer-bar button.icon { min-width:36px; width:36px; padding-inline:.35rem; }
+ .workspace .viewer-bar { padding:.5rem .65rem; gap:.4rem; }
+ .workspace :is(.case-filters,.recovery-filters,.report-step,.editor-form-scroll) :is(input:not([type=checkbox]):not([type=radio]),select) { min-height:40px; padding-block:.4rem; }
+ .workspace :is(.case-filters,.recovery-filters) button { min-height:36px; padding:.35rem .65rem; font-size:.82rem; }
+}
+
+/* Avatar menu keeps account and document defaults in one compact utility. */
+.account-menu-anchor { position:relative; flex:none; }
+.account-utility-menu { position:absolute; top:calc(100% + 8px); right:0; z-index:60; min-width:12rem; max-width:calc(100vw - 1.5rem); padding:.35rem; border:1px solid var(--line,#dbe2ef); border-radius:12px; background:var(--surface,#fff); color:var(--text,#14243c); box-shadow:0 10px 32px #10203926; }
+.account-utility-menu button { display:block; width:100%; min-height:44px; border:0; background:transparent; color:inherit; text-align:left; padding:.5rem .7rem; font-size:.85rem; }
+.account-utility-menu button:is(:hover,:focus-visible) { background:var(--subtle,#f4f6fb); outline:2px solid var(--focus,#3158ce); outline-offset:-2px; }
+
+/* Search and filter layout shared in scale with the petition/recovery registers. */
+@media screen {
+ .workspace .document-overview { margin:.6rem 0 .85rem; gap:.7rem; }
+ .workspace .overview-card { padding:.65rem .85rem; gap:.65rem; }
+ .workspace .overview-icon { width:32px; height:34px; }
+ .workspace .overview-copy strong { font-size:1.4rem; }
+ .workspace .overview-copy { gap:0; }
+ .workspace .document-library > .dashboard-controls { padding:.65rem 1rem .75rem; }
+ .workspace .dashboard-controls > .tabs { padding-top:0; }
+ .workspace .dashboard-controls > .dashboard-filters { display:block; margin-block:.6rem; }
+ .bill-search { display:flex; flex-direction:column; gap:.3rem; font-size:.85rem; }
+ .bill-filter-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; gap:.7rem; align-items:end; }
+ .bill-filter-grid label { min-width:0; font-size:.85rem; }
+ .bill-filter-grid .segmented { margin:0; }
+ .workspace .dashboard-results { margin-top:.6rem; gap:.65rem; }
+ .workspace .recovery-filters { padding:.8rem 1rem; gap:.55rem; margin-bottom:.8rem; }
+ .workspace .recovery-filters > p.muted { font-size:.8rem; line-height:1.4; margin:0; }
+ .workspace .recovery-filters .recovery-print-choice { padding-block:.3rem; margin-block:0; }
+ .account-appearance { border-top:1px solid var(--line); margin-top:.3rem; padding:.6rem .65rem .35rem; }
+ .account-appearance .theme-select { display:flex; flex-direction:column; align-items:stretch; gap:.35rem; }
+ .account-appearance .theme-select > svg { display:none; }
+ .account-appearance .theme-control-label { display:block; position:static; width:auto; height:auto; clip:auto; overflow:visible; font-size:.8rem; }
+ .workspace .app-tools .account-appearance select { width:100%; inline-size:100%; min-height:44px; }
+}
+@media screen and (min-width:901px) and (pointer:fine) {
+ .workspace .dashboard-controls :is(input,select) { min-height:40px; padding-block:.4rem; }
+ .workspace .dashboard-controls .tabs button { min-height:36px; padding:.3rem .65rem; font-size:.83rem; }
+ .workspace .bill-filter-grid .segmented button { min-height:40px; min-width:40px; padding:.4rem; }
+}
+@media screen and (max-width:1100px) { .bill-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media screen and (max-width:480px) { .bill-filter-grid { grid-template-columns:minmax(0,1fr); gap:.55rem; } .bill-filter-grid .segmented { justify-self:end; } }
+
+/* Keep section navigation and its optional bulk controls on one fixed row. */
+@media screen {
+ .workspace .editor .editor-pane-controls { display:flex; align-items:center; gap:.4rem; }
+ .workspace .editor .editor-pane-controls > .tabs { flex:1 1 0; min-width:0; margin-bottom:.35rem; }
+ .workspace .editor .editor-pane-controls > .accordion-actions { flex:none; position:relative; z-index:10; padding:0; margin:0 0 .35rem; }
+ .section-actions-menu { position:absolute; top:calc(100% + 4px); right:0; min-width:10rem; z-index:20; padding:.3rem; border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:0 8px 24px #10203926; }
+ .workspace .editor .section-actions-menu button { display:block; width:100%; min-height:44px; text-align:left; border:0; }
+ .section-actions-menu button[data-focus] { outline:2px solid var(--focus); outline-offset:-2px; }
+}
+
+.document-status-pair { display:inline-flex; align-items:center; gap:.5rem; max-width:100%; min-width:0; }
+.document-status-pair > :first-child { flex:none; }
+.document-status-pair .save-state { min-width:0; overflow-wrap:anywhere; }
+.document-status-pair .save-state::before { flex:none; }

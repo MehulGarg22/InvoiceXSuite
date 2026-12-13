@@ -9,6 +9,8 @@ jest.mock('../../services/api', () => ({ settings: { get: jest.fn(), update: jes
 jest.mock('./DefaultProfileDialog', () => ({ DefaultProfileDialog: ({ close }: { close: () => void }) => <div role="dialog" aria-label="My Default Profile"><button onClick={close}>Close profile</button></div> }));
 let media: { matches: boolean; addEventListener: jest.Mock; removeEventListener: jest.Mock };
 beforeAll(() => {
+  window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 });
@@ -99,7 +101,9 @@ test('desktop profile control lives in the utility bar and opens the existing pr
   const { drawer } = await open();
   fireEvent.keyDown(drawer.closest('.ant-drawer')!, { key: 'Escape', code: 'Escape', keyCode: 27 });
   const tools = document.querySelector('.app-bar .app-tools') as HTMLElement;
-  const profile = within(tools).getByRole('button', { name: 'My Default Profile' });
+  expect(within(tools).queryByRole('button', { name: 'My Default Profile' })).toBeNull();
+  fireEvent.click(within(tools).getByRole('button', { name: 'My account' }));
+  const profile = within(screen.getByRole('dialog', { name: 'Account and appearance' })).getByRole('button', { name: 'My Default Profile' });
   expect(within(tools).getByLabelText('Theme')).toBeTruthy();
   expect(within(tools).getByRole('button', { name: 'Sign out' })).toBeTruthy();
   profile.focus(); fireEvent.click(profile);

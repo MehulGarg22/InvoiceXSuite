@@ -117,15 +117,15 @@ export function Workspace() {
   useEffect(()=>{if(previousMenuOpen.current&&!menuOpen)menuButton.current?.focus();previousMenuOpen.current=menuOpen;},[menuOpen]);
   const [themeFailure, setThemeFailure] = useTimedMessage();
   const ThemeIcon = config.theme === 'dark' ? Moon : config.theme === 'light' ? Sun : Monitor;
-  const appearanceControls = <>
+  const appearanceControl = <>
 <label className="theme-select"><ThemeIcon size={17} />
           <span className="theme-control-label">Theme</span><select aria-label="Theme" value={config.theme} onChange={event => {
             setThemeFailure('');
             void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
           }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
         </label>
-        {!development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>}
   </>;
+  const signOutControl = !development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>;
   const profileControl = <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button>;
   const navigation = <>
       <Link className="brand sidebar-brand" to="/dashboard"><span className="brand-mark"><NyayDeskMark size={26} /></span>NyayDesk</Link>
@@ -158,7 +158,7 @@ export function Workspace() {
         }}>{navigation}</div>
         <Disclosure as="section" className="drawer-preferences" aria-label="Chamber Settings" defaultOpen>
           <DisclosureButton className="chamber-settings-toggle"><span role="heading" aria-level={2}>Chamber Settings</span></DisclosureButton><DisclosurePanel className="stack">
-          <div className="actions"><AccountProfile/><span>My account</span></div>{profileControl}{appearanceControls}
+          <div className="actions"><AccountProfile/><span>My account</span></div>{profileControl}{appearanceControl}{signOutControl}
           <Notice message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} />
         </DisclosurePanel></Disclosure>
       </NavigationDrawer>}
@@ -169,7 +169,7 @@ export function Workspace() {
           aria-expanded={menuOpen} aria-controls="mobile-workspace-navigation" onClick={() => setMenuOpen(open => !open)}><Menu size={21} /></button>
         <Link className="brand mobile-brand" to="/dashboard"><NyayDeskMark size={23} />NyayDesk</Link>
         <nav aria-label="Main"><Link className="home-link" to="/dashboard" aria-label="Home"><Home size={17} /><span className="home-link-label">Home</span></Link></nav>
-        <div className="app-tools" role="group" aria-label="Chamber utilities"><AccountProfile/>{profileControl}{appearanceControls}</div>
+        <div className="app-tools" role="group" aria-label="Chamber utilities"><AccountProfile onDefaultProfile={openProfile} appearance={appearanceControl}/>{signOutControl}</div>
       </header>
       {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
       <Outlet />

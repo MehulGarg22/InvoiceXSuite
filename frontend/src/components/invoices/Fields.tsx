@@ -235,7 +235,8 @@ function CustomColumns({ s, change }: { s: Snapshot; change: (value: Snapshot) =
 }
 
 function Items({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }) {
-  const rows = s.lineItems;
+  const [initialRow] = useState(() => lineItemSchema.parse({ id: id(), serialLabel: '1' }));
+  const rows = s.lineItems.length ? s.lineItems : [initialRow];
   const patch = (key: string, data: Partial<LineItem>) => change({
     ...s, lineItems: rows.map(row => row.id === key ? { ...row, ...data } : row),
   });
@@ -266,7 +267,7 @@ function Items({ s, change }: { s: Snapshot; change: (value: Snapshot) => void }
           })} /></label>)}
         <Check name="Start on a new page" checked={row.pageBreakBefore} change={value => patch(row.id, { pageBreakBefore: value })} />
         {amount && <span>{s.metadata.currency} {decimalAmount(amount.total)}</span>}
-        <button type="button" onClick={() => change({ ...s, lineItems: rows.filter(value => value.id !== row.id) })}>Remove entry</button>
+        <button type="button" disabled={!s.lineItems.length} onClick={() => change({ ...s, lineItems: rows.filter(value => value.id !== row.id) })}>Remove entry</button>
       </div></SortableRow>;
     })}
     </SortableContext></DndContext>

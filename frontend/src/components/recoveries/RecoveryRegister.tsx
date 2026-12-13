@@ -45,7 +45,7 @@ function Register({ owner }: { owner: string }) {
   const secondary = <><button disabled={loading} onClick={() => choose(() => { void load(); })}><RefreshCw size={17} />Refresh</button><button onClick={() => choose(() => setBackup(true))}>Recovery backups</button>
     <button disabled={loading || !shown.length} onClick={() => choose(() => downloadBlob(new Blob([csvFor(shown, includeFees)], { type: 'text/csv;charset=utf-8' }), 'msme-recovery-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button></>;
   return <main className="page recovery-register" id="main" tabIndex={-1} ref={sectionRef} data-include-fees={includeFees}>
-    <div className="heading recovery-toolbar"><div><p className="eyebrow"><Banknote size={17} /> ADVOCATE WORKSPACE</p><h1>MSME Recovery</h1><p className="muted">Payments, client balances and advocate fees in one clear register.</p></div><div className="actions recovery-toolbar-actions">
+    <div className="heading recovery-toolbar"><div><p className="eyebrow"><Banknote size={17} /> ADVOCATE WORKSPACE</p><h1>MSME Recovery</h1></div><div className="actions recovery-toolbar-actions">
       <div className="recovery-desktop-actions">{secondary}</div>
       <button className="recovery-more" aria-label="More recovery actions" aria-expanded={more} aria-haspopup="dialog" onClick={() => setMore(true)}><MoreHorizontal size={18} />More</button>
     </div></div>

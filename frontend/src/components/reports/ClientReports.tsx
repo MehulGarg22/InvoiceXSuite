@@ -60,7 +60,7 @@ function Reports({owner}:{owner:string}) {
   },[selected,month,label,options,sources,chamber,anySection]);
   function choose(value:string){const next=new URLSearchParams(params);if(value)next.set('client',choices.find(c=>c.value===value)?.label||value);else next.delete('client');setParams(next,{replace:true});setFailure('');setNotice('');}
   return <main id="main" tabIndex={-1} className="page client-reports">
-    <div className="heading"><div><p className="eyebrow"><FileBarChart2 size={17} aria-hidden="true"/> CLIENT COMMUNICATION</p><h1>Client Reports</h1><p className="muted">A clear statement of one client's cases, recoveries and open bills.</p></div></div>
+    <div className="heading"><div><p className="eyebrow"><FileBarChart2 size={17} aria-hidden="true"/> CLIENT COMMUNICATION</p><h1>Client Reports</h1></div></div>
     <Notice kind="error" message={failure} onDismiss={()=>setFailure('')}/><Notice message={notice} onDismiss={()=>setNotice('')}/>
     {!!failed.length&&<div className="report-source-warning" role="alert"><div><strong>Some records could not be loaded</strong><p>{failed.map(key=>names[key]).join(', ')}: retry, or turn off the matching section before downloading. A selected section must load successfully.</p></div><button type="button" disabled={busy||loading} onClick={()=>setVersion(v=>v+1)}>Retry loading records</button></div>}
     {letterheadNotice&&<Notice message={letterheadNotice}/>}
