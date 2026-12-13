@@ -1,4 +1,4 @@
-/** Keep hosting chrome outside the usable application viewport. Netlify owns the badge. */
+/** Measure hosting corner chrome for action placement only. Never shrink the app shell. */
 export function protectHostingBadge() {
   let frame: HTMLElement | null = null;
   let pending = 0;

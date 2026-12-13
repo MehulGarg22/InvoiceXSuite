@@ -1,7 +1,8 @@
+import {NyayDeskMark} from '../invoices/NyayDeskMark';
 import { ReportFilePreview } from './ReportFilePreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, FileBarChart2, ShieldCheck, Scale, Banknote, FileText, ChevronDown } from 'lucide-react';
+import { Download, FileBarChart2, ShieldCheck, Banknote, FileText, ChevronDown } from 'lucide-react';
 import { invoices, assets, downloadBlob } from '../../services/api';
 import { caseApi } from '../../services/caseApi';
 import { recoveryApi } from '../../services/recoveryApi';
@@ -60,24 +61,27 @@ function Reports({owner}:{owner:string}) {
   },[selected,month,label,options,sources,chamber,anySection]);
   function choose(value:string){const next=new URLSearchParams(params);if(value)next.set('client',choices.find(c=>c.value===value)?.label||value);else next.delete('client');setParams(next,{replace:true});setFailure('');setNotice('');}
   return <main id="main" tabIndex={-1} className="page client-reports">
-    <div className="heading"><div><p className="eyebrow"><FileBarChart2 size={17} aria-hidden="true"/> CLIENT COMMUNICATION</p><h1>Client Reports</h1></div></div>
+    <div className="heading"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>Client Reports</span></h1></div></div>
     <Notice kind="error" message={failure} onDismiss={()=>setFailure('')}/><Notice message={notice} onDismiss={()=>setNotice('')}/>
     {!!failed.length&&<div className="report-source-warning" role="alert"><div><strong>Some records could not be loaded</strong><p>{failed.map(key=>names[key]).join(', ')}: retry, or turn off the matching section before downloading. A selected section must load successfully.</p></div><button type="button" disabled={busy||loading} onClick={()=>setVersion(v=>v+1)}>Retry loading records</button></div>}
     {letterheadNotice&&<Notice message={letterheadNotice}/>}
     <fieldset className="report-controls" disabled={busy}>
       <legend className="report-sr-only">Prepare a client report</legend>
       <div className="report-setup-column">
-      <section className="panel stack report-step report-client-step"><div className="report-step-heading"><span aria-hidden="true">1</span><div><h2>Choose your client</h2><p className="muted">Each PDF is for one client only.</p></div></div>
-        <div className="report-input-grid"><label>Client / Organisation<select value={choices.some(c=>c.value===selected)?selected:''} onChange={e=>choose(e.target.value)}><option value="">Select a client...</option>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+      <section className="panel stack report-step report-client-step"><div className="report-step-heading"><span aria-hidden="true">1</span><div><h2>Choose your client</h2></div></div>
+        <div className="report-section-scroll" role="region" aria-label="Client setup" tabIndex={0}>
+        <div className="report-input-grid"><label>Client / Organisation<select aria-label="Client / Organisation" value={choices.some(c=>c.value===selected)?selected:''} onChange={e=>choose(e.target.value)}><option value="">Select a client...</option>{choices.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
           <label>Statement month<input type="month" value={month} onChange={e=>setMonth(e.target.value)} required/></label>
           <details className="report-label-options"><summary>Change the period label</summary><label>Statement period label (optional)<input maxLength={150} value={label} placeholder={/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)?monthLabel(month):'Choose a month'} onChange={e=>setLabel(e.target.value)}/></label></details>
         </div><p className="muted report-help">Includes earlier records and payments through the end of this month, plus undated entries. Statuses reflect the latest saved details.</p>
         {!loading&&!choices.length&&<p>No client records were found. Add a bill, petition or recovery for your client, then return here.</p>}
         {!loading&&selected&&!choices.some(c=>c.value===selected)&&<p role="alert">The client in this link was not found. Please choose a client from the list.</p>}
+        </div>
       </section>
-      <section className="panel stack report-step report-options-step"><div className="report-step-heading"><span aria-hidden="true">2</span><div><h2>Choose what to include</h2><p className="muted">Review the same client-safe details that go into the PDF.</p></div></div>
+      <section className="panel stack report-step report-options-step"><div className="report-step-heading"><span aria-hidden="true">2</span><div><h2>Choose what to include</h2></div></div>
+        <div className="report-section-scroll" role="region" aria-label="Report options" tabIndex={0}>
         <div className="report-section-choices">{([
-          ['petitions','Include MSME Petitions','Filings, notices and hearings',Scale],
+          ['petitions','Include MSME Petitions','Filings, notices and hearings',NyayDeskMark],
           ['recoveries','Include MSME Recoveries','Received payments and balances',Banknote],
           ['bills','Include Pending Bills','Unpaid invoices and expense bills',FileText],
         ] as const).map(([key,title,description,Icon])=><label className="report-section-card" data-selected={options[key]} key={key}><span className="report-section-icon"><Icon size={20} aria-hidden="true"/></span><span><strong>{title}</strong><small>{description}</small></span><input aria-label={title} type="checkbox" checked={options[key]} onChange={e=>setOptions({...options,[key]:e.target.checked})}/></label>)}
@@ -85,13 +89,14 @@ function Reports({owner}:{owner:string}) {
           <label className="report-paper-choice">PDF page size<select value={size} onChange={e=>setSize(e.target.value as ReportPageSize)}><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
         </div>
         {!anySection&&<p role="alert">Choose at least one section for your report.</p>}
+        </div>
       </section>
       </div>
       <section className="panel stack report-step report-preview-panel" aria-label="Statement preview">
         <div className="report-preview-toolbar"><span><FileBarChart2 size={18} aria-hidden="true"/>Statement preview</span><span className="report-paper-badge">{size==='LETTER'?'Letter':'A4'} · Landscape PDF</span></div>
         <div className="report-privacy"><ShieldCheck size={19} aria-hidden="true"/><p>Privacy check active: Other clients, interest amounts, and advocate fees are excluded.</p></div>
         <Tabs label="Report preview" scope="client-report-preview" items={[{value:'details',label:'Report details'},{value:'file',label:'PDF file'}] as const} value={previewMode} select={setPreviewMode}/>
-        <div id={'client-report-preview-panel-'+previewMode} role="tabpanel" aria-labelledby={'client-report-preview-tab-'+previewMode} className="report-preview-content">
+        <div id={'client-report-preview-panel-'+previewMode} role="tabpanel" aria-labelledby={'client-report-preview-tab-'+previewMode} className="report-preview-content" tabIndex={0}>
         {loading?<ContentLoading kind="reports" compact/>:blocked?<p>Select Retry above or turn off the section that could not load to review your report.</p>:report?previewMode==='file'?<ReportFilePreview dossier={report} size={size} logo={logo}/>:<ReportPreview data={report}/>:<div className="report-empty"><FileBarChart2 size={30} aria-hidden="true"/><h3>Your client statement will appear here</h3><p>Choose one client and a valid statement month to begin.</p></div>}
         </div>
       </section>
@@ -104,9 +109,9 @@ function Reports({owner}:{owner:string}) {
 }
 function ReportPreview({data}:{data:Dossier}) {
   return <section className="report-preview stack" aria-label="Client-safe report preview"><header><span className="eyebrow">PREPARED FOR</span><h3>{data.clientName}</h3><p>{data.periodLabel} · Records through {displayDate(data.throughDate)}</p></header>
-    <dl className="report-snapshot"><div data-included={data.sections.petitions}><dt><Scale size={16} aria-hidden="true"/>Active petitions</dt><dd>{data.sections.petitions?data.summary.activePetitions:'Not included'}</dd></div><div data-included={data.sections.recoveries}><dt><Banknote size={16} aria-hidden="true"/>Recovery received · INR</dt><dd>{data.sections.recoveries?displayMoney(data.summary.recovered):'Not included'}</dd></div><div data-included={data.sections.recoveries}><dt><Banknote size={16} aria-hidden="true"/>Remaining balance · INR</dt><dd>{data.sections.recoveries?displayMoney(data.summary.remaining):'Not included'}</dd></div><div data-included={data.sections.bills}><dt><FileText size={16} aria-hidden="true"/>Open bills</dt><dd>{!data.sections.bills?'Not included':data.summary.openBills.length?data.summary.openBills.map(t=><span key={t.currency}>{t.currency} {displayMoney(t.amount)}{t.unknownCount?' + '+t.unknownCount+' amount(s) not entered':''}</span>):'No open bills'}</dd></div></dl>
+    <dl className="report-snapshot"><div data-included={data.sections.petitions}><dt><NyayDeskMark size={16} aria-hidden="true"/>Active petitions</dt><dd>{data.sections.petitions?data.summary.activePetitions:'Not included'}</dd></div><div data-included={data.sections.recoveries}><dt><Banknote size={16} aria-hidden="true"/>Recovery received · INR</dt><dd>{data.sections.recoveries?displayMoney(data.summary.recovered):'Not included'}</dd></div><div data-included={data.sections.recoveries}><dt><Banknote size={16} aria-hidden="true"/>Remaining balance · INR</dt><dd>{data.sections.recoveries?displayMoney(data.summary.remaining):'Not included'}</dd></div><div data-included={data.sections.bills}><dt><FileText size={16} aria-hidden="true"/>Open bills</dt><dd>{!data.sections.bills?'Not included':data.summary.openBills.length?data.summary.openBills.map(t=><span key={t.currency}>{t.currency} {displayMoney(t.amount)}{t.unknownCount?' + '+t.unknownCount+' amount(s) not entered':''}</span>):'No open bills'}</dd></div></dl>
     {data.summary.overpaid!=='0.00'&&<p>Overpayments recorded separately: INR {displayMoney(data.summary.overpaid)}</p>}
-    {data.sections.petitions&&<details><summary aria-label={'MSME Petitions ('+data.petitions.length+')'}><Scale size={18} aria-hidden="true"/><span>MSME Petitions</span><span className="report-section-count">{data.petitions.length}</span><ChevronDown size={17} className="report-section-chevron" aria-hidden="true"/></summary>{data.petitions.length?<ul>{data.petitions.map((r,i)=><li key={i}><strong>{r.party}</strong><p>{r.court} · {r.district||'District not entered'} · {r.stage}</p><p>Principal claim: INR {displayMoney(r.principal)} · Filed {displayDate(r.filingDate)}</p><p>Notice {r.noticeNumber||'not entered'} · Latest hearing {displayDate(r.latestHearing)}</p></li>)}</ul>:<p>No matching petitions in this statement.</p>}</details>}
+    {data.sections.petitions&&<details><summary aria-label={'MSME Petitions ('+data.petitions.length+')'}><NyayDeskMark size={18} aria-hidden="true"/><span>MSME Petitions</span><span className="report-section-count">{data.petitions.length}</span><ChevronDown size={17} className="report-section-chevron" aria-hidden="true"/></summary>{data.petitions.length?<ul>{data.petitions.map((r,i)=><li key={i}><strong>{r.party}</strong><p>{r.court} · {r.district||'District not entered'} · {r.stage}</p><p>Principal claim: INR {displayMoney(r.principal)} · Filed {displayDate(r.filingDate)}</p><p>Notice {r.noticeNumber||'not entered'} · Latest hearing {displayDate(r.latestHearing)}</p></li>)}</ul>:<p>No matching petitions in this statement.</p>}</details>}
     {data.sections.recoveries&&<details><summary aria-label={'MSME Recoveries ('+data.recoveries.length+')'}><Banknote size={18} aria-hidden="true"/><span>MSME Recoveries</span><span className="report-section-count">{data.recoveries.length}</span><ChevronDown size={17} className="report-section-chevron" aria-hidden="true"/></summary>{data.recoveries.length?<ul>{data.recoveries.map((r,i)=><li key={i}><strong>{r.party}</strong><p>Due INR {displayMoney(r.dueAmount)} · Recovered INR {displayMoney(r.totalRecovered)} · Remaining INR {displayMoney(r.remainingDue)}</p>{r.payments.map((p,j)=><p key={j}>{displayDate(p.date)} · {p.mode} · {p.particulars} · INR {displayMoney(p.amount)}{!p.included?' · Not included in recovery total':''}</p>)}</li>)}</ul>:<p>No matching recoveries in this statement.</p>}</details>}
     {data.sections.bills&&<details><summary aria-label={'Pending / Open Bills ('+data.bills.length+')'}><FileText size={18} aria-hidden="true"/><span>Pending / Open Bills</span><span className="report-section-count">{data.bills.length}</span><ChevronDown size={17} className="report-section-chevron" aria-hidden="true"/></summary>{data.bills.length?<ul>{data.bills.map((r,i)=><li key={i}><strong>{r.number||'Not numbered'} · {r.title}</strong><p>{displayDate(r.issueDate)} · {r.status==='draft'?'Draft':'Unpaid'} · {r.amount===null?'Amount not entered':r.currency+' '+displayMoney(r.amount)}</p>{r.reference&&<p>{r.reference}</p>}</li>)}</ul>:<p>No pending bills in this statement.</p>}</details>}
   </section>;

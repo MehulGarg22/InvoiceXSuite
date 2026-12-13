@@ -84,7 +84,6 @@ input[type='checkbox'] { min-height: auto; width: 16px; height: 16px; accent-col
 .toast-stack { position: fixed; top: 84px; right: 1.5rem; z-index: 40; width: min(calc(100vw - 2rem), 25rem); display: grid; gap: .6rem; pointer-events: none; }
 .notice-toast { pointer-events: auto; margin: 0; padding: .85rem .95rem; border-radius: 14px; box-shadow: 0 14px 36px -8px #08132638, 0 4px 12px -2px #0813261a; backdrop-filter: blur(14px); animation: toast-in .22s cubic-bezier(.16, 1, .3, 1); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
-.floating-editor-actions { position: fixed; right: 1.25rem; bottom: 4.5rem; z-index: 35; display: flex; flex-direction: row; align-items: center; gap: .6rem; }
 .floating-action-btn { min-height: 40px; padding: .48rem 1.08rem; border-radius: 999px; font-size: .92rem; box-shadow: 0 10px 28px -4px #0813264a, 0 2px 8px #08132626; transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s ease, background-color .18s ease, border-color .18s ease; }
 .floating-action-btn:not(.primary) { background: #102039; color: #fff; border-color: #2c4366; }
 .floating-action-btn:not(.primary):hover:not(:disabled) { background: #1b3457; border-color: #4d6fa0; }
@@ -303,7 +302,6 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .dialog-heading h2 { font-size: 1.2rem; }
 .dialog-actions { padding-top: 1rem; border-top: 1px solid var(--line); gap: .7rem; }
 .notice { padding: .82rem .95rem; }
-.page.editor { padding-bottom: 7rem; }
 @media (max-width: 1200px) {
   .workspace { grid-template-columns: 205px minmax(0, 1fr); }
   .app-sidebar { padding-inline: .85rem; }
@@ -442,7 +440,6 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .entry-intro > p:last-child { font-size: 1rem; }
   .entry-form.shell { padding: 1.5rem; }
   .toast-stack { top: .75rem; right: .75rem; left: .75rem; width: auto; }
-  .floating-editor-actions { right: .75rem; bottom: max(4.5rem, calc(env(safe-area-inset-bottom) + 4rem)); gap: .5rem; }
   .floating-action-btn { padding: .48rem .95rem; min-height: 44px; }
   .site-footer { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 }
@@ -679,7 +676,6 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
   .dialog .field-grid { grid-template-columns: minmax(0, 1fr); }
   .site-footer { gap: .5rem; flex-wrap: wrap; }
   .editor-fields .reorder { flex-wrap: wrap; }
-  .floating-editor-actions { max-width: calc(100vw - 1rem); right: .5rem; }
 }
 @media print {
   .case-kpis .case-kpi-interest { display: none !important; }
@@ -1274,9 +1270,7 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 @media (max-width: 600px) { .report-file-preview .viewer-bar { justify-content: center; gap: .5rem; } .report-file-preview .viewer-workspace { padding: .6rem; } .report-file-preview .viewer-controls select { max-width: 7rem; } }
 
 /* Keep register actions reachable while leaving room for the final row. */
-.case-register, .recovery-register { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
-.floating-register-actions { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: .5rem; z-index: 30; padding: .5rem; border: 1px solid var(--line); border-radius: 18px; background: var(--surface, Canvas); box-shadow: 0 4px 20px #10213a26; max-width: calc(100vw - 2rem); }
-.floating-register-actions button, .accordion-actions button { min-height: 44px; }
+.accordion-actions button { min-height: 44px; }
 .accordion-actions { flex-wrap: wrap; margin-bottom: .75rem; }
 .editor-fields > .tabs { flex-wrap: wrap; }
 .editor-fields > .tabs button { flex: 1 1 auto; min-height: 44px; }
@@ -1284,5 +1278,5 @@ button.primary { box-shadow: 0 2px 3px #10254d16; }
 .register-pdf-dialog { width: min(72rem, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); }
 .register-pdf-dialog .viewer { min-width: 0; width: 100%; height: 65dvh; }
 .register-pdf-dialog .viewer-bar, .register-pdf-dialog .viewer-controls { flex-wrap: wrap; }
-@media(max-width: 600px) { .register-pdf-dialog input, .register-pdf-dialog select { font-size:16px; } .floating-register-actions { left: max(.5rem, env(safe-area-inset-left)); right: max(.5rem, env(safe-area-inset-right)); justify-content:center; } }
-@media print { .floating-register-actions, .accordion-actions, .case-selection { display:none !important; } }
+@media(max-width: 600px) { .register-pdf-dialog input, .register-pdf-dialog select { font-size:16px; } }
+@media print { .accordion-actions, .case-selection { display:none !important; } }

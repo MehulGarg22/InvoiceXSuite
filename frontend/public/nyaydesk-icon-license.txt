@@ -1,10 +1,11 @@
-NyayDesk icon: Phosphor Icons, scales-fill
-Source: https://github.com/phosphor-icons/core/blob/main/assets/fill/scales-fill.svg
-Modified presentation: blue rounded background and white glyph.
+NyayDesk advocate-band icon
+Original vector artwork created for NyayDesk.
+Source: frontend/src/components/invoices/NyayDeskMark.tsx
+This license covers the SVG and generated favicon/application icon assets.
 
 MIT License
 
-Copyright (c) 2023 Phosphor Icons
+Copyright (c) 2026 NyayDesk contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

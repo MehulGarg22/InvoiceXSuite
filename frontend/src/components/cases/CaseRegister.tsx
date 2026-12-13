@@ -1,9 +1,10 @@
+import {NyayDeskMark} from '../invoices/NyayDeskMark';
 import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
 import { ContentLoading } from '../invoices/ContentLoading';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { CalendarPlus, Download, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Scale, Trash2 } from 'lucide-react';
+import { CalendarPlus, Download, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { asScaled } from '../../models/invoice';
 import { downloadBlob, errorText } from '../../services/api';
 import { useWorkspace } from '../invoices/Workspace';
@@ -76,7 +77,7 @@ function Register({ owner }: { owner: string }) {
     <button disabled={loading || !shown.length} onClick={() => chooseAction(() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button>
   </>;
   return <main className="page case-register" id="main" tabIndex={-1} ref={sectionRef}>
-    <div className="heading case-toolbar"><div><p className="eyebrow"><Scale size={16} /> ADVOCATE WORKSPACE</p><h1>MSME Petitions</h1></div>
+    <div className="heading case-toolbar"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>MSME Petitions</span></h1></div>
       <div className="actions case-toolbar-actions">
         <button className="case-mobile-more" aria-label="More petition actions" aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}><MoreHorizontal size={19} />More</button>
         <div className="case-desktop-actions">{secondaryActions()}</div>
@@ -108,8 +109,8 @@ function Register({ owner }: { owner: string }) {
       <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="petitions" compact /> : <p role="status">{!filters.client ? 'Select a client to view petitions.' : shown.length + ' of ' + rows.length + ' cases'}</p>}<button onClick={() => setFilters(empty)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
     </section>
     {loading && rows.length === 0 && <ContentLoading kind="petitions" />}
-    {!loading && !filters.client && <div className="panel empty case-client-prompt"><Scale size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
-    {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><Scale size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Petition backups to bring back saved cases. If you used filters, try Clear filters.</p></div>}
+    {!loading && !filters.client && <div className="panel empty case-client-prompt"><NyayDeskMark size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
+    {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><NyayDeskMark size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Petition backups to bring back saved cases. If you used filters, try Clear filters.</p></div>}
     {shown.length > 0 && <><div className="case-table-frame"><div className="case-table-display-heading">
       <div><h2>Petition register</h2><p>{filters.client === allClients ? 'All Clients' : filters.client} · {shown.length} {shown.length === 1 ? 'case' : 'cases'}</p></div><span>Amounts in INR</span>
     </div><div className="case-table-scroll" role="region" aria-label="Petition register table" tabIndex={0}><table className="case-table"><caption><span className="case-screen-only">MSME Petitions · {filters.client === allClients ? 'All Clients' : filters.client} · INR</span><span className="case-print-only">Petition details</span></caption><thead><tr>{selecting&&<th className="case-selection-cell" scope="col" aria-label="Select petitions"><label className="check selection-target"><input type="checkbox" aria-label="Select all displayed petitions" checked={!!shown.length&&shown.every(r=>selected.has(r.id))} ref={node=>{if(node)node.indeterminate=shown.some(r=>selected.has(r.id))&&!shown.every(r=>selected.has(r.id));}} onChange={e=>setSelected(e.target.checked?new Set(shown.map(r=>r.id)):new Set())}/></label></th>}{['S. No.', 'Court', 'Client V/S Opposite Party', 'District', 'Filing Date', 'Notice Issue', '1st Hearing', '2nd Hearing', '3rd+ Hearing', 'Arbitration', 'Amt.', 'Int.', 'Total', 'Stage / Actions'].map((h,i) => <th key={h} scope="col" style={{width:['3.5rem','4.5rem','18rem','7rem','7rem','7rem','7rem','7rem','8rem','8rem','8rem','8rem','9rem','12rem'][i]}}>{h === 'Stage / Actions' ? <><span className="case-screen-only">{h}</span><span className="case-print-only">Stage</span></> : h}</th>)}</tr></thead>

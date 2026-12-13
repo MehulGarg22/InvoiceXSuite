@@ -1,3 +1,4 @@
+import {NyayDeskMark} from './NyayDeskMark';
 import { TrashDialog } from './TrashDialog';
 import { ContentLoading } from './ContentLoading';
 import { ClientDirectoryDialog } from './ClientDirectoryDialog';
@@ -130,7 +131,7 @@ export function Dashboard() {
     }
   }}>
     <div className="heading">
-      <div><h1>Bills &amp; Invoices</h1></div>
+      <div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>Bills &amp; Invoices</span></h1></div>
       <div className="actions">
         <button onClick={() => setDialog('trash')}><Trash2 size={17} />Trash</button>
         <button className="primary" onClick={() => { setInitialClient(''); setDialog('new'); }}><FilePlus size={17} />New invoice / bill</button>

@@ -10,10 +10,9 @@
   html { scroll-padding-block: 6rem 9rem; }
   body { text-rendering: optimizeLegibility; }
   .workspace { inline-size: 100%; max-inline-size: 100%; min-height: 100dvh; grid-template-columns: 232px minmax(0, 1fr); align-items: start; }
-  .workspace-content { container: chamber / inline-size; inline-size: 100%; max-inline-size: 100%; min-inline-size: 0; min-height: 100dvh; }
+  .workspace-content { container: chamber / inline-size; inline-size: 100%; max-inline-size: 100%; min-inline-size: 0; display:flex; flex-direction:column; block-size:100dvh; min-block-size:0; overflow:hidden; }
   .workspace .page { inline-size: 100%; max-inline-size: 1600px; min-inline-size: 0; padding: clamp(1rem, 2.3vw, 2rem); margin-inline: auto; }
   .workspace :is(.page, .panel, .heading, .editor-grid, .editor-fields, .preview-panel, .report-controls, .table-scroll, .case-table-scroll, .recovery-table-scroll) { min-inline-size: 0; max-inline-size: 100%; }
-  .workspace .page:has(.floating-editor-actions, .floating-register-actions) { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
   .workspace :is(.panel, .document-library, .report-step) { box-shadow: var(--studio-shadow); }
   .heading { align-items: start; gap: 1rem; }
   .heading > :first-child { min-inline-size: 0; flex: 1 1 20rem; }
@@ -63,9 +62,6 @@
   .viewer-controls select { min-inline-size: 0; max-inline-size: 7.6rem; }
   .viewer-workspace { min-inline-size: 0; max-inline-size: 100%; padding: 1rem; overflow: auto; overscroll-behavior: contain; }
   .pdf-page { max-inline-size: none; }
-  .floating-editor-actions, .floating-register-actions { max-inline-size: calc(100vw - 2rem); right: max(1rem, env(safe-area-inset-right)); bottom: calc(4.8rem + env(safe-area-inset-bottom)); flex-wrap: wrap; z-index: 30; gap: .5rem; }
-  .floating-editor-actions { padding: .4rem; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--line); border-radius: 999px; backdrop-filter: blur(16px); box-shadow: 0 8px 30px #11243f20; }
-  .floating-editor-actions button, .floating-register-actions button { min-height: 46px; }
   .dialog { min-inline-size: 0; max-inline-size: calc(100vw - 1.5rem); max-block-size: calc(100dvh - 1.5rem); border-radius: 20px; }
   .dialog[open] { display: flex; flex-direction: column; }
   .dialog-heading { position: static; flex: none; min-inline-size: 0; padding: 1rem 1.25rem; }
@@ -133,7 +129,6 @@
   .editor-fields { border-radius: 16px; }
   .document-overview { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
   .overview-card { padding: .8rem; }
-  .floating-editor-actions, .floating-register-actions { left: auto; right: .75rem; max-inline-size: calc(100vw - 1.5rem); bottom: calc(4.8rem + env(safe-area-inset-bottom)); }
   .dialog { inline-size: calc(100vw - 1rem); max-inline-size: calc(100vw - 1rem); max-block-size: calc(100dvh - 1rem); }
   .dialog-heading { padding: .85rem 1rem; }
   .dialog-body { padding: 1rem; }
@@ -179,16 +174,11 @@
  .viewer-workspace:focus-visible { outline:3px solid var(--focus); outline-offset:-3px; }
 }
 
-/* Compact shell with a reserved action rail, rather than controls over form fields. */
+/* Full-height shell; pages own their scrolling and the footer stays at the viewport edge. */
 @media screen {
- .workspace-content { display:flex; flex-direction:column; block-size:100dvh; min-block-size:0; overflow-y:hidden; }
  .workspace .app-bar { flex:none; min-block-size:68px; padding-block:.55rem; }
  .workspace .page { flex:1 1 auto; min-block-size:0; overflow-y:auto; overscroll-behavior:contain; padding:1.25rem clamp(.75rem,2vw,1.75rem); }
  .workspace .site-footer { flex:none; padding-block:.55rem; }
- .workspace-content:has(.floating-editor-actions,.floating-register-actions)::after { content:''; display:block; flex:0 0 76px; }
- .workspace .page:has(.floating-editor-actions,.floating-register-actions) { padding-bottom:1.25rem; }
- .floating-editor-actions,.floating-register-actions { position:fixed; left:232px; right:0; bottom:0; max-inline-size:none; min-height:76px; margin:0; padding:.75rem 1.25rem; border:0; border-top:1px solid var(--line); border-radius:0; background:var(--surface); box-shadow:0 -4px 20px #142b4b06; justify-content:flex-end; z-index:25; }
- .floating-editor-actions button,.floating-register-actions button { min-height:44px; border-radius:12px; }
  .workspace .app-sidebar { background:#102039; }
  .workspace .brand-mark { background:#3264df; border:0; box-shadow:none; border-radius:12px; color:white; }
  .workspace .app-sidebar nav a:hover { background:#1b3457; color:white; }
@@ -226,8 +216,6 @@
  .loading-entry .loading-track span { background:#97baff; }
 }
 @media screen and (max-width:900px) {
- .floating-editor-actions,.floating-register-actions { left:0; right:0; bottom:0; padding:.65rem .75rem; min-height:70px; }
- .workspace-content:has(.floating-editor-actions,.floating-register-actions)::after { flex-basis:70px; }
  .workspace .page { padding:1rem .75rem; }
  .workspace .site-footer { padding-inline:.75rem; }
 }
@@ -241,8 +229,6 @@
 @media screen {
  .workspace .heading > .actions { margin-inline-start:auto; justify-content:flex-end; }
  .workspace .editor-heading > .actions { justify-content:flex-end; }
- .workspace-content:has(.floating-editor-actions,.floating-register-actions)::after { display:none; }
- .workspace .page:has(.floating-register-actions) { padding-bottom:6rem; }
  .workspace .page.editor { display:flex; flex-direction:column; overflow:hidden; }
  .page.editor > .editor-heading,.page.editor > .mobile-tabs { flex:none; }
  .workspace .editor .editor-grid { flex:1 1 0; min-block-size:0; align-items:stretch; }
@@ -250,8 +236,6 @@
  .workspace .editor .preview-panel { position:static; top:auto; block-size:100%; min-block-size:0; display:flex; flex-direction:column; align-self:stretch; }
  .workspace .editor .preview-panel > .viewer { flex:1 1 0; block-size:100%; min-block-size:0; height:100%; }
  .workspace .editor .viewer-workspace { padding-bottom:5.5rem; }
- .workspace :is(.floating-editor-actions,.floating-register-actions) { position:fixed; left:auto; right:max(1rem,env(safe-area-inset-right)); bottom:max(1rem,env(safe-area-inset-bottom)); min-height:0; max-inline-size:calc(100vw - 2rem); padding:.5rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); box-shadow:0 8px 28px #10203926; z-index:35; gap:.5rem; }
- .workspace :is(.floating-editor-actions,.floating-register-actions) button { border-radius:999px; }
  .viewer-bar > .viewer-controls:last-child { margin-inline-start:auto; }
 }
 @media screen and (max-height:520px) {
@@ -297,13 +281,16 @@
  .workspace .editor .editor-pane-controls > .accordion-actions { padding-block:0; margin-block:0 .25rem; }
 }
 
-/* Netlify injects its badge after delivery; reserve its measured frame on every page. */
+/* Corner actions are the only fixed elements offset by hosting branding. */
 @media screen {
- .workspace-content { block-size:calc(100dvh - var(--hosting-badge-clearance,0px)); min-height:0; }
- .workspace .app-sidebar { height:calc(100dvh - var(--hosting-badge-clearance,0px)); }
- .entry { padding-bottom:var(--hosting-badge-clearance,0px); }
- .workspace :is(.floating-editor-actions,.floating-register-actions) { bottom:calc(var(--hosting-badge-clearance,0px) + max(1rem,env(safe-area-inset-bottom))); }
- .dialog { max-height:calc(100dvh - var(--hosting-badge-clearance,0px) - 2rem); bottom:var(--hosting-badge-clearance,0px); }
+ .workspace { --floating-action-bottom:calc(var(--hosting-badge-clearance,0px) + max(1rem,env(safe-area-inset-bottom))); --floating-content-tail:calc(var(--floating-action-bottom) + 5rem); }
+ .workspace :is(.floating-editor-actions,.floating-register-actions) { position:fixed; inset-inline-start:auto; inset-inline-end:max(1rem,env(safe-area-inset-right)); bottom:var(--floating-action-bottom); display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; width:max-content; max-inline-size:calc(100vw - 2rem); min-height:0; margin:0; padding:.5rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); box-shadow:0 8px 28px #10203926; z-index:35; }
+ .workspace :is(.floating-editor-actions,.floating-register-actions) button { min-height:44px; border-radius:999px; }
+ .workspace .page:not(.editor) { padding-block-end:var(--floating-content-tail); scroll-padding-block-end:var(--floating-content-tail); }
+ .workspace .editor :is(.editor-form-scroll,.viewer-workspace) { padding-block-end:var(--floating-content-tail); scroll-padding-block-end:var(--floating-content-tail); }
+}
+@container chamber (min-width:1100px) {
+ .workspace .page.client-reports { padding-block-end:.8rem; }
 }
 
 /* Compact shared page chrome; retain touch-friendly targets on phones/tablets. */
@@ -391,3 +378,51 @@
 .document-status-pair > :first-child { flex:none; }
 .document-status-pair .save-state { min-width:0; overflow-wrap:anywhere; }
 .document-status-pair .save-state::before { flex:none; }
+
+.feature-title { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.feature-title > svg { flex:none; color:var(--accent); width:1.25rem; height:1.25rem; }
+.feature-title > span { min-width:0; overflow-wrap:anywhere; }
+
+/* Each report pane scrolls independently; headings and preview controls stay in place. */
+@media screen {
+ .workspace .client-reports .report-client-step,
+ .workspace .client-reports .report-options-step,
+ .workspace .client-reports .report-preview-panel { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+ .report-step > .report-step-heading,.report-preview-toolbar,.report-preview-panel > .report-privacy,.report-preview-panel > .tabs { flex:none; }
+ .report-section-scroll,.client-reports .report-preview-content { flex:1 1 0; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+ .report-client-step .report-input-grid,.report-options-step .report-section-choices { grid-template-columns:minmax(0,1fr); }
+ .report-section-scroll { display:flex; flex-direction:column; gap:.7rem; padding:.15rem .25rem .35rem; }
+ .report-section-scroll:focus-visible,.report-preview-content:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+ .workspace .client-reports .report-client-step,.workspace .client-reports .report-options-step { height:clamp(19rem,52dvh,30rem); }
+ .workspace .client-reports .report-preview-panel { height:clamp(25rem,70dvh,45rem); }
+ .client-reports .report-file-preview { display:flex; flex-direction:column; height:100%; min-height:0; }
+ .client-reports .report-file-preview .viewer { flex:1 1 0; min-height:12rem; height:auto; }
+ .client-reports .report-download { min-width:0; }
+}
+@container chamber (min-width:650px) and (max-width:1099px) {
+ .workspace .client-reports .report-setup-column { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+}
+@container chamber (min-width:1100px) {
+ .workspace .page.client-reports { display:flex; flex-direction:column; overflow:hidden; }
+ .client-reports > .heading,.client-reports > .notice,.client-reports > .report-source-warning { flex:none; }
+ .workspace .client-reports .report-controls { flex:1 1 0; min-height:0; grid-template-columns:minmax(17rem,22rem) minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; align-items:stretch; }
+ .workspace .client-reports .report-setup-column { min-height:0; grid-column:1; grid-row:1; grid-template-rows:minmax(0,.95fr) minmax(0,1.05fr); }
+ .workspace .client-reports :is(.report-client-step,.report-options-step,.report-preview-panel) { height:auto; min-height:0; }
+ .workspace .client-reports .report-preview-panel { grid-column:2; grid-row:1; }
+ .workspace .client-reports .report-download { grid-column:1 / -1; grid-row:2; padding:.6rem .85rem; padding-inline-end:calc(.85rem + min(17rem,calc(var(--hosting-badge-clearance,0px) * 3))); gap:.6rem; }
+ .client-reports .report-download .report-step-heading p { margin-block:0; }
+}
+
+@media screen and (max-height:520px) {
+ /* Reserve only the toolbar corner when the fixed editor pills cross its vertical range. */
+ .workspace .editor .viewer-bar { padding-inline-end:17rem; }
+ .workspace .editor .viewer-bar .preview-status { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+}
+
+@media screen {
+ .ant-modal-wrap:has(.studio-modal) { display:flex; align-items:center; justify-content:center; padding:1rem; }
+ .studio-modal { top:0; margin:0; padding-bottom:0; max-width:100%; }
+ .studio-modal .ant-modal-content { display:flex; flex-direction:column; max-height:calc(100dvh - 2rem); }
+ .studio-modal .ant-modal-header { flex:none; }
+ .studio-modal .ant-modal-body { flex:1 1 auto; min-height:0; overflow:auto; }
+}
