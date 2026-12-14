@@ -459,6 +459,78 @@ if (process.argv.includes('--loading-pages')) {
  if(errors.length)throw Error(errors.join(' | '));
  return;
 }
+if (process.argv.includes('--help-guide')) {
+ for (const [width,height,theme] of [[320,852,'light'],[375,852,'dark'],[768,1024,'light'],[844,390,'dark'],[1280,900,'dark'],[1440,900,'light']]) {
+  previewTheme=theme;
+  await page.setViewportSize({width,height});
+  await page.goto(base+'/recoveries',{waitUntil:'networkidle'});
+  await page.locator('main.recovery-register').waitFor({timeout:60000});
+  await page.evaluate(()=>{
+   const badge=document.createElement('iframe');badge.id='nl-badge-frame';
+   badge.style.cssText='position:fixed;right:0;bottom:0;width:130px;height:92px;z-index:90;border:0';
+   document.body.append(badge);
+  });
+  const dismiss=page.getByRole('button',{name:'Dismiss welcome',exact:true});
+  if(await dismiss.isVisible()) await dismiss.click();
+  if(width<=900) {
+   await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
+   await page.getByRole('dialog',{name:'Navigation menu'}).getByRole('button',{name:'Help & walkthrough',exact:true}).click();
+  } else {
+   await page.locator('.app-sidebar').getByRole('button',{name:'Help & walkthrough',exact:true}).click();
+  }
+  const hub=page.getByRole('dialog',{name:'Help & walkthrough',exact:true});
+  await hub.getByRole('tab',{name:'Find help',exact:true}).click();
+  await hub.getByRole('searchbox',{name:'Ask or find help'}).fill('hide my 10% advocate fee before sending PDF to client');
+  await hub.getByRole('article').getByRole('heading',{name:'Keep advocate fees out of client copies'}).waitFor();
+  await hub.getByRole('searchbox').blur();
+  await assertFits('Help center '+width);
+  const fits=await hub.evaluate(dialog=>{
+   const rail=document.querySelector('.floating-register-actions').getBoundingClientRect();
+   const badge=document.getElementById('nl-badge-frame').getBoundingClientRect();
+   const body=dialog.querySelector('.dialog-body');
+   const shell=document.querySelector('.workspace-content').getBoundingClientRect();
+   const sidebar=document.querySelector('.app-sidebar').getBoundingClientRect();
+   return {bottom:dialog.getBoundingClientRect().bottom,limit:Math.min(rail.top,badge.top),scroll:body.scrollWidth,width:body.clientWidth,
+    fullHeight:Math.abs(shell.bottom-innerHeight)<=1 && (!sidebar.width || Math.abs(sidebar.bottom-innerHeight)<=1)};
+  });
+  if(fits.bottom>fits.limit+1 || fits.scroll>fits.width+1 || !fits.fullHeight)throw Error('Help center obstructs floating controls or overflows at '+width+' '+JSON.stringify(fits));
+  if(width===320||width===1440)await screenshot('help-center-'+width);
+  await hub.getByRole('button',{name:'Show me on screen'}).click();
+  const tour=page.getByRole('region',{name:'Guided walkthrough'});
+  await tour.getByText('Step 1 of 1').waitFor();
+  await page.locator('.recovery-print-choice[data-guide-highlight]').waitFor();
+  await assertFits('Spotlight '+width);
+  const clear=await tour.evaluate(panel=>{
+   const box=panel.getBoundingClientRect(),rail=document.querySelector('.floating-register-actions').getBoundingClientRect();
+   const badge=document.getElementById('nl-badge-frame').getBoundingClientRect();
+   return box.top>=0 && box.left>=0 && box.right<=innerWidth && box.bottom<=Math.min(rail.top,badge.top)+1;
+  });
+  if(!clear)throw Error('Spotlight obstructs floating controls at '+width);
+  if(width===320||width===1440)await screenshot('help-spotlight-'+width);
+  await page.keyboard.press('Escape');
+  await tour.waitFor({state:'hidden'});
+  console.log('Help hub and spotlight passed '+width+'x'+height+' '+theme);
+ }
+ await page.locator('.app-sidebar').getByRole('button',{name:'Help & walkthrough',exact:true}).click();
+ const hub=page.getByRole('dialog',{name:'Help & walkthrough',exact:true});
+ await hub.getByRole('tab',{name:'Walkthroughs',exact:true}).click();
+ await hub.getByRole('button',{name:'Start portal tour',exact:true}).click();
+ const tour=page.getByRole('region',{name:'Guided walkthrough'});
+ await page.locator('.dashboard-controls[data-guide-highlight]').waitFor();
+ await tour.getByRole('button',{name:'Next',exact:true}).click();
+ await page.locator('#document-tab-content[data-guide-highlight]').waitFor();
+ await tour.getByRole('button',{name:'Next',exact:true}).click();
+ await page.locator('[data-guide="preview"][data-guide-highlight]').waitFor();
+ await tour.getByRole('button',{name:'Next',exact:true}).click();
+ await page.locator('.case-filters[data-guide-highlight]').waitFor();
+ await tour.getByRole('button',{name:'Restart walkthrough'}).click();
+ await page.locator('.dashboard-controls[data-guide-highlight]').waitFor();
+ await tour.getByRole('button',{name:'Skip walkthrough'}).click();
+ await tour.waitFor({state:'hidden'});
+ console.log('Portal tour navigated across Bills, the editor, PDF preview and Petitions');
+ if(errors.length)throw Error(errors.join(' | '));
+ return;
+}
 if(process.argv.includes('--filter-layout')){
  for(const width of [768,1024])for(const route of ['/dashboard','/cases','/recoveries']){
   await page.setViewportSize({width,height:900});await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('.workspace-content').waitFor();await assertFits('Filters '+route+' '+width);

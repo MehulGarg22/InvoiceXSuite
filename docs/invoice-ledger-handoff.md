@@ -114,3 +114,5 @@ Bills & Invoices offers an exact recipient company filter. Overview counts follo
 Netlify production builds enable profile photos through netlify.toml. The published site on 14 December 2026 used the same API base and profile endpoints as localhost, and all three profile CORS preflights returned 204 for the Netlify origin. Publish a new frontend build to enable the feature on the deployed site. For uploads built locally, keep REACT_APP_PROFILE_ENABLED=true in the existing ignored frontend/.env.
 
 Workspace startup and initial bill, editor, petition, recovery and report loads use layout-matched skeletons. The views wait for their required requests to settle. Dialogs loading account, document history, directory, letterhead and Trash data use local skeletons. Background refresh keeps usable data visible, and load errors replace the skeleton with feedback.
+
+Help & walkthrough is available from workspace navigation on desktop and mobile. Guides spotlight existing controls and answer common questions from a local catalogue. Tour welcome and completion preferences are stored for the signed-in user in the current browser.

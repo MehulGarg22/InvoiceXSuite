@@ -133,9 +133,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <div className="actions">
         <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
         <button className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
-        <button disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
+        <button data-guide="import" disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
         <button disabled={busy} onClick={() => { setFailure(''); setDialog('status'); }}><SlidersHorizontal size={17} />Status</button>
-        <button disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
+        <button data-guide="history" disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
         <button disabled={busy} title="Duplicate saved document" onClick={() => void run(async () => {
           const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
         })}><Copy size={17} />Duplicate</button>
@@ -205,7 +205,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         </div>)}
         </div>
       </section>
-      <div id="workspace-pane-panel-preview" className="preview-panel">
+      <div id="workspace-pane-panel-preview" className="preview-panel" data-guide="preview">
         {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}
         {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
         <PdfViewer blob={preview.shown?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />

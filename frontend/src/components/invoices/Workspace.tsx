@@ -1,4 +1,5 @@
 import {AccountProfile} from '../features/profile';
+import { HelpCenter } from '../help/HelpCenter';
 import {StudioProvider} from '../features/theme';
 import {NavigationDrawer} from '../navbar/NavigationDrawer';
 import {Footer} from '../footer/footer';
@@ -11,7 +12,7 @@ import type { PageKind } from './ContentLoading';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Banknote, FileBarChart2, Home, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
+import { Menu, CircleHelp, Banknote, FileBarChart2, Home, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -92,6 +93,7 @@ export function Workspace() {
   const route = useLocation();
   const isDashboard = route.pathname === '/dashboard';
   const { owner, config, setConfig } = useWorkspace();
+  const [helpOpen, setHelpOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileFromMenu, setProfileFromMenu] = useState(false);
@@ -138,10 +140,14 @@ export function Workspace() {
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><NyayDeskMark size={19} />MSME Petitions</Link>
         <Link to="/recoveries" aria-current={route.pathname === '/recoveries' ? 'page' : undefined}><Banknote size={19} />MSME Recovery</Link>
         <Link to="/reports" aria-current={route.pathname === '/reports' ? 'page' : undefined}><FileBarChart2 size={19} />Client Reports</Link>
-        <Link className="sidebar-clients" to="/dashboard?action=clients" aria-haspopup="dialog"><UsersRound size={19} />Saved Company Clients</Link>
+        <Link className="sidebar-clients" data-guide="clients" to="/dashboard?action=clients" aria-haspopup="dialog"><UsersRound size={19} />Saved Company Clients</Link>
       </nav>
       <div className="sidebar-bottom">
-        <Link to="/dashboard?action=backup"><Archive size={18} /><span>Bill backups</span><ArrowUpRight size={15} /></Link>
+        <button type="button" className={menuOpen ? 'guide-nav-trigger' : 'guide-nav-trigger guide-desktop-trigger'}
+          aria-haspopup="dialog" onClick={() => { setMenuOpen(false); setHelpOpen(true); }}>
+          <CircleHelp size={18} aria-hidden="true" />Help &amp; walkthrough
+        </button>
+        <Link to="/dashboard?action=backup" data-guide="backups"><Archive size={18} /><span>Bill backups</span><ArrowUpRight size={15} /></Link>
         <p>Use Save in the editor to keep your latest changes.</p>
       </div>
   </>;
@@ -176,6 +182,12 @@ export function Workspace() {
         <div className="app-tools" role="group" aria-label="Chamber utilities"><AccountProfile onDefaultProfile={openProfile} appearance={appearanceControl}/>{signOutControl}</div>
       </header>
       {themeFailure && !menuOpen && <div className="toast-stack"><Notice floating message={themeFailure} kind="error" onDismiss={() => setThemeFailure('')} /></div>}
+      <HelpCenter key={owner} owner={owner} open={helpOpen} close={() => {
+        setHelpOpen(false);
+        window.requestAnimationFrame(() => {
+          if (document.activeElement === document.body && menuButton.current?.getClientRects().length) menuButton.current.focus();
+        });
+      }} />
       <Outlet />
       <Footer />
       {profileOpen && <DefaultProfileDialog owner={owner} templates={templateNames} close={() => setProfileOpen(false)} />}

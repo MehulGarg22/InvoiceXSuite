@@ -34,7 +34,7 @@ export function AccountProfile({onDefaultProfile,appearance}:{onDefaultProfile?:
  async function run(action:()=>Promise<AccountImage>){setBusy(true);setFailure('');try{setImage(await action());}catch(error){setFailure(errorText(error));if(profileEnabled)profileApi.get().then(setImage).catch(()=>{});}finally{setBusy(false);}}
  const avatar=photoLoading?<span className="page-skeleton-block account-avatar-placeholder" aria-hidden="true"/>:src?<img src={src} alt=""/>:<UserCircleIcon width={25}/>;
  return <>{onDefaultProfile?<Popover as="div" className="account-menu-anchor">
- <PopoverButton type="button" className="account-avatar icon" aria-label="My account" title="Account and appearance">{avatar}</PopoverButton>
+ <PopoverButton type="button" className="account-avatar icon" data-guide="account" aria-label="My account" title="Account and appearance">{avatar}</PopoverButton>
  <PopoverPanel focus className="account-utility-menu" role="dialog" aria-label="Account and appearance">{({close})=><>
   <button type="button" onClick={()=>{close();setOpen(true);}}>My account</button>
   <button type="button" onClick={()=>{close();onDefaultProfile();}}>My Default Profile</button>

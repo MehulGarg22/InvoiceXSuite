@@ -95,7 +95,7 @@ export function Fields({ value: s, change, catalogue, upload, busy, tab, images,
       {area('Address (one line per row)', s.recipient.addressLines.join('\n') || s.recipient.address,
         value => change({ ...s, recipient: { ...s.recipient, address: value, addressLines: value ? value.split('\n').slice(0, 10) : [] } }))}
     </div></details>
-    <details open><summary>Bill entries</summary>
+    <details open data-guide="bill-entries"><summary>Bill entries</summary>
       <Items s={s} change={change} />
       <div className="field-grid">
         {text('Total override', s.total ?? '', value => change({ ...s, total: value || null }))}
