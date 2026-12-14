@@ -7,6 +7,7 @@ import {LinearGradient} from 'react-text-gradients';
 import { NyayDeskMark } from './NyayDeskMark';
 import { DefaultProfileDialog } from './DefaultProfileDialog';
 import { LoadingScreen } from './LoadingScreen';
+import type { PageKind } from './ContentLoading';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
@@ -53,9 +54,12 @@ export function useWorkspace() {
   return context;
 }
 
+const loadingLayouts: Partial<Record<string, PageKind>> = { '/cases': 'petitions', '/recoveries': 'recoveries', '/reports': 'reports' };
+
 export function WorkspaceBootstrap({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const owner = auth.owner;
+  const { pathname } = useLocation();
   const [result, setResult] = useState<{ owner: string; value: Settings }>();
   const [failure, setFailure] = useState('');
   useEffect(() => {
@@ -67,7 +71,7 @@ export function WorkspaceBootstrap({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, [owner]);
   if (owner && failure) return <Screen title="Workspace unavailable"><p role="alert">{failure}</p><button onClick={() => location.reload()}>Retry</button></Screen>;
-  if (auth.isLoading || (owner && result?.owner !== owner)) return <LoadingScreen />;
+  if (auth.isLoading || (owner && result?.owner !== owner)) return <LoadingScreen kind={pathname.startsWith('/invoices/') ? 'document' : loadingLayouts[pathname]} />;
   if (!owner || !result) return <>{children}</>;
   const config = result.value;
   const setConfig = async (value: Settings) => {

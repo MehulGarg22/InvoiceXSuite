@@ -107,4 +107,10 @@ Universal petition fields are saved in versioned workspace settings. Petition re
 
 MSME Recovery exposes Payments and Change status directly on rows and mobile cards. Status changes require review. Recovery field definitions live in versioned workspace settings, and each recovery record stores its own values. JSON backups retain custom fields. Client exports exclude custom fields and office-only fees. Update the invoice settings and MSME Recovery handlers before publishing the frontend.
 
-Bill cards keep Open and Quick export together, with the remaining actions visible below. The card uses the same Trash confirmation and keyboard shortcuts in card and list views. Totals use Indian digit grouping and preserve the saved currency and amount.
+Bill cards show Open, Print PDF, Change status, New bill for client and Move to Trash. Open uses the theme’s primary colors on hover. Print PDF opens the PDF export dialog. Other options contains History, Duplicate and Archive or Unarchive. The card uses the same Trash confirmation and keyboard shortcuts in card and list views. Totals use Indian digit grouping and preserve the saved currency and amount.
+
+Bills & Invoices offers an exact recipient company filter. Overview counts follow company, bill date, and search filters. Paid and unpaid amounts use recorded statuses, group totals by currency, exclude archived bills, and flag bills without a total.
+
+Netlify production builds enable profile photos through netlify.toml. The published site on 14 December 2026 used the same API base and profile endpoints as localhost, and all three profile CORS preflights returned 204 for the Netlify origin. Publish a new frontend build to enable the feature on the deployed site. For uploads built locally, keep REACT_APP_PROFILE_ENABLED=true in the existing ignored frontend/.env.
+
+Workspace startup and initial bill, editor, petition, recovery and report loads use layout-matched skeletons. The views wait for their required requests to settle. Dialogs loading account, document history, directory, letterhead and Trash data use local skeletons. Background refresh keeps usable data visible, and load errors replace the skeleton with feedback.

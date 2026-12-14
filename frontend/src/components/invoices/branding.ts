@@ -28,9 +28,12 @@ export function useBranding(owner: string, snapshot: Snapshot | undefined) {
       const assetId = references[kind];
       return [kind, assetId ? await dataUrl(await assets.download(assetId, abort.signal)) : undefined] as const;
     };
-    void Promise.all(kinds.map(load)).then(values => {
-      if (active) setState({ key, images: Object.fromEntries(values) });
-    }).catch(reason => { if (active) setState({ key, images: noImages, error: errorText(reason) }); });
+    void Promise.allSettled(kinds.map(load)).then(results => {
+      if (!active) return;
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) setState({ key, images: noImages, error: errorText(failed.reason) });
+      else setState({ key, images: Object.fromEntries(results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])) });
+    });
     return () => { active = false; abort.abort(); };
   }, [key, logo, signature, stamp]);
   if (!logo && !signature && !stamp) return { images: noImages, ready: true };

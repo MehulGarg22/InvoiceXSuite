@@ -4,6 +4,7 @@ import type { CaseRecord } from '../cases/model';
 import type { RecoveryRecord } from '../recoveries/model';
 import { assets, downloadBlob, errorText } from '../../services/api';
 import { Dialog, Notice } from '../invoices/Controls';
+import { SectionLoading } from '../invoices/ContentLoading';
 import { useDefaultProfile } from '../invoices/defaultProfile';
 import { localDay, periodRange, within, type Period } from './period';
 import type { PdfEntry } from './RegisterPdf';
@@ -52,7 +53,7 @@ export function RegisterPrintDialog({owner,cases,recoveries,includeFees=false,sc
     } catch(error) {setFailure(errorText(error));}finally{setBusy(false);}
   }
   return <Dialog title={blob?'Final PDF preview':'Prepare register PDF'} close={close} busy={busy} className="register-pdf-dialog">
-    {!blob?<div className="stack">
+    {profile.loading || busy ? <SectionLoading label={busy ? 'Preparing PDF…' : 'Loading your saved letterhead…'} /> : !blob?<div className="stack">
       <p>{cleanScope}{cleanScope?'. ':''}Choose the period and letterhead before reviewing your PDF.</p>
       <label>Statement period<select value={period} onChange={e=>setPeriod(e.target.value as Period)}><option value="all">All dates</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option></select></label>
       {period!=='all' && <label>Date within the period<input type="date" value={anchor} onChange={e=>setAnchor(e.target.value)} /></label>}
@@ -72,11 +73,10 @@ export function RegisterPrintDialog({owner,cases,recoveries,includeFees=false,sc
         <label className="check"><input type="checkbox" checked={logo} onChange={e=>setLogo(e.target.checked)} />Logo</label>
         <label className="check"><input type="checkbox" checked={mobile} onChange={e=>setMobile(e.target.checked)} />Mobile number</label>
       </div></fieldset>
-      {profile.loading && <p role="status">Loading your saved letterhead…</p>}
       {profile.failure && <button onClick={profile.retry}>Retry letterhead</button>}
       <button className="primary" disabled={busy || profile.loading} onClick={()=>void generate()}>{busy?'Preparing PDF…':'Preview PDF'}</button>
     </div>:<div className="stack">
-      <Suspense fallback={<p role="status">Opening PDF…</p>}><Viewer blob={blob} pending={false} error="" /></Suspense>
+      <Suspense fallback={<SectionLoading label="Opening PDF…" />}><Viewer blob={blob} pending={false} error="" /></Suspense>
       <div className="actions"><button onClick={()=>setBlob(undefined)}>Change options</button><button className="primary" onClick={()=>downloadBlob(blob,'msme-register.pdf')}><Download size={17} aria-hidden="true" />Download PDF</button>
         <a className="button" href={url} target="_blank" rel="noreferrer">Open PDF to print</a></div>
       <p className="muted">Use Print in the opened PDF viewer to print the exact document shown here.</p>

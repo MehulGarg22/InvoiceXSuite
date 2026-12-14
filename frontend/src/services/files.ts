@@ -35,9 +35,9 @@ export async function sendFileForVerification(upload: Upload, blob: Blob) {
 }
 export async function fileDownload(path: string, signal?: AbortSignal) {
   const { url } = await record(downloadSchema, path);
-  return (await axios.get<Blob>(signedUrl(url), { responseType: 'blob', signal })).data;
+  return (await axios.get<Blob>(signedUrl(url), { responseType: 'blob', signal, timeout: 30_000 })).data;
 }
-export async function downloadSignedBlob(url: string) { return (await axios.get<Blob>(signedUrl(url), {responseType: 'blob'})).data; }
+export async function downloadSignedBlob(url: string) { return (await axios.get<Blob>(signedUrl(url), {responseType: 'blob', timeout: 30_000})).data; }
 export function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');

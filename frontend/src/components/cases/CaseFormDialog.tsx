@@ -3,6 +3,7 @@ import {numberByClient, nextClientOrder} from '../registers/numbering';
 import { useEffect, useRef, useState } from 'react';
 import { id, type UniversalPetitionField } from '../../models/invoice';
 import { Dialog, Notice } from '../invoices/Controls';
+import { SectionLoading } from '../invoices/ContentLoading';
 import { useSavedClients } from '../invoices/clientDirectory';
 import { errorText } from '../../services/api';
 import { caseInputSchema, maxCaseCustomFields, maxSavedUniversalFields, petitionFields, freshCase, inputFor, inr, stages, totalFor, type CaseInput, type CaseRecord } from './model';
@@ -27,7 +28,7 @@ export function CaseFormDialog({ owner, rows, record, mode = 'petition', definit
     if (confirmStage) confirmationHeading.current?.focus();
     else if (stageOnly) stageSelect.current?.focus();
   }, [confirmStage, stageOnly]);
-  const { clients } = useSavedClients(owner, undefined, petitionForm);
+  const { clients, loading: clientsLoading, failure: clientFailure } = useSavedClients(owner, undefined, petitionForm);
   const names = [...new Set([...clients.map(c => c.name), ...rows.map(r => r.clientName)])].sort();
   const patch = (update: Partial<CaseInput>) => setValue(v => ({ ...v, ...update,
     ...(!record && update.clientName !== undefined ? {serialNo:nextClientOrder(rows,update.clientName)} : {}) }));
@@ -47,7 +48,7 @@ export function CaseFormDialog({ owner, rows, record, mode = 'petition', definit
     && caseInputSchema.shape.interest.safeParse(value.interest).success
     && caseInputSchema.shape.totalOverride.safeParse(value.totalOverride).success;
   return <Dialog title={title} close={close} busy={busy}>
-    <form className="stack case-form" onSubmit={event => {
+    {clientsLoading ? <SectionLoading label="Loading saved clients…" /> : <form className="stack case-form" onSubmit={event => {
       event.preventDefault(); if (busy) return;
       setFailure('');
       if (stageOnly) {
@@ -157,6 +158,7 @@ export function CaseFormDialog({ owner, rows, record, mode = 'petition', definit
         </section>}
         {petitionForm && <label>Notes<textarea maxLength={4000} value={value.notes} onChange={e => patch({ notes: e.target.value })} /></label>}
       </fieldset>
+      {petitionForm && clientFailure && <p className="muted">{clientFailure}</p>}
       <Notice kind="error" message={failure} onDismiss={() => setFailure('')} />
       <div className="actions dialog-actions">
         <button type="button" disabled={busy} onClick={confirmStage ? () => { setFailure(''); setConfirmStage(false); } : close}>
@@ -166,6 +168,6 @@ export function CaseFormDialog({ owner, rows, record, mode = 'petition', definit
           {busy ? 'Saving…' : saveLabel}
         </button>
       </div>
-    </form>
+    </form>}
   </Dialog>;
 }

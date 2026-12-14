@@ -1,9 +1,13 @@
-import { NyayDeskMark } from './NyayDeskMark';
-export function LoadingScreen() {
-  return <div className="entry loading-entry"><main className="loading-screen" id="main" aria-busy="true">
-    <span className="loading-mark" aria-hidden="true"><NyayDeskMark size={34} /></span>
-    <p className="loading-brand">NyayDesk</p><h1 role="status">Opening NyayDesk…</h1>
-    <p className="muted">Preparing your bills, petitions and recoveries.</p>
-    <div className="loading-track" aria-hidden="true"><span /></div>
-  </main></div>;
+import { LoadingRegions, type PageKind } from './ContentLoading';
+export function LoadingScreen({ kind = 'bills' }: { kind?: PageKind } = {}) {
+  return <div className="loading-workspace">
+    <aside className="loading-workspace-sidebar" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, index) => <span className="page-skeleton-block" key={index} />)}
+    </aside>
+    <main className="loading-workspace-main" id="main" tabIndex={-1}>
+      <h1 className="sr-only" role="status">Opening NyayDesk…</h1>
+      <p className="sr-only">Preparing your bills, petitions and recoveries.</p>
+      <LoadingRegions kind={kind} />
+    </main>
+  </div>;
 }

@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { id, snapshotSchema, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
 import { useBranding } from './branding';
+import { SectionLoading } from './ContentLoading';
 import { DeleteDialog, Dialog, formatDate, Notice } from './Controls';
 import { PdfViewer, usePreview } from './preview';
 
@@ -13,6 +14,7 @@ const compareFields = ['issuer', 'recipient', 'metadata', 'lineItems', 'design',
 export function HistoryDialog({ owner, record, current, close, restored }: {
   owner: string; record: Invoice; current: Snapshot; close: () => void; restored: (invoice: Invoice) => void;
 }) {
+  const [loadFailure, setLoadFailure] = useState('');
   const [items, setItems] = useState<Revision[]>();
   const [exports, setExports] = useState<Export[]>([]);
   const [sources, setSources] = useState<Original[]>([]);
@@ -27,12 +29,17 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
   const navigate = useNavigate();
   useEffect(() => {
     let active = true;
-    Promise.all([revisions.list(record.id), exportsApi.list(record.id), originals.list(record.id)]).then(([history, pdfs, attached]) => {
+    setLoadFailure('');
+    void Promise.allSettled([revisions.list(record.id), exportsApi.list(record.id), originals.list(record.id)]).then(([history, pdfs, attached]) => {
       if (!active) return;
-      const sorted = [...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (history.status === 'rejected' || pdfs.status === 'rejected' || attached.status === 'rejected') {
+        setLoadFailure('Document history could not be loaded. Close this window and try again.');
+        return;
+      }
+      const sorted = [...history.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       setItems(sorted); setSelected(sorted[0]);
-      setExports(pdfs.filter(file => file.status === 'complete')); setSources(attached.filter(file => file.status === 'complete'));
-    }).catch(error => { if (active) setFailure(errorText(error)); });
+      setExports(pdfs.value.filter(file => file.status === 'complete')); setSources(attached.value.filter(file => file.status === 'complete'));
+    });
     return () => { active = false; };
   }, [record.id, setFailure]);
   const branding = useBranding(owner, showPreview ? selected?.snapshot : undefined);
@@ -43,6 +50,9 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
     setBusy(true); setFailure(''); setNotice('');
     try { await action(); } catch (error) { setFailure(errorText(error)); } finally { setBusy(false); }
   }
+  if (!items) return <Dialog title="Document history" close={close}>
+    {loadFailure ? <Notice kind="error" message={loadFailure} /> : <SectionLoading label="Loading history…" />}
+  </Dialog>;
   return <Dialog title="Document history" close={close} busy={busy}>
     <div className="stack">
       <section className="stack">
@@ -67,7 +77,7 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
             <Plus size={16} />Save revision
           </button>
         </div>
-        {!items ? <p role="status">Loading history…</p> : items.length === 0 ? <p>No revisions yet.</p> :
+        {items.length === 0 ? <p>No revisions yet.</p> :
           <label>Revision<select value={selected?.id ?? ''} onChange={event => {
             setSelected(items.find(item => item.id === event.target.value)); setConfirmRestore(false);
           }}>{items.map(item => <option key={item.id} value={item.id}>{item.name} • {formatDate(item.createdAt)}</option>)}</select></label>}

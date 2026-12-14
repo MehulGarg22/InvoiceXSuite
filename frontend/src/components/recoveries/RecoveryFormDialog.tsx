@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { id, type UniversalPetitionField } from '../../models/invoice';
 import { errorText } from '../../services/api';
 import { Dialog, Notice } from '../invoices/Controls';
+import { SectionLoading } from '../invoices/ContentLoading';
 import { useSavedClients } from '../invoices/clientDirectory';
 import { caseApi } from '../../services/caseApi';
 import type { CaseRecord } from '../cases/model';
@@ -27,8 +28,9 @@ export function RecoveryFormDialog({ owner, rows, record, mode = 'recovery', def
   }, [reviewingStatus, statusOnly]);
   const [failure, setFailure] = useState(''), [busy, setBusy] = useState(false);
   const [petitions, setPetitions] = useState<CaseRecord[]>([]), [petitionError, setPetitionError] = useState(''), [pickerOpen, setPickerOpen] = useState(false), [selected, setSelected] = useState('');
-  const { clients } = useSavedClients(owner, undefined, fullForm);
-  useEffect(() => { if (!fullForm) return; let active = true; caseApi.list().then(result => { if (active) setPetitions(result); }).catch(() => { if (active) setPetitionError('Petitions could not be loaded. You can still enter recovery details below.'); }); return () => { active = false; }; }, [fullForm]);
+  const [petitionsLoading, setPetitionsLoading] = useState(fullForm);
+  const { clients, loading: clientsLoading, failure: clientFailure } = useSavedClients(owner, undefined, fullForm);
+  useEffect(() => { if (!fullForm) return; let active = true; caseApi.list().then(result => { if (active) setPetitions(result); }).catch(() => { if (active) setPetitionError('Petitions could not be loaded. You can still enter recovery details below.'); }).finally(() => { if (active) setPetitionsLoading(false); }); return () => { active = false; }; }, [fullForm]);
   const names = [...new Set([...clients.map(c => c.name), ...rows.map(r => r.clientName), ...petitions.map(r => r.clientName)])].sort();
   const patch = (update: Partial<RecoveryInput>) => setValue(v => ({ ...v, ...update,
     ...(!record && update.clientName !== undefined ? {serialNo:nextClientOrder(rows,update.clientName)} : {}) }));
@@ -51,7 +53,7 @@ export function RecoveryFormDialog({ owner, rows, record, mode = 'recovery', def
   const title = statusOnly ? 'Change recovery status' : mode === 'payments' ? 'Payments' : record ? 'Edit recovery' : 'New recovery';
   const saveLabel = statusOnly ? (reviewingStatus ? 'Confirm status change' : 'Review status change') : mode === 'payments' ? 'Save payments' : 'Save recovery';
   return <Dialog title={title} className="recovery-form-dialog" busy={busy} close={close}>
-    <form className="stack recovery-form" onSubmit={event => {
+    {fullForm && (clientsLoading || petitionsLoading) ? <SectionLoading label="Loading clients and petitions…" /> : <form className="stack recovery-form" onSubmit={event => {
       event.preventDefault(); if (busy) return; setFailure('');
       if (statusOnly && value.status === record.status) return;
       if (statusOnly && !reviewingStatus) { setReviewingStatus(true); return; }
@@ -85,6 +87,7 @@ export function RecoveryFormDialog({ owner, rows, record, mode = 'recovery', def
           <button type="button" disabled={!selected} onClick={() => { const p = petitions.find(row => row.id === selected); if (p) { patch({ linkedCaseId: p.id, clientName: p.clientName, partyName: p.oppositeParty, district: p.district, petitionDate: p.filingDate, dueAmount: p.principal }); setPickerOpen(false); } }}>Use petition details</button>
           {!petitions.length && <p>No petitions are available. You can enter this recovery manually.</p>}
         </section>}
+        {clientFailure && <p className="muted">{clientFailure}</p>}
         <Notice kind="error" message={petitionError} onDismiss={() => setPetitionError('')} />
         {value.linkedCaseId && <p className="recovery-linked">Linked to a petition <button type="button" onClick={() => patch({ linkedCaseId: null })}>Remove link</button></p>}
         <label>Saved client<select value={names.includes(value.clientName) ? value.clientName : ''} onChange={e => patch({ clientName: e.target.value })}><option value="">Enter a new client below</option>{names.map(name => <option key={name}>{name}</option>)}</select></label>
@@ -158,6 +161,6 @@ export function RecoveryFormDialog({ owner, rows, record, mode = 'recovery', def
         </button>
         <button className="primary" disabled={busy || (statusOnly && value.status === record.status)}>{busy ? 'Saving…' : saveLabel}</button>
       </div>
-    </form>
+    </form>}
   </Dialog>;
 }

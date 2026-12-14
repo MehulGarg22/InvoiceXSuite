@@ -5,7 +5,7 @@ import {RegisterSelection} from '../registers/RegisterSelection';
 import {NyayDeskMark} from '../invoices/NyayDeskMark';
 import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
-import { ContentLoading } from '../invoices/ContentLoading';
+import { PageLoading, RefreshLoading } from '../invoices/ContentLoading';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banknote, Download, ListPlus, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Trash2, Workflow } from 'lucide-react';
@@ -30,7 +30,7 @@ function Register({ owner }: { owner: string }) {
   const [inspecting,setInspecting] = useState<RecoveryRecord>();
   const [selecting,setSelecting] = useState(false), [selected,setSelected] = useState<Set<string>>(new Set());
   const toggleSelection = (id:string) => setSelected(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});
-  const [rows, setRows] = useState<RecoveryRecord[]>([]), [loading, setLoading] = useState(true), [failure, setFailure] = useState('');
+  const [rows, setRows] = useState<RecoveryRecord[]>([]), [loading, setLoading] = useState(true), [initialLoad, setInitialLoad] = useState(true), [failure, setFailure] = useState('');
   const feeConfirmationDescription = useId();
   const [confirmFees, setConfirmFees] = useState(false);
   const [filters, setFilters] = useState<RecoveryFilters>(emptyFilters), [includeFees, setIncludeFees] = useState(false), [reportDate, setReportDate] = useState(() => new Date());
@@ -41,7 +41,7 @@ function Register({ owner }: { owner: string }) {
   useEffect(() => { if (!more && pending.current) { const work = pending.current; pending.current = null; try { work(); } catch (e) { setFailure(errorText(e)); } } }, [more]);
   function choose(work: () => void) { if (more) { pending.current = work; setMore(false); } else { try { work(); } catch (e) { setFailure(errorText(e)); } } }
   async function load() { setLoading(true); setFailure(''); try { const result = await recoveryApi.list(); if (alive.current) setRows(result); } catch (e) { if (alive.current) setFailure(errorText(e)); } finally { if (alive.current) setLoading(false); } }
-  useEffect(() => { let active = true; recoveryApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; recoveryApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) { setLoading(false); setInitialLoad(false); } }); return () => { active = false; }; }, []);
   const patch = (value: Partial<RecoveryFilters>) => setFilters(f => ({ ...f, ...value })), shown = filterRecoveries(rows, filters, definitions);
   const numbers = numberByClient(shown);
   const printRows = selectedForPrint(shown, selecting, selected), hasSelection = selecting && shown.some(row=>selected.has(row.id));
@@ -68,6 +68,8 @@ function Register({ owner }: { owner: string }) {
   const secondary = <><button disabled={loading} onClick={() => choose(() => { void load(); })}><RefreshCw size={17} />Refresh</button><button onClick={() => choose(() => setBackup(true))}>Recovery backups</button>
     <button onClick={() => choose(() => setManageFields(true))}><ListPlus size={17} aria-hidden="true" />Manage custom fields</button>
     <button disabled={loading || !shown.length} onClick={() => choose(() => downloadBlob(new Blob([csvFor(shown, includeFees)], { type: 'text/csv;charset=utf-8' }), 'msme-recovery-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button></>;
+  if (initialLoad) return <PageLoading kind="recoveries" />;
+
   return <main className="page recovery-register" id="main" tabIndex={-1} ref={sectionRef} data-include-fees={includeFees}>
     <div className="heading recovery-toolbar"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>MSME Recovery</span></h1></div><div className="actions recovery-toolbar-actions">
       <div className="recovery-desktop-actions">{secondary}</div>
@@ -92,11 +94,10 @@ function Register({ owner }: { owner: string }) {
         <label>Sort<select value={filters.sort} onChange={e => patch({ sort: e.target.value })}><option value="serial">S. No.</option><option value="client">Client</option><option value="remaining">Highest Remaining Due</option><option value="updated">Recently Updated</option></select></label>
         <label className="check"><input type="checkbox" checked={filters.priority} onChange={e => patch({ priority: e.target.checked })} />Priority Only</label></div>
       <label className="check recovery-print-choice"><input type="checkbox" checked={includeFees} onChange={e => { if (e.target.checked) setConfirmFees(true); else setIncludeFees(false); }} />Include 10% Advocate Fee &amp; Balance in Print / CSV</label><p className="muted">Off creates a client copy. On also includes the fee percentage, advocate fee, part payment and fee balance. Your payment history stays unchanged.</p>
-      <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="recoveries" compact /> : <p role="status">{!filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p>}<button onClick={() => setFilters(emptyFilters)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
+      <div className="actions">{loading ? <RefreshLoading kind="recoveries" /> : <p role="status">{!filters.client ? 'Choose a client to view recoveries.' : shown.length + ' of ' + rows.length + ' parties'}</p>}<button onClick={() => setFilters(emptyFilters)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
     </section>
-    {loading && rows.length === 0 && <ContentLoading kind="recoveries" />}
-    {!loading && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p></div>}
-    {!loading && !!filters.client && !shown.length && <div className="panel empty recovery-empty"><h2>No matching recoveries</h2><p>Try another search or add a new recovery. Payments can be entered even without a linked petition.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
+    {!loading && !failure && !filters.client && <div className="panel empty recovery-empty"><Banknote size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to view every recovery.</p></div>}
+    {!loading && !failure && !!filters.client && !shown.length && <div className="panel empty recovery-empty"><h2>No matching recoveries</h2><p>Try another search or add a new recovery. Payments can be entered even without a linked petition.</p><button onClick={() => setEditing({})}>New recovery</button></div>}
     {!!shown.length && <>
     <section className="panel recovery-register-selection" aria-label="Recovery register PDF selection">
       <RegisterSelection kind="recoveries" rows={shown} selecting={selecting} selected={selected} changeMode={setSelecting} changeSelection={setSelected}/>

@@ -13,7 +13,8 @@ jest.mock('./BackupDialog', () => ({ BackupDialog: () => null }));
 function record(id: string, company: string, date: string | null, archived = false): Invoice {
   const draft = newDraft();
   draft.name = id;
-  draft.snapshot.issuer.businessName = company;
+  draft.snapshot.issuer.businessName = 'Example Issuer';
+  draft.snapshot.recipient.organization = company;
   draft.snapshot.metadata.issueDate = date;
   return invoiceSchema.parse({ ...draft, id, archived, version: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
 }
@@ -33,7 +34,7 @@ async function open() {
 }
 test('filters companies, typed bill dates and inclusive date ranges across all statuses', async () => {
   await open();
-  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'alpha' } });
+  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'alpha company' } });
   expect(screen.queryByRole('listitem', { name: 'late' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Bill date from'), { target: { value: '2026-11-27' } });
   fireEvent.change(screen.getByLabelText('Bill date to'), { target: { value: '2026-11-27' } });
@@ -84,8 +85,8 @@ test('company sorting uses document titles when company fields are empty', async
   await screen.findByRole('listitem', { name: 'Zulu Company' });
   fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'company' } });
   expect(screen.getAllByRole('listitem').map(node => node.getAttribute('aria-label'))).toEqual(['Alpha Company', 'Zulu Company']);
-  fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'zulu' } });
-  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  const company = within(screen.getByRole('combobox', { name: 'Company' }));
+  expect(company.getAllByRole('option').map(option => option.textContent)).toEqual(['All companies']);
 });
 
 test('bill overview keeps archived records and existing status URLs intact', async () => {
@@ -162,6 +163,7 @@ test('shows a preparation card while bills load and replaces it with saved resul
   (invoices.list as jest.Mock).mockImplementationOnce(() => new Promise<Invoice[]>(resolve => { finish = resolve; }));
   render(<MemoryRouter><Dashboard /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Preparing your bills' })).toBeTruthy();
+  expect(screen.queryByLabelText('Search bills')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'No matching documents' })).toBeNull();
   await act(async () => { finish(rows); });
   await screen.findByRole('listitem', { name: 'early' });
@@ -206,4 +208,60 @@ test('shows a distinct contact separately from the client organization', async (
   render(<MemoryRouter><Dashboard /></MemoryRouter>);
   const card = await screen.findByRole('listitem', { name: 'company-contact' });
   expect(within(card).getByText('Contact: Example Contact')).toBeTruthy();
+});
+
+test('company overview uses recorded statuses, exact amounts, and separate currency totals', async () => {
+  function priced(id: string, company: string, status: Invoice['snapshot']['metadata']['status'],
+    total: string | null, currency = 'INR', archived = false) {
+    const bill = record(id, company, '2026-11-01', archived);
+    return { ...bill, snapshot: { ...bill.snapshot, total, metadata: { ...bill.snapshot.metadata, status, currency } } };
+  }
+  (invoices.list as jest.Mock).mockResolvedValue([
+    priced('early', 'Alpha Company', 'issued', '48000.05'),
+    priced('second', ' alpha  company ', 'issued', '200.02'),
+    priced('foreign', 'Alpha Company', 'issued', '11.00', 'USD'),
+    priced('pending-total', 'Alpha Company', 'issued', null),
+    priced('paid', 'Alpha Company', 'paid', '1000.03'),
+    priced('archived', 'Alpha Company', 'paid', '10000', 'INR', true),
+    priced('draft', 'Alpha Company', 'draft', '10000'),
+    priced('void', 'Alpha Company', 'void', '10000'),
+    priced('other', 'Alpha Company India', 'paid', '40000'),
+  ]);
+  await open();
+  const overview = within(screen.getByRole('region', { name: 'Document overview' }));
+  const company = screen.getByRole('combobox', { name: 'Company' });
+  expect(within(company).getAllByRole('option').map(option => option.textContent))
+    .toEqual(['All companies', 'Alpha Company', 'Alpha Company India']);
+  fireEvent.change(company, { target: { value: 'alpha company' } });
+  expect(screen.queryByRole('listitem', { name: 'other' })).toBeNull();
+  expect(overview.getByText('INR 48,200.07')).toBeTruthy();
+  expect(overview.getByText('USD 11.00')).toBeTruthy();
+  expect(overview.getByText('INR 1,000.03')).toBeTruthy();
+  expect(overview.getByText('1 without a total')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Paid' }));
+  expect(overview.getByText('INR 48,200.07')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Bill date from'), { target: { value: '2026-11-02' } });
+  expect(overview.queryByText('INR 48,200.07')).toBeNull();
+});
+
+test('keeps Open and Print PDF visible and groups secondary actions under Other options', async () => {
+  await open();
+  const card = within(screen.getByRole('listitem', { name: 'early' }));
+  expect(card.getAllByRole('button').map(button => button.textContent)).toEqual([
+    'Change status', 'New bill for client', 'Move to Trash', 'Other options',
+  ]);
+  expect(card.getByRole('link', { name: 'early' }).getAttribute('href')).toBe('/invoices/early');
+  expect(card.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/invoices/early');
+  expect(card.getByRole('link', { name: 'Print PDF' }).getAttribute('href')).toBe('/invoices/early?dialog=export');
+  fireEvent.click(card.getByRole('button', { name: 'Other options for early' }));
+  const menu = within(screen.getByRole('dialog', { name: 'Other options' }));
+  expect(menu.queryByRole('link', { name: 'Open' })).toBeNull();
+  expect(menu.queryByRole('link', { name: 'Print PDF' })).toBeNull();
+  expect(menu.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/invoices/early?dialog=history');
+  expect(menu.getByRole('button', { name: 'Duplicate' })).toBeTruthy();
+  (invoices.update as jest.Mock).mockResolvedValueOnce({ ...rows[0], archived: true });
+  fireEvent.click(menu.getByRole('button', { name: 'Archive' }));
+  await waitFor(() => expect(screen.queryByRole('listitem', { name: 'early' })).toBeNull());
+  expect(invoices.update).toHaveBeenCalledWith('early', 1, expect.objectContaining({ archived: true }));
+  expect(screen.queryByRole('dialog', { name: 'Other options' })).toBeNull();
 });

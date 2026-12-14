@@ -1,20 +1,63 @@
-import {NyayDeskMark} from './NyayDeskMark';
-import {ModernSkeleton} from '../ModernSkeleton';
-import { Banknote, FileText, FileBarChart2 } from 'lucide-react';
+import { ModernSkeleton } from '../ModernSkeleton';
 
-const content = {
-  reports: { title: 'Preparing your client report', detail: 'Getting your report records ready.', refresh: 'Getting report records ready', Icon: FileBarChart2 },
-  bills: { title: 'Preparing your bills', detail: 'Your saved bills and invoices will appear here.', refresh: 'Updating your bills', Icon: FileText },
-  document: { title: 'Preparing your document', detail: 'Getting your details and preview ready.', refresh: 'Updating your document', Icon: FileText },
-  petitions: { title: 'Preparing your petition register', detail: 'Getting your clients and case details ready.', refresh: 'Updating your petition register', Icon: NyayDeskMark },
-  recoveries: { title: 'Preparing your recovery register', detail: 'Getting your payments and balances ready.', refresh: 'Updating your recovery register', Icon: Banknote },
+const titles = {
+  reports: 'Preparing your client report',
+  bills: 'Preparing your bills',
+  document: 'Preparing your document',
+  petitions: 'Preparing your petition register',
+  recoveries: 'Preparing your recovery register',
 };
 
-export function ContentLoading({ kind, compact = false }: { kind: keyof typeof content; compact?: boolean }) {
-  const { title, detail, refresh, Icon } = content[kind];
-  if (compact) return <div className="content-loading-inline" role="status" aria-live="polite"><span className="content-loading-spinner" aria-hidden="true" /><span>{refresh}</span></div>;
-  return <div className="content-loading" role="status" aria-live="polite" aria-atomic="true">
-    <div className="content-loading-heading"><span className="content-loading-icon" aria-hidden="true"><Icon size={23} /></span><div><h2>{title}</h2><p>{detail}</p></div><span className="content-loading-spinner" aria-hidden="true" /></div>
-    <ModernSkeleton />
+const refreshLabels = {
+  bills: 'Updating your bills',
+  petitions: 'Updating your petition register',
+  recoveries: 'Updating your recovery register',
+};
+
+export function RefreshLoading({ kind }: { kind: keyof typeof refreshLabels }) {
+  return <div className="content-loading-inline" role="status">
+    <span className="content-loading-spinner" aria-hidden="true" /><span>{refreshLabels[kind]}</span>
   </div>;
+}
+
+export type PageKind = keyof typeof titles;
+
+export function SectionLoading({ label, rows = 4 }: { label: string; rows?: number }) {
+  return <div className="section-skeleton">
+    <p role="status">{label}</p>
+    <ModernSkeleton rows={rows} />
+  </div>;
+}
+
+function Placeholders({ count, className = '' }: { count: number; className?: string }) {
+  return <div className={className}>{Array.from({ length: count }, (_, index) =>
+    <span className="page-skeleton-block" key={index} />)}</div>;
+}
+
+export function LoadingRegions({ kind }: { kind: PageKind }) {
+  const split = kind === 'document' || kind === 'reports';
+  return <div className="page-skeleton-regions" data-layout={kind} aria-hidden="true">
+    <Placeholders count={3} className="page-skeleton-heading" />
+    {kind === 'bills' && <Placeholders count={4} className="page-skeleton-overview" />}
+    {split ? <div className="page-skeleton-split">
+      <div className="page-skeleton-panel"><Placeholders count={6} className="page-skeleton-fields" /></div>
+      <div className="page-skeleton-panel page-skeleton-preview">
+        <Placeholders count={4} className="page-skeleton-paper" />
+      </div>
+    </div> : <>
+      <div className="page-skeleton-panel page-skeleton-filters">
+        <Placeholders count={1} /><Placeholders count={4} className="page-skeleton-fields" />
+      </div>
+      <div className="page-skeleton-panel page-skeleton-register">
+        <Placeholders count={5} className="page-skeleton-records" />
+      </div>
+    </>}
+  </div>;
+}
+
+export function PageLoading({ kind }: { kind: PageKind }) {
+  return <main className="page page-skeleton" id="main" tabIndex={-1}>
+    <div className="sr-only" role="status"><h2>{titles[kind]}</h2></div>
+    <LoadingRegions kind={kind} />
+  </main>;
 }

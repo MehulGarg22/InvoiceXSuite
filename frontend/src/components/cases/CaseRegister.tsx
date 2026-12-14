@@ -5,7 +5,7 @@ import { RegisterSelection } from '../registers/RegisterSelection';
 import { NyayDeskMark } from '../invoices/NyayDeskMark';
 import { RegisterPrintDialog } from '../registers/RegisterPrintDialog';
 import { Link } from 'react-router-dom';
-import { ContentLoading } from '../invoices/ContentLoading';
+import { PageLoading, RefreshLoading } from '../invoices/ContentLoading';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CalendarPlus, Download, ListPlus, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Workflow, Trash2 } from 'lucide-react';
@@ -34,7 +34,7 @@ function Register({ owner }: { owner: string }) {
   const [inspecting, setInspecting] = useState<CaseRecord>();
   const [selecting, setSelecting] = useState(false), [selected, setSelected] = useState<Set<string>>(new Set());
   function toggleSelection(id: string) { setSelected(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
-  const [rows, setRows] = useState<CaseRecord[]>([]), [loading, setLoading] = useState(true), [failure, setFailure] = useState('');
+  const [rows, setRows] = useState<CaseRecord[]>([]), [loading, setLoading] = useState(true), [initialLoad, setInitialLoad] = useState(true), [failure, setFailure] = useState('');
   const [notice, setNotice] = useTimedMessage(), [filters, setFilters] = useState(empty);
   const [editing, setEditing] = useState<{ row?: CaseRecord; mode?: CaseEditMode }>(), [deleting, setDeleting] = useState<CaseRecord>(), [backup, setBackup] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -57,7 +57,7 @@ function Register({ owner }: { owner: string }) {
     else { try { action(); } catch (error) { setFailure(errorText(error)); } }
   }
   async function load() { setLoading(true); setFailure(''); try { setRows(await caseApi.list()); } catch (e) { setFailure(errorText(e)); } finally { setLoading(false); } }
-  useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [owner]);
+  useEffect(() => { let active = true; setRows([]); setLoading(true); caseApi.list().then(value => { if (active) setRows(value); }).catch(e => { if (active) setFailure(errorText(e)); }).finally(() => { if (active) { setLoading(false); setInitialLoad(false); } }); return () => { active = false; }; }, [owner]);
   const shown = filterCases(rows, filters, definitions), patch = (value: Partial<CaseFilters>) => setFilters(f => ({ ...f, ...value }));
   const numbers = numberByClient(shown);
   const printRows = selectedForPrint(shown, selecting, selected), hasSelection = selecting && shown.some(row => selected.has(row.id));
@@ -85,6 +85,8 @@ function Register({ owner }: { owner: string }) {
     <button onClick={() => chooseAction(() => setBackup(true))}>Petition backups</button>
     <button disabled={loading || !shown.length} onClick={() => chooseAction(() => downloadBlob(new Blob([csvFor(shown)], { type: 'text/csv;charset=utf-8' }), 'msmepetitions-register.csv'))}><Download size={17} />Download spreadsheet (CSV)</button>
   </>;
+  if (initialLoad) return <PageLoading kind="petitions" />;
+
   return <main className="page case-register" id="main" tabIndex={-1} ref={sectionRef}>
     <div className="heading case-toolbar"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true" /><span>MSME Petitions</span></h1></div>
       <div className="actions case-toolbar-actions">
@@ -116,11 +118,10 @@ function Register({ owner }: { owner: string }) {
         return <label key={key}>{key === 'client' ? 'Client' : key[0].toUpperCase() + key.slice(1)}<select value={filters[key]} onChange={e => patch({ [key]: e.target.value })}><option value="">{key === 'client' ? 'Select a client...' : 'All'}</option>{key === 'client' && <option value={allClients}>All Clients</option>}{values.map(value => <option key={value}>{value}</option>)}</select></label>;
       })}<label>Sort<select value={filters.sort} onChange={e => patch({ sort: e.target.value })}><option value="serial">S. No.</option><option value="client">Client</option><option value="updated">Recently updated</option></select></label>
         <label className="check"><input type="checkbox" checked={filters.priority} onChange={e => patch({ priority: e.target.checked })} />Priority only</label></div>
-      <div className="actions">{loading ? rows.length > 0 && <ContentLoading kind="petitions" compact /> : <p role="status">{!filters.client ? 'Select a client to view petitions.' : shown.length + ' of ' + rows.length + ' cases'}</p>}<button onClick={() => setFilters(empty)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
+      <div className="actions">{loading ? <RefreshLoading kind="petitions" /> : <p role="status">{!filters.client ? 'Select a client to view petitions.' : shown.length + ' of ' + rows.length + ' cases'}</p>}<button onClick={() => setFilters(empty)}>Clear filters</button>{filters.client && filters.client !== allClients && <Link className="report-shortcut" to={'/reports?client=' + encodeURIComponent(filters.client)}>Monthly Client PDF</Link>}</div>
     </section>
-    {loading && rows.length === 0 && <ContentLoading kind="petitions" />}
-    {!loading && !filters.client && <div className="panel empty case-client-prompt"><NyayDeskMark size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
-    {!loading && Boolean(filters.client) && !shown.length && <div className="panel empty"><NyayDeskMark size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Petition backups to bring back saved cases. If you used filters, try Clear filters.</p></div>}
+    {!loading && !failure && !filters.client && <div className="panel empty case-client-prompt"><NyayDeskMark size={30} aria-hidden="true" /><h2>Choose a client</h2><p>Select a client above, or choose All Clients to see every petition.</p></div>}
+    {!loading && !failure && Boolean(filters.client) && !shown.length && <div className="panel empty"><NyayDeskMark size={30} /><h2>No matching petitions</h2><p>Use New petition to add a case, or Petition backups to bring back saved cases. If you used filters, try Clear filters.</p></div>}
     {shown.length > 0 && <>
       <section className="panel case-register-selection" aria-label="Petition register PDF selection">
         <RegisterSelection kind="petitions" rows={shown} selecting={selecting} selected={selected} changeMode={setSelecting} changeSelection={setSelected} />

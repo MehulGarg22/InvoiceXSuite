@@ -24,6 +24,7 @@ const base=process.argv.find(arg=>arg.startsWith('--base='))?.slice(7)||'http://
 if(!/^http:\/\/localhost:300[01]$/.test(base))throw Error('Use an isolated localhost development server.');
 async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},25000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
 let previewTheme='system';
+let gatedRequest;
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
@@ -41,6 +42,7 @@ await context.route('**/*',async route=>{
  const headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS'};
  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
  const resource=url.pathname.includes('/api/')?url.pathname.slice(url.pathname.indexOf('/api/')):url.pathname.replace(/^\/prod/,'');
+ if (gatedRequest?.path===resource) await gatedRequest.ready;
  const page=items=>({items,cursor:null});
  let data;
  if(resource==='/api/session')data={owner:'synthetic-user'};
@@ -355,8 +357,20 @@ if (process.argv.includes('--bill-cards')) {
   await page.goto(base+'/dashboard',{waitUntil:'networkidle'});
   const card=page.locator('.document-card').first();
   await card.getByText('INR 48,200.00',{exact:true}).waitFor();
+  const company=page.getByRole('combobox',{name:/^Company/});
+  await company.selectOption({label:petition.clientName});
+  const summary=page.getByRole('region',{name:'Document overview'});
+  const summaryFailures=await summary.evaluate(el=>[...el.querySelectorAll('button')].some(control=>
+    control.getBoundingClientRect().height<44 || control.scrollWidth>control.clientWidth+1));
+  if(summaryFailures) throw Error('Bill overview is undersized or clipped '+width);
+  await summary.getByText('Unpaid',{exact:true}).waitFor();
+  await summary.getByText('Paid',{exact:true}).waitFor();
   for (const view of ['Grid','List']) {
-   await page.getByRole('button',{name:view+' view',exact:true}).click();
+   const layoutButton=page.getByRole('button',{name:view+' view',exact:true});
+   if (await layoutButton.getAttribute('aria-pressed')!=='true') {
+    await layoutButton.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await layoutButton.click();
+   }
    await page.locator('.document-cards.'+view.toLowerCase()).waitFor();
    await assertFits(view+' bill card '+width);
    const failures=await card.evaluate(el=>{
@@ -367,15 +381,80 @@ if (process.argv.includes('--bill-cards')) {
     }).map(control=>control.textContent.trim());
    });
    if(failures.length) throw Error(view+' bill card '+width+' has undersized or clipped actions: '+failures.join(', '));
+   const openLink=card.getByRole('link',{name:'Open',exact:true});
+   await openLink.hover();
+   const accentHover=await openLink.evaluate(link=>{
+    const probe=document.createElement('span');
+    probe.style.cssText='position:absolute;visibility:hidden;background:var(--accent-hover);color:var(--on-accent)';
+    link.append(probe);
+    const expected=getComputedStyle(probe), actual=getComputedStyle(link);
+    const matches=actual.backgroundColor===expected.backgroundColor&&actual.color===expected.color;
+    probe.remove();
+    return matches;
+   });
+   if(!accentHover) throw Error('Open loses its themed hover colors in '+view+' view at '+width);
+   await card.getByRole('link',{name:'Print PDF',exact:true}).waitFor();
    if ((width===320||width===1440) && view==='Grid') {
     await card.scrollIntoViewIfNeeded();
     await screenshot('bill-card-'+width);
+    await card.getByRole('button',{name:/^Other options for /}).click();
+    const other=page.getByRole('dialog',{name:'Other options',exact:true});
+    await other.getByRole('link',{name:'History',exact:true}).waitFor();
+    await other.getByRole('button',{name:'Duplicate',exact:true}).waitFor();
+    await assertFits('Other bill options '+width);
+    await closeDialog();
     await card.getByRole('button',{name:/^Move to Trash:/}).click();
     await page.getByRole('alertdialog',{name:'Move bill to Trash'}).waitFor();
     await closeDialog();
    }
   }
   console.log('Bill card and list views passed '+width+'x'+height+' '+theme);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ return;
+}
+if (process.argv.includes('--loading-pages')) {
+ const targets = [
+  ['/dashboard','bills','/api/invoices','main.dashboard'],
+  ['/cases','petitions','/api/msmepetitions/cases','main.case-register'],
+  ['/recoveries','recoveries','/api/msmepetitions/recoveries','main.recovery-register'],
+  ['/reports','reports','/api/presets','main.client-reports'],
+  ['/invoices/synthetic-bill','document','/api/assets','main.editor'],
+ ];
+ function hold(path) {
+  let release;
+  const ready = new Promise(resolve => { release = resolve; });
+  gatedRequest = { path, ready };
+  return () => { gatedRequest = undefined; release(); };
+ }
+ const viewports = [[320,852,'light'],[768,1024,'system'],[844,390,'dark'],[1440,900,'light']];
+ for (const [width,height,theme] of viewports) {
+  previewTheme=theme;
+  await page.setViewportSize({width,height});
+  if(width===320) {
+   const release = hold('/api/session');
+   try {
+    await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded',timeout:60000});
+    await page.locator('.loading-workspace').waitFor({timeout:60000});
+    await assertFits('Workspace startup '+width);
+   } finally { release(); }
+   await page.locator('main.dashboard').waitFor({timeout:60000});
+  }
+  for (const [route,kind,request,loaded] of targets) {
+   const release = hold(request);
+   try {
+    await page.goto(base+route,{waitUntil:'domcontentloaded',timeout:60000});
+    const skeleton=page.locator('.page-skeleton');
+    await skeleton.locator('[data-layout="'+kind+'"]').waitFor({timeout:60000});
+    await assertFits('Loading '+route+' '+width);
+    const fits=await skeleton.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && !el.querySelector('button,input,select'));
+    if(!fits || await page.locator(loaded).count()) throw Error('Interactive or overflowing loading UI '+route+' '+width);
+    if(width===320||width===1440)await screenshot('loading-'+kind+'-'+width);
+   } finally { release(); }
+   await page.locator(loaded).waitFor({timeout:60000});
+   if(await page.locator('.page-skeleton').count())throw Error('Loading skeleton did not clear '+route);
+  }
+  console.log('All five page skeletons passed '+width+'x'+height+' '+theme);
  }
  if(errors.length)throw Error(errors.join(' | '));
  return;

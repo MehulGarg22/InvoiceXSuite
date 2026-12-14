@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PdfViewer } from '../invoices/preview';
-import { ContentLoading } from '../invoices/ContentLoading';
+import { SectionLoading } from '../invoices/ContentLoading';
 import { Notice } from '../invoices/Controls';
 import { renderClientReport, type ReportPageSize } from './ClientReportPdf';
 import { statementFilename, type Dossier } from './dossier';
@@ -25,7 +25,7 @@ export function ReportFilePreview({dossier,size,logo}:{dossier:Dossier;size:Repo
   return <div className="report-file-preview">
     <p className="report-file-name"><strong>PDF file</strong><span>{statementFilename(dossier)}</span></p>
     {current?.failure?<div className="stack report-file-loading"><Notice kind="error" message={current.failure}/><button type="button" onClick={()=>setRetry(v=>v+1)}>Retry PDF preview</button></div>
-      :current?.blob?<PdfViewer blob={current.blob}/>:<div className="report-file-loading"><ContentLoading kind="reports" compact/></div>}
+      :current?.blob?<PdfViewer blob={current.blob}/>:<div className="report-file-loading"><SectionLoading label="Preparing the report PDF…" /></div>}
     <p className="muted report-help">This file uses the same report details and page size as your download. Use the page arrows and zoom controls to review it.</p>
   </div>;
 }

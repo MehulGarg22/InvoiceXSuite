@@ -100,6 +100,8 @@ export function useSavedClients(owner: string, bills?: Invoice[], fetchBills = f
   const [local, setLocal] = useState(() => ({ owner, ...readDirectory(owner) }));
   const [remote, setRemote] = useState<{ owner: string; rows: Invoice[] }>({ owner, rows: [] });
   const [failure, setFailure] = useState('');
+  const [settledOwner, setSettledOwner] = useState('');
+  const shouldFetch = Boolean(owner && fetchBills && typeof invoices?.list === 'function');
   useEffect(() => {
     const refresh = () => setLocal({ owner, ...readDirectory(owner) });
     const changed = (event: Event) => { if (event instanceof CustomEvent && event.detail === owner) refresh(); };
@@ -108,13 +110,13 @@ export function useSavedClients(owner: string, bills?: Invoice[], fetchBills = f
     return () => { window.removeEventListener(eventName, changed); window.removeEventListener('storage', stored); };
   }, [owner]);
   useEffect(() => {
-    if (!owner || !fetchBills || typeof invoices?.list !== 'function') return;
-    let active = true; setFailure('');
+    if (!shouldFetch) return;
+    let active = true; setFailure(''); setSettledOwner('');
     invoices.list().then(rows => { if (active) setRemote({ owner, rows }); }).catch(() => {
       if (active) setFailure('Clients from existing bills could not be loaded. Locally saved clients are still available.');
-    });
+    }).finally(() => { if (active) setSettledOwner(owner); });
     return () => { active = false; };
-  }, [owner, fetchBills]);
+  }, [owner, shouldFetch]);
   const records = bills ?? (remote.owner === owner ? remote.rows : []);
-  return { clients: mergeClients(records, local.owner === owner ? local.rows : [], local.owner === owner ? local.deletedKeys : readDeletedClientKeys(owner)), failure };
+  return { clients: mergeClients(records, local.owner === owner ? local.rows : [], local.owner === owner ? local.deletedKeys : readDeletedClientKeys(owner)), failure, loading: shouldFetch && settledOwner !== owner };
 }

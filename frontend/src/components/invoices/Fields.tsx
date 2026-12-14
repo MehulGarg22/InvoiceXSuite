@@ -1,5 +1,5 @@
 import { DeleteSavedImage } from './DeleteSavedImage';
-import { clientName, saveClient, useSavedClients } from './clientDirectory';
+import { clientName, saveClient, type SavedClient } from './clientDirectory';
 import { Notice } from './Controls';
 import { useTimedMessage } from './useTimedMessage';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
@@ -16,7 +16,7 @@ import { amountToWords, decimalAmount, lineAmount, totals } from '../../models/a
 import { templateNames } from './Workspace';
 
 export const kinds: AssetKind[] = ['logo', 'signature', 'stamp'];
-type Props = { owner?: string; value: Snapshot; change: (value: Snapshot) => void; catalogue: Asset[];
+type Props = { owner?: string; clients?: SavedClient[]; clientFailure?: string; value: Snapshot; change: (value: Snapshot) => void; catalogue: Asset[];
   upload: (file: File, kind: AssetKind) => void; removed?: (id: string) => void; busy: boolean; tab: 'content' | 'design' | 'columns' | 'branding'; images: BrandingImages };
 
 export function changeBranding(s: Snapshot, kind: AssetKind, value: string | null): Snapshot {
@@ -24,9 +24,8 @@ export function changeBranding(s: Snapshot, kind: AssetKind, value: string | nul
   return { ...s, [key]: value, issuer: { ...s.issuer, [key]: value } };
 }
 
-export function Fields({ value: s, change, catalogue, upload, busy, tab, images, removed, owner = '' }: Props) {
+export function Fields({ value: s, change, catalogue, upload, busy, tab, images, removed, owner = '', clients = [], clientFailure }: Props) {
   const meta = s.metadata;
-  const { clients, failure: clientFailure } = useSavedClients(owner, undefined, tab === 'content');
   const [selectedClient, setSelectedClient] = useState('');
   const [clientNotice, setClientNotice] = useTimedMessage();
   const [clientError, setClientError] = useTimedMessage();

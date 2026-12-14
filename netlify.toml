@@ -8,6 +8,9 @@
 [build.environment]
   NODE_VERSION = "22"
 
+[context.production.environment]
+  REACT_APP_PROFILE_ENABLED = "true"
+
 # Serve bookmarked BrowserRouter paths through the application.
 [[redirects]]
   from = "/*"

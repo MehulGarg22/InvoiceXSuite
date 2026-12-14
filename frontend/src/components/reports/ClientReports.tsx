@@ -10,7 +10,7 @@ import { companyKey } from '../invoices/clientDirectory';
 import { loadDefaultProfile } from '../invoices/defaultProfile';
 import { useWorkspace } from '../invoices/Workspace';
 import { Notice, Tabs } from '../invoices/Controls';
-import { ContentLoading } from '../invoices/ContentLoading';
+import { PageLoading } from '../invoices/ContentLoading';
 import { renderClientReport, type ReportPageSize } from './ClientReportPdf';
 import { buildDossier, clientChoices, displayDate, displayMoney, localDay, monthLabel, safeChamber, statementFilename, type Dossier, type ReportOptions, type ReportSources } from './dossier';
 
@@ -23,6 +23,7 @@ function Reports({owner}:{owner:string}) {
   const [options,setOptions]=useState<ReportOptions>({petitions:true,recoveries:true,bills:true,drafts:false});
   const [month,setMonth]=useState(()=>localDay().slice(0,7)),[label,setLabel]=useState(''),[size,setSize]=useState<ReportPageSize>('A4');
   const [chamber,setChamber]=useState(safeChamber()),[logo,setLogo]=useState<string>(),[letterheadNotice,setLetterheadNotice]=useState('');
+  const [letterheadLoading,setLetterheadLoading]=useState(true);
   const [previewMode,setPreviewMode]=useState<'details'|'file'>('details');
   const [busy,setBusy]=useState(false),[failure,setFailure]=useState(''),[notice,setNotice]=useState('');
   const [params,setParams]=useSearchParams(),alive=useRef(true);
@@ -47,11 +48,12 @@ function Reports({owner}:{owner:string}) {
         const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Unreadable logo'));reader.readAsDataURL(blob);});
         if(active)setLogo(data);
       }catch{if(active)setLetterheadNotice('Your logo could not be loaded. The PDF will use your text letterhead.');}
-    }).catch(()=>{if(active)setLetterheadNotice('Your default profile could not be loaded. The PDF will use the NyayDesk heading.');});
+    }).catch(()=>{if(active)setLetterheadNotice('Your default profile could not be loaded. The PDF will use the NyayDesk heading.');})
+      .finally(()=>{if(active)setLetterheadLoading(false);});
     return()=>{active=false;};
   },[owner]);
   const choices=useMemo(()=>clientChoices(sources),[sources]),selected=companyKey(params.get('client')||'');
-  const loading=Object.values(states).some(state=>state==='loading');
+  const loading=letterheadLoading || Object.values(states).some(state=>state==='loading');
   const failed=(Object.keys(states) as (keyof ReportSources)[]).filter(key=>states[key]==='failed');
   const blocked=(Object.keys(states) as (keyof ReportSources)[]).some(key=>options[key]&&states[key]!=='ready');
   const anySection=options.petitions||options.recoveries||options.bills;
@@ -60,10 +62,12 @@ function Reports({owner}:{owner:string}) {
     try{return buildDossier({client:selected,month,periodLabel:label,options,sources,chamber});}catch{return undefined;}
   },[selected,month,label,options,sources,chamber,anySection]);
   function choose(value:string){const next=new URLSearchParams(params);if(value)next.set('client',choices.find(c=>c.value===value)?.label||value);else next.delete('client');setParams(next,{replace:true});setFailure('');setNotice('');}
+  if (loading) return <PageLoading kind="reports" />;
+
   return <main id="main" tabIndex={-1} className="page client-reports">
     <div className="heading"><div><h1 className="feature-title"><NyayDeskMark size={22} aria-hidden="true"/><span>Client Reports</span></h1></div></div>
     <Notice kind="error" message={failure} onDismiss={()=>setFailure('')}/><Notice message={notice} onDismiss={()=>setNotice('')}/>
-    {!!failed.length&&<div className="report-source-warning" role="alert"><div><strong>Some records could not be loaded</strong><p>{failed.map(key=>names[key]).join(', ')}: retry, or turn off the matching section before downloading. A selected section must load successfully.</p></div><button type="button" disabled={busy||loading} onClick={()=>setVersion(v=>v+1)}>Retry loading records</button></div>}
+    {!!failed.length&&<div className="report-source-warning" role="alert"><div><strong>Some records could not be loaded</strong><p>{failed.map(key=>names[key]).join(', ')}: retry, or turn off the matching section before downloading. A selected section must load successfully.</p></div><button type="button" disabled={busy} onClick={()=>setVersion(v=>v+1)}>Retry loading records</button></div>}
     {letterheadNotice&&<Notice message={letterheadNotice}/>}
     <fieldset className="report-controls" disabled={busy}>
       <legend className="report-sr-only">Prepare a client report</legend>
@@ -74,8 +78,8 @@ function Reports({owner}:{owner:string}) {
           <label>Statement month<input type="month" value={month} onChange={e=>setMonth(e.target.value)} required/></label>
           <details className="report-label-options"><summary>Change the period label</summary><label>Statement period label (optional)<input maxLength={150} value={label} placeholder={/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)?monthLabel(month):'Choose a month'} onChange={e=>setLabel(e.target.value)}/></label></details>
         </div><p className="muted report-help">Includes earlier records and payments through the end of this month, plus undated entries. Statuses reflect the latest saved details.</p>
-        {!loading&&!choices.length&&<p>No client records were found. Add a bill, petition or recovery for your client, then return here.</p>}
-        {!loading&&selected&&!choices.some(c=>c.value===selected)&&<p role="alert">The client in this link was not found. Please choose a client from the list.</p>}
+        {!choices.length&&<p>No client records were found. Add a bill, petition or recovery for your client, then return here.</p>}
+        {selected&&!choices.some(c=>c.value===selected)&&<p role="alert">The client in this link was not found. Please choose a client from the list.</p>}
         </div>
       </section>
       <section className="panel stack report-step report-options-step"><div className="report-step-heading"><span aria-hidden="true">2</span><div><h2>Choose what to include</h2></div></div>
@@ -97,7 +101,7 @@ function Reports({owner}:{owner:string}) {
         <div className="report-privacy"><ShieldCheck size={19} aria-hidden="true"/><p>Privacy check active: Other clients, interest amounts, and advocate fees are excluded.</p></div>
         <Tabs label="Report preview" scope="client-report-preview" items={[{value:'details',label:'Report details'},{value:'file',label:'PDF file'}] as const} value={previewMode} select={setPreviewMode}/>
         <div id={'client-report-preview-panel-'+previewMode} role="tabpanel" aria-labelledby={'client-report-preview-tab-'+previewMode} className="report-preview-content" tabIndex={0}>
-        {loading?<ContentLoading kind="reports" compact/>:blocked?<p>Select Retry above or turn off the section that could not load to review your report.</p>:report?previewMode==='file'?<ReportFilePreview dossier={report} size={size} logo={logo}/>:<ReportPreview data={report}/>:<div className="report-empty"><FileBarChart2 size={30} aria-hidden="true"/><h3>Your client statement will appear here</h3><p>Choose one client and a valid statement month to begin.</p></div>}
+        {blocked?<p>Select Retry above or turn off the section that could not load to review your report.</p>:report?previewMode==='file'?<ReportFilePreview dossier={report} size={size} logo={logo}/>:<ReportPreview data={report}/>:<div className="report-empty"><FileBarChart2 size={30} aria-hidden="true"/><h3>Your client statement will appear here</h3><p>Choose one client and a valid statement month to begin.</p></div>}
         </div>
       </section>
       <section className="panel report-step report-download"><div className="report-step-heading"><span aria-hidden="true">3</span><div><h2>Download your statement</h2><p className="muted">Letterhead: {chamber.name}. Your saved records stay unchanged.</p></div></div><button type="button" className="primary" disabled={busy||!report||blocked||!anySection} onClick={()=>{

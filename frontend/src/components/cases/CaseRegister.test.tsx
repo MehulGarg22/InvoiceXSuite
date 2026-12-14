@@ -160,6 +160,7 @@ test('shows a preparation card before petitions arrive without flashing the empt
   (caseApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
   render(<MemoryRouter><CaseRegister /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Preparing your petition register' })).toBeTruthy();
+  expect(screen.queryByLabelText('Client')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
   await act(async () => { finish([row]); });
   await screen.findByRole('heading', { name: 'Choose a client' });

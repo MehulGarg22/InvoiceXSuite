@@ -55,7 +55,7 @@ test('new company creation starts at one, saves its directory entry, and applies
   (presets.list as jest.Mock).mockResolvedValue([presetSchema.parse({ id: 'default', name: defaultProfileName, createdAt: '2026-02-01T00:00:00Z', issuer: { businessName: 'Example Advocate' } })]);
   await open(); fireEvent.click(screen.getByRole('button', { name: 'New invoice / bill' }));
   const dialog = screen.getByRole('dialog');
-  expect((within(dialog).getByLabelText('Company client') as HTMLSelectElement).value).toBe('');
+  expect((await within(dialog).findByLabelText('Company client') as HTMLSelectElement).value).toBe('');
   fireEvent.change(within(dialog).getByLabelText('Company client'), { target: { value: '__new__' } });
   fireEvent.change(within(dialog).getByLabelText('New company name'), { target: { value: 'New Example Company' } });
   await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Create document' }) as HTMLButtonElement).disabled).toBe(false));

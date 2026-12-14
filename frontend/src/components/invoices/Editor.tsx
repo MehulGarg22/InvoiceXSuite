@@ -1,5 +1,5 @@
 import { AccordionActions } from './AccordionActions';
-import { ContentLoading } from './ContentLoading';
+import { PageLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Tra
 import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { useBranding } from './branding';
+import { useSavedClients } from './clientDirectory';
 import { Checks } from './Checks';
 import { DeleteDialog, Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
 import { ExportDialog } from './ExportDialog';
@@ -35,6 +36,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const sections = useRef<HTMLDivElement>(null);
   const draft = useDraftWorkspace(owner, invoiceId);
   const state = draft.state;
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
+  const [opened, setOpened] = useState(false);
+  const { clients, failure: clientFailure, loading: clientsLoading } = useSavedClients(owner, undefined, true);
   const [catalogue, setCatalogue] = useState<Asset[]>([]);
   const [brandPresets, setBrandPresets] = useState<Preset[]>([]);
   const [failure, setFailure] = useTimedMessage();
@@ -49,15 +53,22 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const setDialog = (value?: EditorDialog) => setSearch(value ? { dialog: value } : {}, { replace: true });
   useEffect(() => {
     let active = true;
-    Promise.all([assets.list(), presets.list()]).then(([files, items]) => {
-      if (active) { setCatalogue(files); setBrandPresets(items); }
-    }).catch(reason => { if (active && navigator.onLine) setFailure(errorText(reason)); });
+    void Promise.allSettled([assets.list(), presets.list()]).then(([files, items]) => {
+      if (!active) return;
+      if (files.status === 'fulfilled') setCatalogue(files.value);
+      if (items.status === 'fulfilled') setBrandPresets(items.value);
+      const rejected = [files, items].find(result => result.status === 'rejected');
+      if (rejected && navigator.onLine) setFailure(errorText(rejected.reason));
+      setCatalogueLoading(false);
+    });
     return () => { active = false; };
   }, [owner, setFailure]);
 
   const snapshot = state?.draft.snapshot;
   const validated = useMemo(() => snapshot && snapshotSchema.safeParse(snapshot), [snapshot]);
   const branding = useBranding(owner, validated?.data);
+  const initialDataReady = !!state && !catalogueLoading && !clientsLoading && (branding.ready || !!branding.error);
+  useEffect(() => { if (initialDataReady) setOpened(true); }, [initialDataReady]);
   const preview = usePreview(validated?.data, branding.images, branding.ready);
   const blankPages = preview.shown && preview.shown.snapshot === validated?.data ? preview.shown.blankPages : [];
   const setSnapshot = (value: Snapshot) => draft.change(current => ({ ...current, snapshot: value }));
@@ -103,9 +114,10 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     finally { setBusy(false); }
   }
 
-  if (!state || !snapshot) return <main className="page" id="main" tabIndex={-1}>
-    {draft.failure ? <p role="alert" className="notice error">{draft.failure}</p> : <ContentLoading kind="document" />}
+  if (draft.failure && !state) return <main className="page" id="main" tabIndex={-1}>
+    <p role="alert" className="notice error">{draft.failure}</p>
   </main>;
+  if (!state || !snapshot || (!opened && !initialDataReady)) return <PageLoading kind="document" />;
   const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';
   return <main className="page editor" id="main" tabIndex={-1} onKeyDown={event => {
@@ -176,7 +188,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
                 const name = event.target.value;
                 draft.change(current => ({ ...current, name }));
               }} /></label>}
-              <Fields owner={owner} value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
+              <Fields owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
                 busy={busy} removed={id => setCatalogue(items => items.filter(item => item.id !== id))} upload={(file, kind) => void run(async () => {
                   const asset = await createAsset(file, kind);
                   setCatalogue(items => [...items, asset]);

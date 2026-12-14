@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Expand, Minus, Plus } from 'lucide-react';
 import { errorText } from '../../services/api';
 import { safeUrl, type Snapshot } from '../../models/invoice';
 import { Notice } from './Controls';
+import { SectionLoading } from './ContentLoading';
 import { renderInvoice, type BrandingImages } from './pdf';
 
 GlobalWorkerOptions.workerSrc = (process.env.PUBLIC_URL || '') + '/pdf.worker.min.mjs';
@@ -164,7 +165,7 @@ export function PdfViewer({ blob, pending = false, error }: { blob?: Blob; pendi
     )}
     <div className="viewer-workspace" ref={workspace} role="region" aria-label="PDF document pages" tabIndex={0}>
       {blob ? <div className="pdf-page"><canvas ref={canvas} aria-label={'Document page ' + index} /><div ref={textLayer} className="textLayer" /><div ref={links} className="pdf-links" /></div>
-        : <div className="preview-empty">{error ? 'Correct the design or content to retry.' : 'Preparing the document…'}</div>}
+        : <div className="preview-empty">{error ? 'Correct the design or content to retry.' : <SectionLoading label="Preparing the document…" />}</div>}
     </div>
   </section>;
 }

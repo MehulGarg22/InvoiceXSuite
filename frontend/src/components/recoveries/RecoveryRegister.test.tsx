@@ -90,6 +90,7 @@ test('shows a preparation card before recoveries arrive without flashing the emp
   (recoveryApi.list as jest.Mock).mockImplementationOnce(() => new Promise<typeof row[]>(resolve => { finish = resolve; }));
   render(<MemoryRouter><RecoveryRegister /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Preparing your recovery register' })).toBeTruthy();
+  expect(screen.queryByLabelText('Client')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Choose a client' })).toBeNull();
   await act(async () => { finish([row]); });
   await screen.findByRole('heading', { name: 'Choose a client' });

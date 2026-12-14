@@ -4,6 +4,8 @@ import { settingsSchema } from '../../models/invoice';
 import { settings } from '../../services/api';
 import { Screen, Workspace, WorkspaceBootstrap } from './Workspace';
 import { LoadingScreen } from './LoadingScreen';
+jest.mock('../loginAuth/auth', () => ({ getSession: async () => null }));
+jest.mock('../../services/profileApi', () => ({ profileEnabled: true, profileApi: { get: async () => ({ assetId: null, url: null, version: 0 }) } }));
 jest.mock('../loginAuth/authContext', () => ({ useAuth: () => ({ owner: 'synthetic-owner', isLoading: false, signOut: jest.fn() }) }));
 jest.mock('../../services/api', () => ({ settings: { get: jest.fn(), update: jest.fn() }, errorText: String }));
 jest.mock('./DefaultProfileDialog', () => ({ DefaultProfileDialog: ({ close }: { close: () => void }) => <div role="dialog" aria-label="My Default Profile"><button onClick={close}>Close profile</button></div> }));
@@ -24,7 +26,7 @@ function Destination() { const route = useLocation(); return <main id="main" tab
 async function open() {
   render(<MemoryRouter initialEntries={['/dashboard']}><WorkspaceBootstrap><Routes><Route element={<Workspace />}><Route path="*" element={<Destination />} /></Route></Routes></WorkspaceBootstrap></MemoryRouter>);
   const button = await screen.findByRole('button', { name: 'Open navigation menu' });
-  button.focus(); fireEvent.click(button);
+  button.focus(); await act(async () => { fireEvent.click(button); });
   return { button, drawer: screen.getByRole('dialog', { name: 'Navigation menu' }) };
 }
 test('drawer exposes every sidebar action, exposes an accessible modal, and dismisses on Escape with focus restored', async () => {

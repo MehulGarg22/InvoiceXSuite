@@ -16,7 +16,7 @@ jest.mock('../invoices/defaultProfile',()=>({loadDefaultProfile:jest.fn().mockRe
 jest.mock('../invoices/preview',()=>({PdfViewer:()=> <section aria-label="PDF preview">Synthetic PDF pages</section>}));
 jest.mock('./ClientReportPdf',()=>({renderClientReport:jest.fn()}));
 beforeEach(()=>{jest.clearAllMocks();(loadDefaultProfile as jest.Mock).mockResolvedValue(undefined);const input=sources();(invoices.list as jest.Mock).mockResolvedValue(input.bills);(caseApi.list as jest.Mock).mockResolvedValue(input.petitions);(recoveryApi.list as jest.Mock).mockResolvedValue(input.recoveries);(renderClientReport as jest.Mock).mockResolvedValue(new Blob(['synthetic-pdf'],{type:'application/pdf'}));});
-async function open(prefill=true){const view=render(<MemoryRouter initialEntries={[prefill?'/reports?client=Example%20Client':'/reports']}><ClientReports/></MemoryRouter>);await waitFor(()=>expect(screen.queryByText('Getting report records ready')).toBeNull());fireEvent.change(screen.getByLabelText('Statement month'),{target:{value:'2026-12'}});return view;}
+async function open(prefill=true){const view=render(<MemoryRouter initialEntries={[prefill?'/reports?client=Example%20Client':'/reports']}><ClientReports/></MemoryRouter>);fireEvent.change(await screen.findByLabelText('Statement month'),{target:{value:'2026-12'}});return view;}
 const download=()=>screen.getByRole('button',{name:'Download Client Summary PDF'}) as HTMLButtonElement;
 test('requires one client, provides no All Clients option, and supports URL prefill',async()=>{
   await open(false);expect(download().disabled).toBe(true);expect(screen.queryByRole('option',{name:'All Clients'})).toBeNull();
@@ -39,7 +39,7 @@ test('failed selected source blocks download until retried or explicitly exclude
   fireEvent.click(screen.getByLabelText('Include MSME Petitions'));expect(download().disabled).toBe(false);fireEvent.click(download());
   await waitFor(()=>expect(downloadBlob).toHaveBeenCalledTimes(1));expect((renderClientReport as jest.Mock).mock.calls[0][0].petitions).toEqual([]);
   (caseApi.list as jest.Mock).mockResolvedValue(sources().petitions);fireEvent.click(screen.getByRole('button',{name:'Retry loading records'}));
-  await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());fireEvent.click(screen.getByLabelText('Include MSME Petitions'));expect(download().disabled).toBe(false);
+  fireEvent.click(await screen.findByLabelText('Include MSME Petitions'));expect(download().disabled).toBe(false);
 });
 test('all sections off blocks generation; drafts require explicit opt-in',async()=>{
   await open();fireEvent.click(screen.getByLabelText('Include Draft Bills'));expect(screen.getByRole('region',{name:'Client-safe report preview'}).textContent).toContain('draft-secret');
@@ -114,4 +114,21 @@ test('PDF file tab previews the sanitized report without downloading and can ret
 test('a failed selected source also blocks the PDF file preview',async()=>{
   (caseApi.list as jest.Mock).mockRejectedValue(new Error('Synthetic failure'));await open();
   fireEvent.click(screen.getByRole('tab',{name:'PDF file'}));expect(screen.queryByRole('region',{name:'PDF preview'})).toBeNull();expect(renderClientReport).not.toHaveBeenCalled();
+});
+
+test('keeps the entire report view loading until both records and letterhead settle', async () => {
+  let finishRecords!: (value: ReturnType<typeof sources>['recoveries']) => void;
+  let finishLetterhead!: (value: undefined) => void;
+  (recoveryApi.list as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finishRecords = resolve; }));
+  (loadDefaultProfile as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finishLetterhead = resolve; }));
+  render(<MemoryRouter initialEntries={['/reports?client=Example%20Client']}><ClientReports /></MemoryRouter>);
+  expect(screen.getByRole('heading', { name: 'Preparing your client report' })).toBeTruthy();
+  expect(screen.queryByLabelText('Client / Organisation')).toBeNull();
+  await waitFor(() => expect(typeof finishLetterhead).toBe('function'));
+  await act(async () => { finishRecords(sources().recoveries); });
+  expect(screen.getByRole('heading', { name: 'Preparing your client report' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Download Client Summary PDF' })).toBeNull();
+  await act(async () => { finishLetterhead(undefined); });
+  expect(await screen.findByLabelText('Client / Organisation')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Preparing your client report' })).toBeNull();
 });
