@@ -83,10 +83,16 @@
 .envelope-photo-editor.dialog {width:min(42rem,calc(100% - 1rem))}
 .envelope-photo-editor .dialog-body {display:grid;gap:.65rem}
 .envelope-photo-editor .dialog-body p {margin:0}
-.envelope-photo-stage {display:grid;place-items:center;min-inline-size:0;padding:.35rem;background:var(--subtle);border:1px solid var(--line);border-radius:12px}
-.envelope-photo-frame {max-inline-size:100%;position:relative;overflow:hidden;touch-action:none;cursor:crosshair}
+.envelope-photo-stage {--crop-grip-size:44px;display:grid;place-items:center;min-inline-size:0;padding:calc(var(--crop-grip-size) / 2);background:var(--subtle);border:1px solid var(--line);border-radius:12px}
+.envelope-photo-frame {max-inline-size:100%;position:relative;touch-action:none;cursor:crosshair}
 .envelope-photo-frame img {display:block;max-inline-size:100%;max-block-size:min(48dvh,30rem);inline-size:100%;block-size:auto;user-select:none;pointer-events:none;image-orientation:from-image}
-.envelope-photo-selection {position:absolute;pointer-events:none;box-shadow:0 0 0 100vmax rgb(0 0 0 / .62);border:2px solid white;outline:1px solid #17243b}
+.envelope-photo-mask {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.envelope-photo-selection {position:absolute;box-shadow:0 0 0 100vmax rgb(0 0 0 / .62);border:2px solid white;outline:1px solid #17243b}
+.envelope-photo-grip {position:absolute;z-index:1;display:grid;place-items:center;inline-size:var(--crop-grip-size);block-size:var(--crop-grip-size);transform:translate(-50%,-50%);cursor:ew-resize;outline:none}
+.envelope-photo-grip[aria-orientation=vertical] {cursor:ns-resize}
+.envelope-photo-grip span {display:grid;place-items:center;inline-size:28px;block-size:28px;border-radius:8px;background:#fff;color:#17243b;border:1px solid #17243b;box-shadow:0 1px 4px rgb(0 0 0 / .4)}
+.envelope-photo-grip:hover span, .envelope-photo-grip:focus-visible span {background:#254bc4;color:#fff;border-color:#fff}
+.envelope-photo-grip:focus-visible span {outline:2px solid #17243b;outline-offset:2px}
 .envelope-photo-edges summary {min-block-size:44px;align-content:center}
 .envelope-photo-edges > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem 1rem;padding:.5rem 0}
 .envelope-photo-edges input {inline-size:100%;min-block-size:44px;accent-color:var(--accent)}

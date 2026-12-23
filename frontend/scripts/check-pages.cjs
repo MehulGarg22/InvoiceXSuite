@@ -773,31 +773,59 @@ if (process.argv.includes('--envelope-camera')) {
  const crop=page.getByRole('dialog',{name:'Crop address photo'});
  const frame=crop.locator('.envelope-photo-frame');
  await crop.locator('.envelope-photo-selection').waitFor();
- if(await cameraPanel.getByRole('list',{name:'Uploaded files'}).count())throw Error('Uncropped photo entered the draft before approval');
+ const grip=edge=>crop.getByRole('slider',{name:'Crop '+edge+' edge',exact:true});
+ const optionalEdges=crop.getByText('Adjust crop edges',{exact:true});
+ const rightEdge=crop.getByRole('slider',{name:'Right edge',exact:true});
+ const resetCrop=crop.getByRole('button',{name:'Reset crop'});
+ if(await rightEdge.isVisible())throw Error('Precision controls should start collapsed');
+ if(await cameraPanel.getByRole('list',{name:'Uploaded files'}).count())throw Error('Uncropped photo entered the draft before saving');
  for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
   await page.setViewportSize({width,height});
   await assertFits('Photo crop at '+width+'x'+height);
   const fit=await crop.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1
    &&[...dialog.querySelectorAll('button')].every(button=>button.getBoundingClientRect().height>=24));
   if(!fit)throw Error('Photo crop controls overflow at '+width+'x'+height);
+  for(const edge of ['left','right','top','bottom']){
+   const bounds=await grip(edge).boundingBox();
+   if(!bounds||bounds.width<44||bounds.height<44)throw Error('Missing usable crop slider at '+width+'x'+height);
+  }
  }
  await page.setViewportSize({width:390,height:844});
- await crop.getByText('Adjust crop edges',{exact:true}).tap();
- const rightEdge=crop.getByRole('slider',{name:'Right edge'});
+ await grip('right').press('ArrowLeft');
+ if(await grip('right').getAttribute('aria-valuenow')!=='99')throw Error('Keyboard could not resize the crop on the photo');
+ await optionalEdges.tap();
+ if(await rightEdge.inputValue()!=='99')throw Error('Precision control did not reflect the on-photo slider');
  await rightEdge.press('ArrowLeft');
- if(await rightEdge.inputValue()!=='99')throw Error('Keyboard could not resize the crop');
- await crop.getByRole('button',{name:'Reset crop'}).tap();
+ if(await grip('right').getAttribute('aria-valuenow')!=='98')throw Error('On-photo slider did not reflect the precision control');
+ await resetCrop.tap();
  if(await rightEdge.inputValue()!=='100')throw Error('Reset did not restore the full photo');
- await crop.getByText('Adjust crop edges',{exact:true}).tap();
+ await optionalEdges.tap();
  await frame.scrollIntoViewIfNeeded();
- const bounds=await frame.boundingBox();
- await page.mouse.move(bounds.x+bounds.width*.08,bounds.y+bounds.height*.14);
- await page.mouse.down();
- await page.mouse.move(bounds.x+bounds.width*.90,bounds.y+bounds.height*.66,{steps:10});
- await page.mouse.up();
+ const cropBounds=await frame.boundingBox();
+ const touch=await page.context().newCDPSession(page);
+ for(const [edge,dx,dy,expected] of [['left',.08,0,8],['right',-.10,0,90],['top',0,.14,86],['bottom',0,-.34,34]]){
+  const {x,y,width,height}=await grip(edge).boundingBox();
+  const from={x:x+width/2,y:y+height/2};
+  const to={x:from.x+cropBounds.width*dx,y:from.y+cropBounds.height*dy};
+  if(edge==='left'){
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]});
+   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[to]});
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }else{
+   await page.mouse.move(from.x,from.y);
+   await page.mouse.down();
+   await page.mouse.move(to.x,to.y,{steps:5});
+   await page.mouse.up();
+  }
+  if(Number(await grip(edge).getAttribute('aria-valuenow'))!==expected)throw Error('Could not drag the '+edge+' crop slider');
+ }
+ await touch.detach();
  await screenshot('envelope-camera-crop-390');
- await crop.getByRole('button',{name:'Read selected area'}).tap();
- await crop.waitFor({state:'hidden'});
+ await crop.getByRole('button',{name:'Save edit',exact:true}).tap();
+ await crop.waitFor({state:'hidden'}).catch(async error=>{
+  console.error('Camera crop stayed open:',await crop.innerText(),errors);
+  throw error;
+ });
  await cameraPanel.getByText('synthetic-camera-exif-cropped.jpg',{exact:true}).waitFor();
  const recipient=review.getByLabel('Recipient',{exact:true});
  const cameraOption=recipient.getByRole('option',{name:/Camera Sample Store · review/i});
@@ -884,7 +912,7 @@ if (process.argv.includes('--envelope-camera')) {
  await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(errors.length)throw Error(errors.join(' | '));
- console.log('Keyboard and pointer crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF, private backup confirmations and draft management passed at five viewport sizes.');
+ console.log('Keyboard, touch and mouse crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF, private backup confirmations and draft management passed at five viewport sizes.');
  return;
 }
 if (process.argv.includes('--envelope-labels')) {
