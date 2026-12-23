@@ -1,94 +1,177 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { SavedClient } from './clientDirectory';
 import { useState } from 'react';
-import { newDraft, lineItemSchema, snapshotSchema } from '../../models/invoice';
+import { lineItemSchema, newDraft, snapshotSchema, templateIds, type Snapshot } from '../../models/invoice';
+import { DocumentCanvas } from './DocumentCanvas';
 import { Fields } from './Fields';
 
 jest.mock('./Workspace', () => ({ templateNames: {} }));
 
-test('advocate forms hide tax inputs while other invoice templates retain them', () => {
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open',''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+
+const controls = {catalogue:[],upload:jest.fn(),busy:false,images:{}};
+function Page({ initial = newDraft().snapshot, changed, columns, design, editBranding = jest.fn(), clients }: {
+  initial?: Snapshot; changed?: (s:Snapshot) => void; columns?: boolean; design?: boolean; editBranding?: jest.Mock; clients?: SavedClient[];
+}) {
+  const [value,setValue] = useState(initial);
+  function change(next:Snapshot) { changed?.(next); setValue(next); }
+  return <>
+    {columns && <Fields {...controls} value={value} change={change} tab="columns" />}
+    {design && <Fields {...controls} value={value} change={change} tab="design" />}
+    <DocumentCanvas owner={clients ? "synthetic-owner" : undefined} clients={clients} images={{}} value={value} change={change} editBranding={editBranding} />
+    <output data-testid="snapshot">{JSON.stringify(value)}</output>
+  </>;
+}
+const snapshot = () => snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!));
+
+test('uses each template and opens branding from its image position',() => {
+  const editBranding = jest.fn();
+  for(const template of templateIds){
+    const view = render(<Page initial={newDraft(template).snapshot} editBranding={editBranding} />);
+    expect(screen.getByRole('article').dataset.template).toBe(template);
+    expect(screen.getByRole('table',{name:'Bill entries'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:/^(Add|Edit|Show) logo$/}));
+    expect(editBranding).toHaveBeenLastCalledWith('logo');
+    view.unmount();
+  }
+});
+
+test('keeps advocate tax controls hidden and shows invoice tax in the table',() => {
   const value = newDraft().snapshot;
-  value.lineItems = [lineItemSchema.parse({ id: 'test', taxRate: '18' })];
-  const { rerender } = render(<Fields value={value} change={() => {}} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />);
+  value.lineItems = [lineItemSchema.parse({id:'test',taxRate:'18'})];
+  const {rerender} = render(<Page key="bill" initial={value} />);
   expect(screen.queryByLabelText('Tax rate %')).toBeNull();
-  rerender(<Fields value={{ ...value, template: 'classic-tax' }} change={() => {}} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />);
-  expect((screen.getByLabelText('Tax rate %') as HTMLInputElement).value).toBe('18');
+  rerender(<Page key="invoice" initial={{...value,template:'classic-tax'}} />);
+  expect((screen.getByLabelText('Tax rate %') as HTMLTextAreaElement).value).toBe('18');
 });
 
-test('custom columns can be added, filled, renamed and hidden without losing cell values', () => {
-  function Form() {
-    const [value, change] = useState(snapshotSchema.parse({ lineItems: [{ id: 'test' }] }));
-    return <><Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="columns" images={{}} />
-      <Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />
-      <output data-testid="snapshot">{JSON.stringify(value)}</output></>;
+test('keeps custom cell values when their column is renamed or hidden',() => {
+  render(<Page columns initial={snapshotSchema.parse({lineItems:[{id:'test'}]})} />);
+  fireEvent.change(screen.getByLabelText('New column name'),{target:{value:'Matter'}});
+  fireEvent.click(screen.getByRole('button',{name:'Add column'}));
+  fireEvent.change(screen.getByLabelText('Matter'),{target:{value:'CASE-42'}});
+  fireEvent.change(screen.getByLabelText('Column name'),{target:{value:'Reference code for court'}});
+  expect((screen.getByLabelText('Reference code for court') as HTMLTextAreaElement).value).toBe('CASE-42');
+  fireEvent.click(screen.getByLabelText('Show Reference code for court'));
+  expect(snapshot().customColumns?.[0].visible).toBe(false);
+  expect(Object.values(snapshot().lineItems[0].customValues!)).toEqual(['CASE-42']);
+});
+
+test.each(['Example Contact',''])('clears the contact name while keeping company details (%s)',clientName => {
+  render(<Page initial={snapshotSchema.parse({recipient:{clientName,name:'Legacy Contact',
+    organization:'Example Company',email:'office@example.test',addressLines:['12 Example Road']}})} />);
+  fireEvent.click(screen.getByRole('button',{name:'Clear contact name'}));
+  expect(screen.queryByLabelText('Contact person (optional)')).toBeNull();
+  expect((screen.getByLabelText('Client or company name') as HTMLTextAreaElement).value).toBe('Example Company');
+  expect(snapshot().recipient).toMatchObject({clientName:'',name:'',organization:'Example Company',
+    email:'office@example.test',addressLines:['12 Example Road']});
+  fireEvent.click(screen.getByRole('button',{name:'Add contact person'}));
+  fireEvent.change(screen.getByLabelText('Contact person (optional)'),{target:{value:'New Contact'}});
+  expect(snapshot().recipient).toMatchObject({clientName:'New Contact',name:'New Contact'});
+});
+
+test('keeps bill kind in Design and updates the document heading',() => {
+  render(<Page design />);
+  fireEvent.change(screen.getByLabelText('Bill or invoice'),{target:{value:'invoice'}});
+  expect(snapshot().metadata).toMatchObject({documentKind:'invoice',documentType:'invoice'});
+  expect(screen.getByRole('heading',{name:'Invoice'})).toBeTruthy();
+});
+
+test('renames headings on the document when enabled and clears them to template defaults',() => {
+  const previous = process.env.REACT_APP_COLUMN_LABELS_ENABLED;
+  process.env.REACT_APP_COLUMN_LABELS_ENABLED = 'true';
+  try {
+    render(<Page columns />);
+    const heading = screen.getAllByLabelText('Column heading: Particular').find(node => node.tagName === 'TEXTAREA')!;
+    fireEvent.change(heading,{target:{value:'Services provided'}});
+    expect(snapshot().columnLabels?.particular).toBe('Services provided');
+    fireEvent.change(heading,{target:{value:''}});
+    expect(snapshot().columnLabels).toBeUndefined();
+    expect(heading.getAttribute('placeholder')).toBe('Particular');
+    fireEvent.change(heading,{target:{value:'Expense'}});
+    fireEvent.click(screen.getByRole('button',{name:'Reset column headings'}));
+    expect(snapshot().columnLabels).toBeUndefined();
+  } finally {
+    if(previous === undefined) delete process.env.REACT_APP_COLUMN_LABELS_ENABLED;
+    else process.env.REACT_APP_COLUMN_LABELS_ENABLED = previous;
   }
-  render(<Form />);
-  fireEvent.change(screen.getByLabelText('New column name'), { target: { value: 'Reference' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add column' }));
-  fireEvent.change(screen.getByLabelText('Reference', { selector: 'textarea' }), { target: { value: 'CASE-42' } });
-  fireEvent.change(screen.getByLabelText('Column name'), { target: { value: 'Matter' } });
-  expect((screen.getByLabelText('Matter') as HTMLTextAreaElement).value).toBe('CASE-42');
-  fireEvent.click(screen.getByLabelText('Show Matter'));
-  const value = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!));
-  expect(value.customColumns?.[0].visible).toBe(false);
-  expect(Object.values(value.lineItems[0].customValues!)).toEqual(['CASE-42']);
 });
 
-test.each(['Example Contact', ''])('removes client and legacy names while preserving company details (%s)', clientName => {
-  function Form() {
-    const [value, change] = useState(snapshotSchema.parse({ recipient: { clientName, name: 'Legacy Contact',
-      organization: 'Example Company', email: 'office@example.test', addressLines: ['12 Example Road'] } }));
-    return <><Fields value={value} change={change} catalogue={[]} upload={() => {}} busy={false} tab="content" images={{}} />
-      <output data-testid="snapshot">{JSON.stringify(value)}</output></>;
-  }
-  render(<Form />);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove client name', hidden: true }));
-  expect((screen.getByLabelText('Client name') as HTMLInputElement).value).toBe('');
-  const recipient = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).recipient;
-  expect(recipient).toEqual(expect.objectContaining({ clientName: '', name: '', organization: 'Example Company',
-    email: 'office@example.test', addressLines: ['12 Example Road'] }));
-  expect((screen.getByRole('button', { name: 'Remove client name', hidden: true }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.change(screen.getByLabelText('Client name'), { target: { value: 'New Contact' } });
-  const updated = snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).recipient;
-  expect(updated.clientName).toBe('New Contact');
-  expect(updated.name).toBe('New Contact');
+test('keeps an unsaved initial entry, edits exact money, navigates cells and restores the placeholder row after removal',() => {
+  const changed = jest.fn();
+  render(<Page changed={changed} />);
+  expect(screen.getByLabelText('Particular')).toBeTruthy();
+  expect(changed).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Particular'),{target:{value:'Professional services'}});
+  fireEvent.change(screen.getByLabelText('Amount override'),{target:{value:'1200.10'}});
+  expect(screen.getByLabelText('Document total').textContent).toBe('INR 1200.10');
+  fireEvent.click(screen.getByRole('button',{name:'Add row'}));
+  const particulars = screen.getAllByLabelText('Particular');
+  expect(particulars).toHaveLength(2);
+  particulars[0].focus();
+  fireEvent.keyDown(particulars[0],{key:'Enter'});
+  expect(document.activeElement).toBe(particulars[1]);
+  fireEvent.click(screen.getByRole('button',{name:'Remove row 2'}));
+  expect(snapshot().lineItems).toEqual([expect.objectContaining({particular:'Professional services',amount:'1200.10'})]);
+  fireEvent.click(screen.getByRole('button',{name:'Remove row 1'}));
+  expect(snapshot().lineItems).toEqual([]);
+  expect(screen.getByLabelText('Particular')).toBeTruthy();
 });
 
-test('keeps the saved bill kind while moving its control to Design',()=>{
-  const value=newDraft().snapshot;
-  value.metadata.documentKind='invoice';value.metadata.documentType='invoice';
-  const {rerender}=render(<Fields value={value} change={()=>{}} catalogue={[]} upload={()=>{}} busy={false} tab="content" images={{}}/>);
-  expect(screen.queryByLabelText('Document type')).toBeNull();
-  expect(screen.queryByRole('button',{name:'Add column'})).toBeNull();
-  expect(screen.getByRole('button',{name:'Add bill entry'})).toBeTruthy();
-  rerender(<Fields value={value} change={()=>{}} catalogue={[]} upload={()=>{}} busy={false} tab="design" images={{}}/>);
-  expect((screen.getByLabelText('Bill or invoice') as HTMLSelectElement).value).toBe('invoice');
+test('keeps line breaks in the recipient address while editing',() => {
+  render(<Page />);
+  const address = screen.getByLabelText('Recipient address');
+  fireEvent.change(address,{target:{value:'8 Example Road\n'}});
+  expect((address as HTMLTextAreaElement).value).toBe('8 Example Road\n');
+  fireEvent.change(address,{target:{value:'8 Example Road\nExample District'}});
+  expect(snapshot().recipient.addressLines).toEqual(['8 Example Road','Example District']);
 });
 
-test('renames built-in PDF headings and clears overrides back to template defaults',()=>{
- const before=process.env.REACT_APP_COLUMN_LABELS_ENABLED;process.env.REACT_APP_COLUMN_LABELS_ENABLED='true';
- try{
-  function Form(){const[value,change]=useState(newDraft().snapshot);return <><Fields value={value} change={change} catalogue={[]} upload={()=>{}} busy={false} tab="columns" images={{}}/><output data-testid="snapshot">{JSON.stringify(value)}</output></>;}
-  render(<Form/>);
-  fireEvent.change(screen.getByLabelText('Column heading: Particular'),{target:{value:'Services provided'}});
-  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels?.particular).toBe('Services provided');
-  fireEvent.change(screen.getByLabelText('Column heading: Particular'),{target:{value:''}});
-  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels).toBeUndefined();
-  fireEvent.change(screen.getByLabelText('Column heading: Amount'),{target:{value:'Payable'}});
-  fireEvent.click(screen.getByRole('button',{name:'Reset column headings'}));
-  expect(snapshotSchema.parse(JSON.parse(screen.getByTestId('snapshot').textContent!)).columnLabels).toBeUndefined();
- }finally{if(before===undefined)delete process.env.REACT_APP_COLUMN_LABELS_ENABLED;else process.env.REACT_APP_COLUMN_LABELS_ENABLED=before;}
+test('shows the saved company once, skips removed fields and preserves old record data', () => {
+  const company = 'Example Manufacturing and Educational Supplies Private Limited';
+  const initial = snapshotSchema.parse({
+    issuer:{taxId:'OFFICE-01'},recipient:{organization:company,clientName:'example manufacturing and educational supplies private limited',
+      taxId:'CLIENT-01',referenceCode:'LEGACY-DETAIL'},metadata:{currency:'INR'},
+    fields:{notes:false,terms:false,amountInWords:false},
+  });
+  render(<Page initial={initial} clients={[{key:'example',name:company,recipient:initial.recipient,updatedAt:'2026-12-24'}]} />);
+  expect((screen.getByLabelText('Client or company name') as HTMLTextAreaElement).value).toBe(company);
+  expect(screen.queryByLabelText('Contact person (optional)')).toBeNull();
+  for(const label of ['Issuer tax ID','Client tax ID','Reference code','Currency code','Notes','Terms','Amount in words'])
+    expect(screen.queryByLabelText(label)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Choose saved client'}));
+  expect(screen.getByRole('dialog',{name:'Choose saved client'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:company}));
+  expect(screen.queryByRole('dialog',{name:'Choose saved client'})).toBeNull();
+  fireEvent.change(screen.getByLabelText('Client or company name'),{target:{value:'Renamed Company'}});
+  expect(screen.queryByLabelText('Contact person (optional)')).toBeNull();
+  expect(snapshot()).toMatchObject({issuer:{taxId:'OFFICE-01'},recipient:{taxId:'CLIENT-01',referenceCode:'LEGACY-DETAIL',
+    organization:'Renamed Company'},metadata:{currency:'INR'}});
 });
 
- test('an empty bill shows an initial entry, commits edits, and keeps a form after the last removal',()=>{
- const initial=snapshotSchema.parse({});const changes=jest.fn();
- function Form(){const [value,setValue]=useState(initial);return <><Fields value={value} change={next=>{changes(next);setValue(next);}} catalogue={[]} upload={()=>{}} busy={false} tab="content" images={{}}/><output data-testid="entry-state">{JSON.stringify(value.lineItems)}</output></>;}
- render(<Form/>);expect(screen.getByLabelText('Particular')).toBeTruthy();expect(changes).not.toHaveBeenCalled();
- fireEvent.change(screen.getByLabelText('Particular'),{target:{value:'Professional services'}});
- fireEvent.change(screen.getByLabelText('Amount override'),{target:{value:'1200'}});
- expect(JSON.parse(screen.getByTestId('entry-state').textContent!)).toEqual([expect.objectContaining({particular:'Professional services',amount:'1200'})]);
- fireEvent.click(screen.getByRole('button',{name:'Add bill entry'}));expect(screen.getAllByLabelText('Particular')).toHaveLength(2);
- fireEvent.click(screen.getAllByRole('button',{name:'Remove entry'})[1]);
- expect((screen.getByLabelText('Particular') as HTMLTextAreaElement).value).toBe('Professional services');
- fireEvent.click(screen.getByRole('button',{name:'Remove entry'}));expect(screen.getByLabelText('Particular')).toBeTruthy();
- expect((screen.getByRole('button',{name:'Remove entry'}) as HTMLButtonElement).disabled).toBe(true);
- });
+test('shows row movement and removal directly and puts the page break under More',() => {
+  render(<Page initial={snapshotSchema.parse({lineItems:[{id:'test',particular:'First'},{id:'second',particular:'Second'}]})} />);
+  fireEvent.click(screen.getByRole('button',{name:'Move row 2 up'}));
+  expect(snapshot().lineItems.map(row => row.id)).toEqual(['second','test']);
+  expect(screen.queryByLabelText('Start on a new page')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'More for row 1'}));
+  fireEvent.click(screen.getByLabelText('Start on a new page'));
+  expect(snapshot().lineItems[0].pageBreakBefore).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Done'}));
+  expect(screen.queryByRole('dialog',{name:'More for row 1'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Remove row 1'}));
+  expect(snapshot().lineItems.map(row => row.id)).toEqual(['test']);
+});
+
+test('replacing a company name does not replace the distinct contact while the field is empty', () => {
+  render(<Page initial={snapshotSchema.parse({recipient:{organization:'Original Company',clientName:'Contact Person'}})} />);
+  const field = screen.getByLabelText('Client or company name');
+  fireEvent.focus(field);
+  fireEvent.change(field,{target:{value:''}});
+  fireEvent.change(field,{target:{value:'New Company'}});
+  fireEvent.blur(field);
+  expect(snapshot().recipient).toMatchObject({organization:'New Company',clientName:'Contact Person'});
+});

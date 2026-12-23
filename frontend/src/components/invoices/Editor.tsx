@@ -1,29 +1,33 @@
-import { AccordionActions } from './AccordionActions';
 import { PageLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
-import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
+import { Copy, Download, Eye, FileInput, History, Image, ListChecks, Paintbrush, PencilLine, Redo2, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
+import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { envelopeSenderPresetName } from '../../models/invoice';
 import { useBranding } from './branding';
 import { useSavedClients } from './clientDirectory';
 import { Checks } from './Checks';
-import { DeleteDialog, Dialog, Notice, Status, StatusDialog, Tabs } from './Controls';
+import { DeleteDialog, Dialog, Notice, Status, StatusDialog } from './Controls';
 import { ExportDialog } from './ExportDialog';
-import { changeBranding, Fields, kinds } from './Fields';
+import { BrandAssetControls, changeBranding, Fields, kinds, type AssetControlsProps } from './Fields';
+import { DocumentCanvas } from './DocumentCanvas';
+import { InlineText } from './InlineText';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportDialog } from './ImportDialog';
 import { PdfViewer, usePreview } from './preview';
 import { draftKey, useDraftWorkspace } from './useDraftWorkspace';
 import { templateNames, useWorkspace } from './Workspace';
 
-const tabs = [{ value: 'content', label: 'Content' }, { value: 'design', label: 'Design' }, { value: 'columns', label: 'Fields & columns' }, { value: 'branding', label: 'Branding' }, { value: 'checks', label: 'Checks' }] as const;
-const panes = [{ value: 'editor', label: 'Editor' }, { value: 'preview', label: 'Preview' }] as const;
-type Tab = (typeof tabs)[number]['value'];
-type Pane = (typeof panes)[number]['value'];
+const tools = [
+  {value:'design',label:'Style & Template',Icon:Paintbrush},
+  {value:'columns',label:'Show / Hide Fields',Icon:Table2},
+  {value:'branding',label:'Logo & Stamp',Icon:Image},
+  {value:'checks',label:'Check Bill',Icon:ListChecks},
+] as const;
+type Inspector = (typeof tools)[number]['value'];
 const editorDialogs = ['import', 'export', 'history', 'status', 'conflict', 'delete'] as const;
 type EditorDialog = (typeof editorDialogs)[number];
 
@@ -34,7 +38,6 @@ export function InvoiceEditor() {
 }
 
 function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
-  const sections = useRef<HTMLDivElement>(null);
   const draft = useDraftWorkspace(owner, invoiceId);
   const state = draft.state;
   const [catalogueLoading, setCatalogueLoading] = useState(true);
@@ -45,8 +48,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [failure, setFailure] = useTimedMessage();
   const [notice, setNotice] = useTimedMessage();
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>('content');
-  const [pane, setPane] = useState<Pane>('editor');
+  const [inspector, setInspector] = useState<Inspector>();
+  const [assetKind, setAssetKind] = useState<AssetKind>();
+  const [showPdf, setShowPdf] = useState(false);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const requested = search.get('dialog');
@@ -119,17 +123,27 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     <p role="alert" className="notice error">{draft.failure}</p>
   </main>;
   if (!state || !snapshot || (!opened && !initialDataReady)) return <PageLoading kind="document" />;
+  const assetControls: AssetControlsProps = {
+    value:snapshot, change:setSnapshot, images:branding.images, catalogue, busy,
+    removed:id => setCatalogue(items => items.filter(item => item.id !== id)),
+    upload:(file,kind) => void run(async () => {
+      const asset = await createAsset(file,kind);
+      setCatalogue(items => [...items,asset]);
+      draft.change(current => ({...current,snapshot:changeBranding(current.snapshot,kind,asset.id)}));
+    }, 'Branding asset uploaded.'),
+  };
   const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';
   return <main className="page editor" id="main" tabIndex={-1} onKeyDown={event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      if (!busy && !dialog) save();
+      if (!busy && !dialog && !inspector && !assetKind) save();
     }
   }}>
     <div className="heading editor-heading">
       <div>
-        <div className="title-row"><h1>{state.draft.name || 'Untitled document'}</h1><span className="document-status-pair"><Status value={snapshot.metadata.status} /><span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></span></div>
+        <div className="title-row"><h1 aria-label={state.draft.name || 'Untitled document'}><InlineText label="Document name" value={state.draft.name} maxLength={150} disabled={busy}
+          placeholder="Untitled document" change={name => draft.change(current => ({...current,name}))} /></h1><span className="document-status-pair"><Status value={snapshot.metadata.status} /><span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></span></div>
       </div>
       <div className="actions">
         <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
@@ -145,7 +159,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         </button>
       </div>
     </div>
-    {!dialog && (failure || draft.failure || notice || draft.notice) && (
+    {!dialog && !inspector && !assetKind && (failure || draft.failure || notice || draft.notice) && (
       <div className="toast-stack">
         {(failure || draft.failure) && (
           <Notice
@@ -176,42 +190,49 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <span>This document changed elsewhere. Your edits are still available.</span>
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
-    <div className="mobile-tabs"><Tabs label="Workspace pane" items={panes} value={pane} select={setPane} scope="workspace-pane" /></div>
-    <div className="editor-grid" data-pane={pane} ref={sections}>
-      <section id="workspace-pane-panel-editor" className="panel editor-fields" aria-label="Document editor">
-        <div className="editor-pane-controls"><Tabs label="Document editor sections" items={tabs} value={tab} select={setTab} scope="document" /><AccordionActions target={sections} /></div>
-        <div className="editor-form-scroll" role="region" aria-label="Bill form fields" tabIndex={0}>
-        {tabs.map(item => <div id={'document-panel-' + item.value} aria-labelledby={'document-tab-' + item.value}
-          role="tabpanel" key={item.value} hidden={item.value !== tab}>
-          {item.value === tab && (tab === 'checks' ? <Checks snapshot={snapshot} blankPages={blankPages} /> : <>
-            <fieldset className="editor-form" disabled={busy}>
-              {tab === 'content' && <label>Document name<input maxLength={150} value={state.draft.name} onChange={event => {
-                const name = event.target.value;
-                draft.change(current => ({ ...current, name }));
-              }} /></label>}
-              <Fields owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot} tab={tab} images={branding.images} catalogue={catalogue}
-                busy={busy} removed={id => setCatalogue(items => items.filter(item => item.id !== id))} upload={(file, kind) => void run(async () => {
-                  const asset = await createAsset(file, kind);
-                  setCatalogue(items => [...items, asset]);
-                  draft.change(current => ({ ...current, snapshot: changeBranding(current.snapshot, kind, asset.id) }));
-                }, 'Branding asset uploaded.')} />
-            </fieldset>
-            {tab === 'design' && <PresetPanel values={brandPresets} busy={busy} apply={applyPreset} save={name => void run(
-              () => savePreset(name, snapshotSchema.parse(snapshot)), 'Brand preset saved.'
-            )} remove={async preset => {
-              await presets.delete(preset.id); setBrandPresets(items => items.filter(item => item.id !== preset.id));
-              setNotice('Brand preset deleted.');
-            }} />}
-          </>)}
-        </div>)}
-        </div>
-      </section>
-      <div id="workspace-pane-panel-preview" className="preview-panel" data-guide="preview">
-        {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}
-        {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
-        <PdfViewer blob={preview.shown?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
+    <div className="bill-editor-toolbar" role="group" aria-label="Editor tools">
+      <div className="bill-editor-modes" role="group" aria-label="Document view">
+        <button type="button" id="workspace-pane-tab-editor" aria-pressed={!showPdf} onClick={() => setShowPdf(false)}>
+          <PencilLine size={16} />Edit Bill</button>
+        <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf} onClick={() => setShowPdf(true)}>
+          <Eye size={16} />Preview PDF</button>
+      </div>
+      <div className="bill-editor-settings">
+        {tools.map(({value,label,Icon}) => <button type="button" key={value} id={"document-tab-" + value}
+          aria-haspopup="dialog" disabled={busy} onClick={() => setInspector(value)}><Icon size={16} />{label}</button>)}
       </div>
     </div>
+    <div className="bill-editor-workspace">
+      <div className="bill-sheet-scroll" hidden={showPdf}>
+        <Notice message={branding.error ?? ''} kind="error" />
+        <fieldset disabled={busy} className="bill-sheet-fields">
+          <DocumentCanvas owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot}
+            images={branding.images} editBranding={setAssetKind} />
+        </fieldset>
+      </div>
+      {showPdf && <section className="preview-panel bill-pdf-preview" aria-label="Generated PDF">
+        {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}
+        {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
+        <PdfViewer blob={preview.shown?.snapshot === validated?.data ? preview.shown?.blob : undefined} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
+      </section>}
+    </div>
+    {inspector && <Dialog title={tools.find(tool => tool.value === inspector)!.label}
+      close={() => setInspector(undefined)} busy={busy} className="bill-inspector">
+      {inspector === 'checks' ? <Checks snapshot={snapshot} blankPages={blankPages} /> : <>
+        <fieldset className="editor-form stack" disabled={busy}><Fields {...assetControls} tab={inspector} /></fieldset>
+        {inspector === 'design' && <PresetPanel values={brandPresets} busy={busy} apply={applyPreset}
+          save={name => void run(() => savePreset(name,snapshotSchema.parse(snapshot)), 'Brand preset saved.')}
+          remove={async preset => {
+            await presets.delete(preset.id); setBrandPresets(items => items.filter(item => item.id !== preset.id));
+            setNotice('Brand preset deleted.');
+          }} />}
+      </>}
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+    </Dialog>}
+    {assetKind && <Dialog title={'Edit ' + assetKind} close={() => setAssetKind(undefined)} busy={busy} className="bill-inspector">
+      <fieldset className="editor-form" disabled={busy}><BrandAssetControls {...assetControls} kind={assetKind} /></fieldset>
+      <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
+    </Dialog>}
     {dialog === 'import' && <ImportDialog invoiceId={invoiceId} snapshot={snapshot} close={() => setDialog()} apply={(value, importedAssets) => {
       setCatalogue(items => [...items.filter(item => !importedAssets.some(asset => asset.id === item.id)), ...importedAssets]);
       setSnapshot(value); setNotice('Reviewed fields applied to the draft.');

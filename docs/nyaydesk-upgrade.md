@@ -49,7 +49,7 @@ Weeks run Monday to Sunday. Petitions use filing dates. Recovery periods include
 
 Optional columnLabels preserves legacy documents. Clearing/resetting an override restores the template's default heading. All six bill templates render overrides; revisions, presets, section copies and backups preserve them. Frontend and backend contract sources match. Keep REACT_APP_COLUMN_LABELS_ENABLED=false against the old strict backend.
 
-The editor separates Content, Design, Fields & columns, Branding and Checks. Bill entries contains row controls; Design holds bill/invoice choice. Collapse/Expand controls only appear when the current panel contains multiple accordions. Native text fields keep their editing behavior; long full values wrap below cramped inputs/selects, and textareas expand. Password values are excluded.
+The bill editor opens on the editable document. The toolbar opens Design, Fields & columns, Branding and Checks. Bill entries keeps secondary amounts, reordering and page breaks under each entry’s options. Inline text wraps on the document, and PDF preview displays the paginated export.
 
 Saved image deletion archives the image from future choices while historical bills/revisions can still resolve it. Trash preserves bills for 30 days; restore increments the version. Logical expiry is exact while physical DynamoDB TTL removal is asynchronous. Maintenance protects recoverable attachments. Active-record ZIP backups exclude Trash; restore a trashed bill before including it in a backup.
 
@@ -241,6 +241,18 @@ Netlify production builds enable profile photos through netlify.toml. The publis
 Workspace startup and initial bill, editor, petition, recovery and report loads use layout-matched skeletons. The views wait for their required requests to settle. Dialogs loading account, document history, directory, letterhead and Trash data use local skeletons. Background refresh keeps usable data visible, and load errors replace the skeleton with feedback.
 
 Help & walkthrough is available from workspace navigation on desktop and mobile. Guides spotlight existing controls and answer common questions from a local catalogue. Tour welcome and completion preferences are stored for the signed-in user in the current browser.
+
+### Document-first bill editor (24 December 2026)
+
+Edit the bill title in the header and edit addresses, dates, entries and totals directly on the document. A blank bill opens with one editable entry. Open an entry’s options for secondary amounts, reordering and page breaks. Design, Fields & columns, Branding and Checks open from the toolbar. Select an image on the document to change its asset, placement, size or visibility.
+
+PDF preview shows the exact paginated output for the active template. Export uses that same renderer for downloads, the archive and sharing. The document canvas reflows on small screens and adds editing controls around the printed content.
+
+### Bill editor refinements (24 December 2026)
+
+The recipient block shows one client or company name and offers an optional distinct contact person. Choose saved client opens a searchable list with full names. The paper no longer contains hidden-field sections, the currency control, tax ID fields or the old client reference-code field. Saved values remain available to the existing PDF renderer.
+
+Each bill row has visible movement and removal controls. More opens secondary amounts and the page-break setting. The toolbar uses Edit Bill, Preview PDF, Style & Template, Show / Hide Fields, Logo & Stamp and Check Bill. Use Show / Hide Fields to restore notes, terms, amount in words or the due date.
 
 ### Envelope Labels
 

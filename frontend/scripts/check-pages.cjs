@@ -13,6 +13,10 @@ draft.snapshot.lineItems=[model.lineItemSchema.parse({id:'entry-one',serialLabel
 recovery.clientName=petition.clientName;
 const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,createdAt:'2026-12-13T00:00:00Z',updatedAt:'2026-12-13T00:00:00Z'});
 if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
+if(process.argv.includes('--editor-layout')){
+ const company='Example Manufacturing and Professional Educational Supplies Private Limited';
+ invoice.snapshot.recipient={...invoice.snapshot.recipient,organization:company,clientName:company};
+}
 const envelopeIssuer={...draft.snapshot.issuer,name:'Example Chambers',businessName:'Example Chambers',officeAddress:'8 Synthetic Lane, Meerut, UP - 250002',mobile:'0121 2345678'};
 const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',
  issuer:(process.argv.includes('--envelope-labels')||process.argv.includes('--envelope-camera'))?envelopeIssuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
@@ -233,35 +237,83 @@ if(registerOptions){
  if(errors.length)throw Error(errors.join(' | '));return;
 }
 if(process.argv.includes('--editor-layout')){
- for(const viewport of [{width:1920,height:1000},{width:1440,height:900},{width:1024,height:768},{width:393,height:852},{width:320,height:852},{width:844,height:390}]){
-  await page.setViewportSize(viewport);await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('tab',{name:'Content',exact:true}).waitFor();
-  if(process.argv.includes('--empty-entry')){
-   await page.getByLabel('Particular',{exact:true}).waitFor({state:'attached'});
-   await page.getByRole('button',{name:'Sections',exact:true}).click();await page.getByRole('menuitem',{name:'Collapse all',exact:true}).click();
-   if(await page.locator('.editor-form-scroll details[open]').count())throw Error('Sections did not collapse');
-   await page.getByRole('button',{name:'Sections',exact:true}).click();await page.getByRole('menuitem',{name:'Expand all',exact:true}).click();
-   const values=await page.locator('.editor-form-scroll details').evaluateAll(els=>els.every(el=>el.open));if(!values)throw Error('Sections did not expand');
-  }
-  const form=page.locator('.editor-form-scroll'),preview=page.getByRole('tab',{name:'Preview',exact:true}),split=!(await preview.isVisible());
-  if(split)await waitForPdf('.preview-panel');
-  const initial=await page.evaluate(()=>{const f=document.querySelector('.editor-fields'),p=document.querySelector('.preview-panel'),a=document.querySelector('.floating-editor-actions'),h=document.querySelector('.editor-heading'),t=h.querySelector('.actions');return{form:f.getBoundingClientRect().top,preview:p.getBoundingClientRect().top,actions:a.getBoundingClientRect().top,right:t.getBoundingClientRect().right,edge:h.getBoundingClientRect().left+h.clientWidth,tabs:document.querySelector('.editor-pane-controls .tabs').getBoundingClientRect().top,height:document.querySelector('.editor-form-scroll').clientHeight,scroll:document.querySelector('.editor-form-scroll').scrollHeight};});
-  if(initial.height<80)throw Error('Form has no usable scroll area '+viewport.width);
-  if(Math.abs(initial.right-initial.edge)>2)throw Error('Header actions are not aligned right '+viewport.width);
-  if(split&&Math.abs(initial.form-initial.preview)>1)throw Error('Panes start at different heights');
-  await form.evaluate(el=>el.scrollTop=el.scrollHeight);
-  const after=await page.evaluate(()=>({preview:document.querySelector('.preview-panel').getBoundingClientRect().top,actions:document.querySelector('.floating-editor-actions').getBoundingClientRect().top,page:document.querySelector('.page.editor').scrollTop,scroll:document.querySelector('.editor-form-scroll').scrollTop}));
-  if(after.scroll<=0||Math.abs(after.actions-initial.actions)>1||after.page!==0||(split&&Math.abs(after.preview-initial.preview)>1))throw Error('Pane scrolling moved fixed controls '+viewport.width);
-  const pinned=await page.locator('.editor-fields').evaluate(el=>{const tabs=el.querySelector('.editor-pane-controls > .tabs').getBoundingClientRect(),form=el.getBoundingClientRect();return {top:tabs.top,form:form.top,bottom:tabs.bottom,edge:form.bottom,padding:parseFloat(getComputedStyle(el).paddingTop)};});if(Math.abs(pinned.top-initial.tabs)>1||pinned.bottom>=pinned.edge)throw Error('Editor tabs did not stay pinned '+viewport.width+' '+JSON.stringify(pinned));await screenshot('editor-scrolled-'+viewport.width);
-  await form.evaluate(el=>el.scrollTop=0);
-  if(!split){await preview.click();await waitForPdf('.preview-panel');}
-  await assertFits('Independent editor '+viewport.width);await screenshot('editor-layout-'+viewport.width);
-  console.log('Independent panes and fixed right-aligned actions passed '+viewport.width+'x'+viewport.height);
+ await context.addInitScript(()=>localStorage.removeItem('invoice-ledger:draft:synthetic-user:synthetic-bill'));
+ const touch=await context.newCDPSession(page);
+ for(const viewport of [{width:1440,height:900},{width:1280,height:800},{width:768,height:1024},{width:375,height:852},{width:320,height:852},{width:844,height:390}]){
+  const coarse=viewport.width<=844;
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:coarse,maxTouchPoints:1});
+  await page.setViewportSize(viewport);
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const form=page.locator('.bill-sheet-scroll');
+  await form.waitFor();
+  const field=name=>form.getByRole('textbox',{name,exact:true});
+  const dates=['Issue date','Due date'].map(name=>form.getByLabel(name,{exact:true}));
+  const longName=invoice.snapshot.recipient.organization;
+  if(await field('Client or company name').inputValue()!==longName||await field('Contact person (optional)').count())throw Error('Client name was repeated');
+  await form.getByRole('button',{name:'Choose saved client',exact:true}).click();
+  const chooser=page.getByRole('dialog',{name:'Choose saved client',exact:true});
+  const option=chooser.getByRole('button',{name:longName,exact:true});
+  if(!await option.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1))throw Error('Client name did not wrap at '+viewport.width);
+  await assertFits('Saved client chooser '+viewport.width);
+  await option.click();
+  if(await form.locator('.bill-recipient .complete-field-value').count())throw Error('Client picker duplicated the selected name');
+  for(const [name,value] of [
+   ['Document number','EDITOR-2026'],['Business or advocate name','Test Advocate'],
+   ['Client or company name','Reviewed Sample Company'],['Recipient address','14 Example Road\nExample City'],
+   ['Cover note','Reviewed cover note'],['Particular','Reviewed bill entry'],['Amount override','1200.10'],
+   ['Total override','1250.20'],['Notes','Reviewed notes'],['Terms','Reviewed terms'],
+  ])await field(name).fill(value);
+  const title=page.getByRole('textbox',{name:'Document name',exact:true});
+  await title.fill('Reviewed synthetic bill');
+  await dates[0].fill('2026-12-24');
+  await dates[1].fill('2026-12-31');
+  for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=145&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
+  await form.getByRole('button',{name:'Add row',exact:true}).click();
+  await field('Particular').nth(1).fill('Second row');
+  await form.getByRole('button',{name:'Move row 2 up',exact:true}).click();
+  if(await field('Particular').first().inputValue()!=='Second row')throw Error('Visible row movement did not work');
+  await form.getByRole('button',{name:'More for row 2',exact:true}).click();
+  const more=page.getByRole('dialog',{name:'More for row 2',exact:true});
+  await more.getByLabel('Quantity',{exact:true}).fill('2');
+  await assertFits('Row options '+viewport.width);
+  await more.getByRole('button',{name:'Done',exact:true}).click();
+  await form.getByRole('button',{name:'Remove row 1',exact:true}).click();
+  const rowActions=form.getByRole('group',{name:'Actions for row 1'});
+  if(coarse&&!await rowActions.evaluate(el=>[...el.querySelectorAll('button')].every(btn=>btn.offsetHeight>=44&&btn.offsetWidth>=44)))
+   throw Error('Row touch targets are too small at '+viewport.width);
+  await rowActions.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const accessible=await rowActions.evaluate(el=>{
+   const rail=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+   return [...el.querySelectorAll('button')].every(button=>{
+    const row=button.getBoundingClientRect();
+    return row.bottom<=rail.top+1||row.right<=rail.left+1||row.top>=rail.bottom-1;
+   });
+  });
+  if(!accessible)throw Error('Row actions overlap Save / Export at '+viewport.width);
+  const bounds=await form.evaluate(el=>({height:el.clientHeight,width:el.clientWidth,scrollWidth:el.scrollWidth,
+   clipped:[...el.querySelectorAll('.bill-inline-text textarea')].filter(field=>field.getClientRects().length
+    &&(field.scrollHeight>field.clientHeight+2||field.scrollWidth>field.clientWidth+2)).map(field=>({
+    field:field.getAttribute('aria-label'),client:field.clientHeight,scroll:field.scrollHeight,
+   }))}));
+  if(bounds.height<80||bounds.scrollWidth>bounds.width+1||bounds.clipped.length)throw Error('Document does not fit at '+viewport.width+' '+JSON.stringify(bounds));
+  await assertFits('Inline document '+viewport.width);
+  await page.getByRole('button',{name:'Preview PDF',exact:true}).click();
+  await waitForPdf('.preview-panel');
+  const pdfText=page.locator('.preview-panel .textLayer');
+  for(const text of ['Reviewed Sample Company','Reviewed cover note','Reviewed bill entry','1250.20','Reviewed notes','Reviewed terms'])
+   await pdfText.getByText(text,{exact:true}).waitFor({timeout:8000});
+  if(await page.getByText(/Blank PDF pages:/).count())throw Error('Preview has blank PDF pages');
+  await assertFits('PDF preview '+viewport.width);
+  await screenshot('editor-layout-'+viewport.width);
+  console.log('Edited and previewed bill at '+viewport.width+'x'+viewport.height);
  }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
  return;
 }
 
-if(process.argv.includes('--preview')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('tab',{name:'Content',exact:true}).waitFor();const tab=page.getByRole('tab',{name:'Preview',exact:true});if(await tab.isVisible())await tab.click();await waitForPdf('.preview-panel');await assertFits('Final preview toolbar '+width);if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Zoom value duplicated');const fits=await page.locator('.viewer-controls').evaluateAll(nodes=>nodes.every(el=>{const p=el.closest('.viewer'),r=el.getBoundingClientRect(),b=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}));if(!fits)throw Error('Preview controls overflow');}console.log('Final PDF preview controls fit at 320 and 1440');return;}
-if(process.argv.includes('--fields')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});const name=page.getByRole('textbox',{name:'Document name',exact:true});await name.waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('.complete-field-value')].some(el=>el.textContent.startsWith('Monthly professional services')));const field=page.getByRole('textbox',{name:'Particular',exact:true}).first();await field.fill('Long professional services description and retained correspondence. '.repeat(8));await page.waitForFunction(()=>[...document.querySelectorAll('textarea')].some(el=>el.value.startsWith('Long professional')&&el.clientHeight>=el.scrollHeight-2));await assertFits('Full field values '+width);await screenshot('readable-fields-'+width);}if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Preview toolbar duplicated a readable zoom value');console.log('Full long input and textarea values remain visible at 320 and 1440');return;}
+if(process.argv.includes('--preview')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();const tab=page.getByRole('button',{name:'Preview PDF',exact:true});if(await tab.isVisible())await tab.click();await waitForPdf('.preview-panel');await assertFits('Final preview toolbar '+width);if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Zoom value duplicated');const fits=await page.locator('.viewer-controls').evaluateAll(nodes=>nodes.every(el=>{const p=el.closest('.viewer'),r=el.getBoundingClientRect(),b=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}));if(!fits)throw Error('Preview controls overflow');}console.log('Final PDF preview controls fit at 320 and 1440');return;}
+if(process.argv.includes('--fields')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});const name=page.getByRole('textbox',{name:'Document name',exact:true});await name.waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('textarea[name],textarea[aria-label="Document name"]')].some(el=>el.value.startsWith('Monthly professional services')&&el.clientHeight>=el.scrollHeight-2));const field=page.getByRole('textbox',{name:'Particular',exact:true}).first();await field.fill('Long professional services description and retained correspondence. '.repeat(8));await page.waitForFunction(()=>[...document.querySelectorAll('textarea')].some(el=>el.value.startsWith('Long professional')&&el.clientHeight>=el.scrollHeight-2));await assertFits('Full field values '+width);await screenshot('readable-fields-'+width);}if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Preview toolbar duplicated a readable zoom value');console.log('Full long input and textarea values remain visible at 320 and 1440');return;}
 if(process.argv.includes('--account-layout')){
  for(const viewport of [{width:1440,height:900},{width:375,height:852},{width:844,height:390}]){
   await page.setViewportSize(viewport);await page.goto(base+'/dashboard',{waitUntil:'networkidle'});await page.locator('main.page').waitFor();
@@ -281,16 +333,16 @@ if(process.argv.includes('--shell-audit')||process.argv.includes('--shell-tail')
   for(const route of ['/dashboard','/invoices/synthetic-bill','/cases','/recoveries','/reports'].filter(r=>!process.argv.includes('--shell-tail')||['/invoices/synthetic-bill','/cases','/recoveries'].includes(r))){
    await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('main.page').waitFor();
    if(route==='/cases'||route==='/recoveries'){await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption(cases.allClients);await page.locator('.case-table tbody tr,.recovery-table tbody tr,.case-mobile-cards li,.recovery-mobile-cards li').first().waitFor({state:'attached'});}
-   if(route.startsWith('/invoices')){await page.getByRole('tab',{name:'Content',exact:true}).waitFor();const preview=page.getByRole('tab',{name:'Preview',exact:true});if(await preview.isVisible())await preview.click();await waitForPdf('.preview-panel');}
+   if(route.startsWith('/invoices')){await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();const preview=page.getByRole('button',{name:'Preview PDF',exact:true});if(await preview.isVisible())await preview.click();await waitForPdf('.preview-panel');}
    await shell('normal '+route+' '+viewport.width);await screenshot('shell-normal-'+route.split('/')[1]+'-'+viewport.width);
    await badge();await shell('badge '+route+' '+viewport.width);if(route.startsWith('/invoices')){const clear=await page.locator('.viewer-bar button,.viewer-bar select').evaluateAll(els=>els.filter(el=>el.getClientRects().length&&!el.disabled).every(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));if(!clear)throw Error('PDF toolbar covered by floating actions '+viewport.width);}await screenshot('shell-badge-'+route.split('/')[1]+'-'+viewport.width);
    const actions=page.locator('.floating-editor-actions,.floating-register-actions');if(await actions.count()){const safe=await actions.evaluate(el=>{const r=el.getBoundingClientRect(),b=document.getElementById('nl-badge-frame').getBoundingClientRect();return getComputedStyle(el).position==='fixed'&&r.left>=0&&r.right<=innerWidth&&r.bottom<b.top-2&&r.width<innerWidth-16&&[...el.querySelectorAll('button')].every(btn=>{const p=btn.getBoundingClientRect();return p.height>=44&&btn.contains(document.elementFromPoint(p.x+p.width/2,p.y+p.height/2));});});if(!safe)throw Error('Corner action collision '+route+' '+viewport.width);}
    await page.locator('main.page').evaluate(el=>el.scrollTop=el.scrollHeight);await settled();
    if(process.argv.includes('--shell-tail')){
-    if(route.startsWith('/invoices')){const tab=page.getByRole('tab',{name:'Editor',exact:true});if(await tab.isVisible())await tab.click();await page.locator('.editor-form-scroll').evaluate(el=>el.scrollTop=el.scrollHeight);await page.locator('.editor-form-scroll input,.editor-form-scroll textarea,.editor-form-scroll select,.editor-form-scroll button').locator('visible=true').last().scrollIntoViewIfNeeded();}
+    if(route.startsWith('/invoices')){const tab=page.getByRole('button',{name:'Edit Bill',exact:true});if(await tab.isVisible())await tab.click();await page.locator('.bill-sheet-scroll').evaluate(el=>el.scrollTop=el.scrollHeight);await page.locator('.bill-sheet-scroll input,.bill-sheet-scroll textarea,.bill-sheet-scroll select,.bill-sheet-scroll button').locator('visible=true').last().scrollIntoViewIfNeeded();}
     else {await page.locator('.case-table-scroll,.recovery-table-scroll').evaluateAll(els=>els.forEach(el=>{el.scrollTop=el.scrollHeight;el.scrollLeft=el.scrollWidth;}));await page.locator('main.page').evaluate(el=>el.scrollTop=el.scrollHeight);}
-    if(route.startsWith('/invoices')){const fields=page.locator('.editor-form-scroll input,.editor-form-scroll textarea,.editor-form-scroll select,.editor-form-scroll button').locator('visible=true');const count=await fields.count();for(let n=Math.max(0,count-3);n<count;n++){const field=fields.nth(n);await field.scrollIntoViewIfNeeded();await settled();const clear=await field.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});if(!clear)throw Error('Final bill field covered by corner chrome '+viewport.width+' field '+n);} }
-    await settled();const last=await page.evaluate(()=>{const selector=document.querySelector('.editor-form-scroll')?'.editor-form-scroll input,.editor-form-scroll textarea,.editor-form-scroll select,.editor-form-scroll button':'.case-mobile-cards li:last-child button,.recovery-mobile-cards li:last-child button,.case-table tbody tr:last-child button,.recovery-table tbody tr:last-child button';const controls=[...document.querySelectorAll(selector)].filter(el=>el.getClientRects().length),el=controls.at(-1),r=el?.getBoundingClientRect(),a=document.querySelector('.floating-editor-actions,.floating-register-actions').getBoundingClientRect();if(!r)return false;const overlap=r.right>a.left&&r.left<a.right;return r.top>=0&&r.bottom<=innerHeight&&(!overlap||r.bottom<a.top-4)&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});if(!last)throw Error('Final control trapped behind floating actions '+route+' '+viewport.width);
+    if(route.startsWith('/invoices')){const fields=page.locator('.bill-sheet-scroll input,.bill-sheet-scroll textarea,.bill-sheet-scroll select,.bill-sheet-scroll button').locator('visible=true');const count=await fields.count();for(let n=Math.max(0,count-3);n<count;n++){const field=fields.nth(n);await field.scrollIntoViewIfNeeded();await settled();const clear=await field.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});if(!clear)throw Error('Final bill field covered by corner chrome '+viewport.width+' field '+n);} }
+    await settled();const last=await page.evaluate(()=>{const selector=document.querySelector('.bill-sheet-scroll')?'.bill-sheet-scroll input,.bill-sheet-scroll textarea,.bill-sheet-scroll select,.bill-sheet-scroll button':'.case-mobile-cards li:last-child button,.recovery-mobile-cards li:last-child button,.case-table tbody tr:last-child button,.recovery-table tbody tr:last-child button';const controls=[...document.querySelectorAll(selector)].filter(el=>el.getClientRects().length),el=controls.at(-1),r=el?.getBoundingClientRect(),a=document.querySelector('.floating-editor-actions,.floating-register-actions').getBoundingClientRect();if(!r)return false;const overlap=r.right>a.left&&r.left<a.right;return r.top>=0&&r.bottom<=innerHeight&&(!overlap||r.bottom<a.top-4)&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});if(!last)throw Error('Final control trapped behind floating actions '+route+' '+viewport.width);
     await screenshot('shell-tail-'+route.split('/')[1]+'-'+viewport.width);
    }
    if(route==='/reports'){const download=page.getByRole('button',{name:'Download Client Summary PDF',exact:true});await download.scrollIntoViewIfNeeded();const free=await download.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});if(!free)throw Error('Report download covered by badge '+viewport.width);}
@@ -300,7 +352,7 @@ if(process.argv.includes('--shell-audit')||process.argv.includes('--shell-tail')
     if(viewport.width===375){await page.getByRole('button',{name:'Open navigation menu'}).click();await page.getByRole('button',{name:'My Default Profile',exact:true}).click();}else{await page.getByRole('button',{name:'My account',exact:true}).click();await page.getByRole('dialog',{name:'Account and appearance'}).getByRole('button',{name:'My Default Profile',exact:true}).click();}await modal('Default profile');
    }
    if(!process.argv.includes('--shell-tail')&&(viewport.width===1440||viewport.width===375)&&route.startsWith('/invoices')){
-    const editor=page.getByRole('tab',{name:'Editor',exact:true});if(await editor.isVisible())await editor.click();for(const name of ['Import','Status','History','Export']){await page.getByRole('button',{name,exact:true}).click();await modal(name);}
+    const editor=page.getByRole('button',{name:'Edit Bill',exact:true});if(await editor.isVisible())await editor.click();for(const name of ['Import','Status','History','Export']){await page.getByRole('button',{name,exact:true}).click();await modal(name);}
    }
    if(!process.argv.includes('--shell-tail')&&(viewport.width===1440||viewport.width===375)&&(route==='/cases'||route==='/recoveries')){
     await page.getByRole('button',{name:route==='/cases'?'New petition':'New recovery',exact:true}).click();await modal(route.slice(1)+' form');
@@ -1219,7 +1271,7 @@ if (process.argv.includes('--help-guide')) {
  const tour=page.getByRole('region',{name:'Guided walkthrough'});
  await page.locator('.dashboard-controls[data-guide-highlight]').waitFor();
  await tour.getByRole('button',{name:'Next',exact:true}).click();
- await page.locator('#document-tab-content[data-guide-highlight]').waitFor();
+ await page.locator('[data-guide="document-sheet"][data-guide-highlight]').waitFor();
  await tour.getByRole('button',{name:'Next',exact:true}).click();
  await page.locator('[data-guide="preview"][data-guide-highlight]').waitFor();
  await tour.getByRole('button',{name:'Next',exact:true}).click();
@@ -1291,13 +1343,13 @@ for(const viewport of viewports){
    if(values[0])await select.selectOption(values[0]);
   }
   if(route.startsWith('/invoices/')&&!layout){
-   await page.getByRole('tab',{name:'Content',exact:true}).waitFor();
-   const previewTab=page.getByRole('tab',{name:'Preview',exact:true});
+   await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();
+   const previewTab=page.getByRole('button',{name:'Preview PDF',exact:true});
    if(await previewTab.isVisible())await previewTab.click();
    await waitForPdf('.preview-panel');await assertFits('Rendered bill preview '+width);
-   const editorTab=page.getByRole('tab',{name:'Editor',exact:true});
+   const editorTab=page.getByRole('button',{name:'Edit Bill',exact:true});
    if(await editorTab.isVisible())await editorTab.click();
-   if(width===320||width===1440)for(const tab of ['Design','Fields & columns','Branding','Checks','Content']){await page.getByRole('tab',{name:tab,exact:true}).click();await assertFits('Editor '+tab+' '+width);}
+   if(width===320||width===1440)for(const label of ['Style & Template','Show / Hide Fields','Logo & Stamp','Check Bill']){await page.getByRole('button',{name:label,exact:true}).click();await page.getByRole('dialog',{name:label,exact:true}).waitFor();await assertFits('Editor '+label+' '+width);await closeDialog();}
   }
   await assertFits(route+' '+width);
   if(process.argv.includes('--badge')){

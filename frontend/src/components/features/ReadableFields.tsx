@@ -10,7 +10,7 @@ export function ReadableFields(){
   function schedule(){if(!frame)frame=requestAnimationFrame(scan);}
   const resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):{observe() {},unobserve() {},disconnect() {}};
   function scan(){
-   frame=0;const next:Value[]=[],controls=[...document.querySelectorAll<Control>('input,select,textarea')],current=new Set<Element>(controls);
+   frame=0;const next:Value[]=[],controls=[...document.querySelectorAll<Control>('input,select,textarea:not([data-bill-inline])')],current=new Set<Element>(controls);
    for(const node of observed)if(!current.has(node)){resize.unobserve(node);observed.delete(node);}
    for(const control of controls){
     if(!observed.has(control)){resize.observe(control);observed.add(control);}

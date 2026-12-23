@@ -40,11 +40,9 @@ export function useHelpClearance(open: boolean) {
 }
 
 function reveal(step: GuideEntry, activate: boolean) {
-  if (activate && step.area === 'editor' && (step.tab || step.id === 'preview')) {
-    const pane = visible('#workspace-pane-tab-' + (step.id === 'preview' ? 'preview' : 'editor'));
-    if (pane && pane.getAttribute('aria-selected') === 'false') pane.click();
-    const tab = step.tab && visible('#document-tab-' + step.tab);
-    if (tab && tab.getAttribute('aria-selected') === 'false') tab.click();
+  if (activate && step.area === 'editor' && (step.tab === 'content' || step.id === 'preview')) {
+    const mode = visible('#workspace-pane-tab-' + (step.id === 'preview' ? 'preview' : 'editor'));
+    if (mode?.getAttribute('aria-pressed') === 'false') mode.click();
   }
   const target = visible(step.target) ?? (step.area === 'workspace' ? visible('.navigation-toggle') : undefined);
   if (activate && step.expand && target instanceof HTMLDetailsElement && !target.open) target.open = true;
