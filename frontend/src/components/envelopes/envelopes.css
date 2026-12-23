@@ -1,5 +1,6 @@
 .envelope-page {display:grid; gap:1rem; align-content:start; min-width:0}
-.envelope-page > .heading {margin:0}
+.envelope-page > .heading {margin:0;align-items:center}
+.envelope-page > .heading > h1 {flex:1 1 9rem;margin:0}
 .envelope-page > .heading button {min-height:44px}
 .envelope-panel {padding:clamp(.75rem,2.4vw,1.35rem);min-width:0}
 .envelope-panel :is(h2,h3) {margin:0}
@@ -25,7 +26,6 @@
  .envelope-entry-actions .envelope-camera {grid-column:1/-1}
  .envelope-entry-actions button {justify-content:center;padding-inline:.5rem}
 }
-.envelope-details {padding-top:1rem}
 .envelope-sources {margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .envelope-sources li {align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line)}
 .envelope-sources li > div {min-width:0;overflow-wrap:anywhere}
@@ -38,10 +38,17 @@
 .envelope-proof {min-width:0;margin:0;overflow-wrap:anywhere}
 .envelope-proof figcaption {padding-top:.35rem;color:var(--muted);font-size:.8rem}
 .envelope-recipient-form:only-child {grid-column:1/-1}
-.envelope-drafts {padding:.5rem 0}
-.envelope-backup-actions {margin-block-start:.75rem}
-.envelope-backup-actions .actions {flex-wrap:wrap}
-.envelope-backup-actions button {min-height:44px;white-space:normal}
+.envelope-draft-dialog.dialog {width:min(36rem,calc(100% - 1rem))}
+.envelope-draft-dialog .dialog-body {display:grid;gap:.85rem}
+.envelope-draft-dialog :is(p,h3) {margin:0;overflow-wrap:anywhere}
+.envelope-draft-dialog input[hidden] {display:none}
+.envelope-draft-dialog :is(select,button) {min-height:44px;max-inline-size:100%;white-space:normal}
+.envelope-draft-controls {flex-wrap:wrap;gap:.5rem}
+.envelope-backup-actions {display:grid;gap:.6rem;padding-block-start:.85rem;border-block-start:1px solid var(--line)}
+.envelope-backup-actions h3 {font-size:1rem}
+@media (max-width:420px) {
+ .envelope-backup-actions .envelope-draft-controls > button {flex:1 1 100%}
+}
 .envelope-address {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
 .envelope-address > label > span {display:flex;flex-wrap:wrap;gap:.3rem}
 .envelope-wide {grid-column:1/-1}

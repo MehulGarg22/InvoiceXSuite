@@ -825,9 +825,27 @@ if (process.argv.includes('--envelope-camera')) {
  const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).tap()]);
  await download.saveAs(path.join(output,'envelope-camera-audit.pdf'));
  await preview.getByRole('button',{name:'Close dialog'}).tap();
- await page.getByText('Drafts and backups',{exact:true}).tap();
- const [backup]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download envelope backup',exact:true}).tap()]);
+ const launchDrafts=page.getByRole('button',{name:'Manage drafts',exact:true});
+ const draftManager=page.getByRole('dialog',{name:'Manage envelope drafts'});
+ if(await page.getByRole('button',{name:'Download envelope backup',exact:true}).count())throw Error('Backup action is on the main workflow');
+ await launchDrafts.tap();
+ for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await assertFits('Envelope draft manager '+width+'x'+height);
+  if(!await draftManager.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1))throw Error('Draft controls overflow at '+width);
+ }
+ let backupDownloads=0;
+ page.on('download',()=>backupDownloads++);
+ await draftManager.getByRole('button',{name:'Download envelope backup',exact:true}).tap();
+ const exportReview=page.getByRole('dialog',{name:'Download private backup?'});
+ await exportReview.getByText(/recipient addresses, sender details and original files/).waitFor();
+ if(backupDownloads)throw Error('A private archive downloaded without confirmation');
+ await exportReview.getByRole('button',{name:'Cancel',exact:true}).tap();
+ if(backupDownloads)throw Error('Cancelling export downloaded a private archive');
+ await draftManager.getByRole('button',{name:'Download envelope backup',exact:true}).tap();
+ const [backup]=await Promise.all([page.waitForEvent('download'),exportReview.getByRole('button',{name:'Download backup',exact:true}).tap()]);
  const archived=await backup.path();
+ await draftManager.getByRole('button',{name:'Close dialog'}).tap();
  const [desktopChooser]=await Promise.all([page.waitForEvent('filechooser'),cameraPanel.getByRole('button',{name:'Add files',exact:true}).tap()]);
  await desktopChooser.setFiles({name:'desktop-cancel.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
  await crop.locator('.envelope-photo-selection').waitFor();
@@ -841,18 +859,32 @@ if (process.argv.includes('--envelope-camera')) {
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).count())throw Error('Removed photo was still present in the PDF');
  await preview.getByRole('button',{name:'Close dialog'}).tap();
- await page.getByRole('button',{name:'Delete draft',exact:true}).tap();
+ await launchDrafts.tap();
+ await draftManager.getByRole('button',{name:'Delete draft',exact:true}).tap();
  await page.getByRole('dialog',{name:'Delete envelope draft?'}).getByRole('button',{name:'Delete draft',exact:true}).tap();
- await review.waitFor({state:'hidden'});
- const [restore]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Restore envelope backup',exact:true}).tap()]);
- await restore.setFiles({name:'synthetic.envelopes',mimeType:'application/octet-stream',buffer:fs.readFileSync(archived)});
- await page.getByText('Restored 1 draft.',{exact:true}).waitFor();
+ await draftManager.getByText('Draft deleted.',{exact:true}).waitFor();
+ if(!await draftManager.getByLabel('Current draft').evaluate(select=>select===document.activeElement))throw Error('Focus did not return to the remaining draft');
+ async function chooseBackup(){
+  const [restore]=await Promise.all([page.waitForEvent('filechooser'),draftManager.getByRole('button',{name:'Restore envelope backup',exact:true}).tap()]);
+  await restore.setFiles({name:'synthetic.envelopes',mimeType:'application/octet-stream',buffer:fs.readFileSync(archived)});
+ }
+ const importReview=page.getByRole('dialog',{name:'Restore envelope backup?'});
+ await chooseBackup();
+ await importReview.getByText(/1 new draft to restore/).waitFor();
+ await importReview.getByRole('button',{name:'Cancel',exact:true}).tap();
+ await draftManager.getByRole('button',{name:'Close dialog'}).tap();
+ if(await review.count())throw Error('Cancelling the restore still added recipients');
+ await launchDrafts.tap();
+ await chooseBackup();
+ await importReview.getByRole('button',{name:'Restore backup',exact:true}).tap();
+ await draftManager.getByText('Restored 1 draft.',{exact:true}).waitFor();
+ await draftManager.getByRole('button',{name:'Close dialog'}).tap();
  await review.getByText('2 labels ready · 0 to review',{exact:true}).waitFor();
  await previewButton.tap();
  await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(errors.length)throw Error(errors.join(' | '));
- console.log('Keyboard and pointer crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF and backup restore passed at five viewport sizes.');
+ console.log('Keyboard and pointer crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF, private backup confirmations and draft management passed at five viewport sizes.');
  return;
 }
 if (process.argv.includes('--envelope-labels')) {

@@ -1,19 +1,18 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {Camera,Download,Eye,Plus,Upload} from 'lucide-react';
+import {Camera,Eye,FolderOpen,Plus,Upload} from 'lucide-react';
 import {presets} from '../../services/presetsApi';
-import {downloadBlob} from '../../services/files';
-import {createEnvelopeBackup,mergeEnvelopeBackup,readEnvelopeBackup} from './envelopeBackup';
+import {EnvelopeDraftManager} from './EnvelopeDraftManager';
 import {useWorkspace} from '../invoices/Workspace';
 import {Dialog} from '../invoices/Controls';
 import {useDefaultProfile} from '../invoices/defaultProfile';
-import {isUploadedSource,missing,newBatch,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
+import {isUploadedSource,missing,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
 import {EnvelopePhotoCrop} from './EnvelopePhotoCrop';
 import {isPhotoFile} from './photo';
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
 import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
 import {envelopeSenderRequest,hasSender,sameSender,selectEnvelopeSender,senderFromProfile} from './sender';
-import {reason,useEnvelopeDrafts} from './useEnvelopeDrafts';
+import {useEnvelopeDrafts} from './useEnvelopeDrafts';
 import './envelopes.css';
 
 export function EnvelopeLabels() {
@@ -34,16 +33,12 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const defaultSender=savedSender??cloudSender??drafts?.defaultSender??profileSender;
   const [selectedId,setSelectedId]=useState('');
   const [uploadNotice,setUploadNotice]=useState('');
-  const [backupBusy,setBackupBusy]=useState(false);
-  const [backupStatus,setBackupStatus]=useState('');
+  const [draftManagerOpen,setDraftManagerOpen]=useState(false);
   const [pdfStatus,setPdfStatus]=useState('');
-  const [downloadedId,setDownloadedId]=useState('');
   const [previewOpen,setPreviewOpen]=useState(false);
   const [photo,setPhoto]=useState<File>();
-  const [deleteOpen,setDeleteOpen]=useState(false);
   const [fileRemoval,setFileRemoval]=useState<Source|'all'>();
   const upload=useRef<HTMLInputElement>(null);
-  const backupInput=useRef<HTMLInputElement>(null);
   const camera=useRef<HTMLInputElement>(null);
   const nameInput=useRef<HTMLInputElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
@@ -60,13 +55,12 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const senderMissing=batch?missing(batch.sender,true):[];
   const senderPhoneIssue=!!batch&&suspiciousPhones(batch.sender.phones);
   const processing=!!inflight||!!job.current||!!batch?.sources.some(source=>!source.excluded&&source.status==='queued');
-  const blocked=processing||backupBusy||senderSaving||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
+  const blocked=processing||senderSaving||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
   const problemSources=batch?.sources.filter(source=>!source.excluded&&result?.issues.some(issue=>issue.id===source.id)
     &&!source.pages.some(page=>page.proposed))??[];
   const uploadedFiles=batch?.sources.filter(source=>isUploadedSource(source)&&!source.excluded)??[];
   const hasFiles=uploadedFiles.length>0;
   const removingCopies=!!fileRemoval&&fileRemoval!=='all'&&uploadedFiles.some(source=>source.duplicateOf===fileRemoval.id);
-  const isDownloaded=!!batch&&downloadedId===batch.id;
   const senderChoice=batch?.senderChoice??(batch&&hasSender(batch.sender)?'custom':'default');
   const showSenderFields=senderChoice==='custom'||(!loadingProfile&&!!senderMissing.length)||senderPhoneIssue;
   const defaultName=(senderChoice==='default'&&batch?.sender.name)||defaultSender?.name;
@@ -95,13 +89,13 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   },[drafts?.defaultSender,profiles,savedSender,cloudSender]);
 
   function pick(files:File[]) {
-    if(!files.length||backupBusy)return;
+    if(!files.length)return;
     setUploadNotice(batch&&files.length+uploadedFiles.length>60?'This draft can hold up to 60 files. Extra files were left out.':'');
     setPdfStatus('');
     addFiles(files);
   }
   function chooseFiles(files:File[],capture=false) {
-    if(backupBusy||!files.length)return;
+    if(!files.length)return;
     if(files.length===1&&(capture||isPhotoFile(files[0]))){setPhoto(files[0]);return;}
     pick(files);
   }
@@ -175,45 +169,6 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
       setSenderSaving(false);
     }
   }
-  function downloadBackup() {
-    if(!drafts||processing||backupBusy)return;
-    try {
-      downloadBlob(createEnvelopeBackup(drafts),'nyaydesk-envelope-backup.envelopes');
-      setBackupStatus('Envelope backup downloaded.');
-    } catch(error) {setBackupStatus(reason(error));}
-  }
-  async function restoreBackup(event:ChangeEvent<HTMLInputElement>) {
-    const file=event.target.files?.[0];
-    event.target.value='';
-    if(!file||processing||backupBusy)return;
-    setBackupBusy(true);
-    setBackupStatus('Reading envelope backup…');
-    try {
-      const source=await readEnvelopeBackup(file);
-      let added=0;
-      const stored=commit(current=>{
-        const merged=mergeEnvelopeBackup(current,source);
-        added=merged.added;
-        return merged.drafts;
-      },true);
-      if(!stored)return;
-      setSelectedId('');
-      setUploadNotice('');
-      setPdfStatus('');
-      await stored;
-      setBackupStatus(added ? 'Restored '+added+(added===1?' draft.':' drafts.') : 'These drafts are already in this browser.');
-    } catch(error) {setBackupStatus(reason(error));}
-    finally {setBackupBusy(false);}
-  }
-  function selectDraft(id:string) {
-    commit(value=>({...value,current:id}));setSelectedId('');setUploadNotice('');setPdfStatus('');
-  }
-  function newDraft() {
-    if(!batch||!drafts)return;
-    const next={...newBatch(),title:'Envelope labels · '+(drafts.batches.length+1)};
-    commit(value=>({...value,batches:[next,...value.batches],current:next.id}));
-    setSelectedId('');setUploadNotice('');setPdfStatus('');
-  }
   function confirmFileRemoval() {
     if(!fileRemoval||processing)return;
     const sourceId=fileRemoval==='all'?undefined:fileRemoval.id;
@@ -223,7 +178,11 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   }
 
   return <main id="main" className="page envelope-page" tabIndex={-1}>
-    <header className="heading"><h1>Envelope Labels</h1></header>
+    <header className="heading"><h1>Envelope Labels</h1>
+      {drafts&&batch&&<div className="actions"><button type="button" aria-haspopup="dialog" onClick={()=>setDraftManagerOpen(true)}>
+        <FolderOpen size={17}/>Manage drafts
+      </button></div>}
+    </header>
     {storageError&&<p role="alert">{storageError}</p>}
     {!drafts&&!storageError&&<p role="status">Opening your draft…</p>}
     {drafts&&batch&&result&&<>
@@ -234,9 +193,9 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
           <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" onChange={onUpload}/>
           <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={event=>onUpload(event,true)}/>
           <div className="envelope-entry-actions">
-            <button type="button" className="envelope-camera primary" disabled={backupBusy} onClick={()=>camera.current?.click()}><Camera size={17}/>Take photo</button>
-            <button type="button" className="envelope-upload" disabled={backupBusy} onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
-            <button type="button" disabled={backupBusy} onClick={enterAddress}><Plus size={17}/>Add manually</button>
+            <button type="button" className="envelope-camera primary" onClick={()=>camera.current?.click()}><Camera size={17}/>Take photo</button>
+            <button type="button" className="envelope-upload" onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
+            <button type="button" onClick={enterAddress}><Plus size={17}/>Add manually</button>
           </div>
         </div>
         {uploadNotice&&<p role="status">{uploadNotice}</p>}
@@ -306,27 +265,6 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
         {!processing&&!result.issues.length&&!result.printed.length&&<p className="muted">Approve at least one recipient to preview the PDF.</p>}
         {pdfStatus&&<p role="status">{pdfStatus}</p>}
       </section>}
-      <details className="envelope-drafts">
-        <summary>Drafts and backups</summary>
-        <div className="envelope-row envelope-details">
-          {drafts.batches.length>1&&<label>Draft<select value={batch.id} disabled={processing||backupBusy} onChange={event=>selectDraft(event.target.value)}>
-            {drafts.batches.map(value=><option key={value.id} value={value.id}>{value.title==='New batch'?'Envelope labels':value.title}</option>)}
-          </select></label>}
-          {(isDownloaded||drafts.batches.length>1)&&<div className="actions">
-            <button type="button" disabled={processing||backupBusy} onClick={newDraft}>New batch</button>
-            <button type="button" disabled={processing||backupBusy} className="danger" onClick={()=>setDeleteOpen(true)}>Delete draft</button>
-          </div>}
-        </div>
-        <div className="envelope-backup-actions">
-          <input hidden ref={backupInput} type="file" accept=".envelopes" onChange={event=>void restoreBackup(event)}/>
-          <div className="actions">
-            <button type="button" disabled={processing||backupBusy} onClick={downloadBackup}><Download size={17}/>Download envelope backup</button>
-            <button type="button" disabled={processing||backupBusy} onClick={()=>backupInput.current?.click()}><Upload size={17}/>Restore envelope backup</button>
-          </div>
-          <p className="muted">Store the backup privately. It contains addresses and original files.</p>
-          {backupStatus&&<p role="status">{backupStatus}</p>}
-        </div>
-      </details>
     </>}
     {photo&&<EnvelopePhotoCrop file={photo} close={()=>setPhoto(undefined)} accept={file=>{
       setPhoto(undefined);
@@ -335,7 +273,6 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     {previewOpen&&batch&&result&&!blocked&&<EnvelopePdfPreview key={batch.id}
       sender={batch.sender} entries={result.printed} layout={layout} changeLayout={labelLayout=>patch({labelLayout})}
       close={()=>setPreviewOpen(false)} downloaded={()=>{
-        setDownloadedId(batch.id);
         setPdfStatus('PDF downloaded.');
         if(!batch.senderConfirmed)patch({senderConfirmed:true});
       }}/>}
@@ -351,19 +288,9 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
         </button>
       </div>
     </Dialog>}
-    {deleteOpen&&batch&&<Dialog title="Delete envelope draft?" close={()=>setDeleteOpen(false)}>
-      <p>This removes the draft and its source files from this browser.</p>
-      <div className="actions">
-        <button type="button" onClick={()=>setDeleteOpen(false)}>Cancel</button>
-        <button type="button" className="danger" onClick={()=>{
-          commit(value=>{
-            const remaining=value.batches.filter(item=>item.id!==batch.id);
-            const batches=remaining.length?remaining:[newBatch()];
-            return {...value,batches,current:batches[0].id};
-          });
-          setPreviewOpen(false);setDeleteOpen(false);setSelectedId('');setPdfStatus('');
-        }}>Delete draft</button>
-      </div>
-    </Dialog>}
+    {draftManagerOpen&&drafts&&batch&&<EnvelopeDraftManager drafts={drafts} batch={batch} processing={processing}
+      commit={commit} close={()=>setDraftManagerOpen(false)} draftChanged={()=>{
+        setPreviewOpen(false);setSelectedId('');setUploadNotice('');setPdfStatus('');
+      }}/>}
   </main>;
 }
