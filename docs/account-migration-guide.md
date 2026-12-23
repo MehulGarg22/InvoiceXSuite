@@ -2,9 +2,13 @@
 
 This guide uses the current 62-operation Node.js 24 backend. It does not depend on retired Python handlers, layers, a local server, or historical account IDs.
 
+## AWS eligibility
+
+The AWS Free Plan is available once to eligible new customers. A new account does not renew Free Plan eligibility or credits. The existing deployment preflight checks the actual account plan, status, expiration and remaining credits before cloud changes. AWS access ends at the earlier of plan expiry and credit exhaustion. Export and verify backups while the source account remains accessible. See the [AWS Free Tier terms](https://aws.amazon.com/free/terms/) and [Free Tier FAQs](https://aws.amazon.com/free/free-tier-faqs/).
+
 ## Preserve the source account
 
-Download and privately verify the Bills, Petition and Recovery ZIP backups through their respective backup screens. Restore trashed bills first if they must be included in the active-record backup. Keep browser-local client settings separately. Do not delete the source account, tables, buckets or Cognito users.
+Download and privately verify the Bills, Petition and Recovery ZIP backups through their respective backup screens. Restore trashed bills first if they must be included in the active-record backup. Keep browser-local client settings separately. In Envelope Labels, use **Drafts and backups → Download envelope backup** before changing accounts, browser profiles or app origins. Keep the archive private. The Bills, Petition and Recovery backups do not include these browser-local drafts. Do not delete the source account, tables, buckets or Cognito users.
 
 Use the restore screens to check each archive against the current validators before relying on it. Invoice metadata restore is atomic within DynamoDB transaction limits; register archives may require multiple batches. Test the complete restore in the target account and compare counts, amounts, file hashes and user isolation before retiring the source.
 
@@ -55,7 +59,7 @@ backend/deploy-stack.ps1 is intentionally for approved updates to existing revie
 - Populate the single ignored frontend/.env with target public Cognito identifiers, both API URLs and every operation path in backend/routes.json. scripts/invoice-ledger-upload-frontend.ps1 -ConfigureOnly can update main-stack values while retaining the operation variables; set the MSME base URL from its outputs.
 - Keep Trash, profile and column-label flags off until the target routes pass verification. Check every approved origin's public preflights, unauthorized responses, valid signed-in session, signed S3 files, exact money, optimistic versions, Trash recovery, optional headings and profile images.
 - The owner runs the production frontend build and publication. netlify.toml supports Netlify; scripts/invoice-ledger-upload-frontend.ps1 supports approved S3/CloudFront publication of owner-built files.
-- Sign in as the intended target user, then restore through the application so ownership derives from the target Cognito subject. Verify totals, documents, originals, exports, assets, revisions, hearings, credited/excluded payments and private fee fields. Test a second user for isolation.
+- Sign in as the intended target user, then restore through the application so ownership derives from the target Cognito subject. Verify totals, documents, originals, exports, assets, revisions, hearings, credited/excluded payments and private fee fields. Test a second user for isolation. In Envelope Labels, select **Restore envelope backup** after signing in to the target workspace. The archive includes address approvals, source files, sender details and label layouts. Restoration adds missing drafts by ID and keeps existing drafts and the target default sender. Open a restored draft and verify that the reviewed recipients appear in the PDF preview.
 - Enable the three verified feature flags in local and hosting configuration, then restart local development or have the owner build/publish the production frontend.
 - Retain the source account and private backups until acceptance. No source deletion, billing-plan change or automatic account migration is authorized by this guide.
 

@@ -39,6 +39,9 @@
 .envelope-proof figcaption {padding-top:.35rem;color:var(--muted);font-size:.8rem}
 .envelope-recipient-form:only-child {grid-column:1/-1}
 .envelope-drafts {padding:.5rem 0}
+.envelope-backup-actions {margin-block-start:.75rem}
+.envelope-backup-actions .actions {flex-wrap:wrap}
+.envelope-backup-actions button {min-height:44px;white-space:normal}
 .envelope-address {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
 .envelope-address > label > span {display:flex;flex-wrap:wrap;gap:.3rem}
 .envelope-wide {grid-column:1/-1}

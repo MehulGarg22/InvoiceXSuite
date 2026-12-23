@@ -38,7 +38,8 @@ export function parseAddress(raw: string): Address {
     const field = /^(city(?: or post office)?|district|state(?: or ut)?|pin(?: code)?)\s*:\s*(\S.*)$/i.exec(line);
     if (field) {
       const key = field[1].toLowerCase().split(' ')[0] as keyof typeof structured;
-      structured[key] = field[2].trim();
+      const value=field[2].trim();
+      structured[key]=key==='pin'&&/^[1-9]\d{2}\s+\d{3}$/.test(value)?value.replace(/\s+/g,''):value;
       continue;
     }
     const mark = phoneMarker.exec(line);
@@ -71,7 +72,7 @@ export function parseAddress(raw: string): Address {
     const state = parenthesizedState?.index === 0 ? null : statePattern.exec(rest);
     if (state) {
       value.state = state[1];
-      rest = rest.slice(0, state.index).replace(/[\s,–-]+$/, '');
+      if(!hasPin||!/^(?:new\s+)?delhi$/i.test(rest))rest = rest.slice(0, state.index).replace(/[\s,–-]+$/, '');
     }
     if ((hasPin || state || parenthesizedState?.index===0) && rest) {
       const city = /^(.*?)\s*\(([^)]+)\)$/.exec(rest);

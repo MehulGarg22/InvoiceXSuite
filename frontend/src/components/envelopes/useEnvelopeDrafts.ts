@@ -48,13 +48,19 @@ export function useEnvelopeDrafts(owner:string) {
     return ()=>{mounted=false;active.current=false;job.current?.controller.abort();};
   },[owner]);
 
-  function commit(update:(value:Drafts)=>Drafts) {
+  function commit(update:(value:Drafts)=>Drafts,rollbackOnFailure=false) {
     if (!active.current || !current.current) return;
-    const next=update(current.current);
+    const previous=current.current;
+    const next=update(previous);
     current.current=next;setDrafts(next);
     writes.current=writes.current.catch(()=>undefined).then(()=>saveDrafts(owner,next));
     void writes.current.then(()=>{if(active.current&&current.current===next)setStorageError('');},
-      ()=>{if(active.current&&current.current===next)setStorageError('The draft could not be saved. Free browser storage before leaving this page.');});
+      ()=>{
+        if(!active.current||current.current!==next)return;
+        if(rollbackOnFailure){current.current=previous;setDrafts(previous);}
+        setStorageError('The draft could not be saved. Free browser storage before leaving this page.');
+      });
+    return writes.current;
   }
   const batch=drafts?.batches.find(item=>item.id===drafts.current);
   function updateBatch(id:string,update:(value:Batch)=>Batch) {

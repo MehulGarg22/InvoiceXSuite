@@ -683,6 +683,9 @@ if (process.argv.includes('--envelope-camera')) {
  const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).tap()]);
  await download.saveAs(path.join(output,'envelope-camera-audit.pdf'));
  await preview.getByRole('button',{name:'Close dialog'}).tap();
+ await page.getByText('Drafts and backups',{exact:true}).tap();
+ const [backup]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download envelope backup',exact:true}).tap()]);
+ const archived=await backup.path();
  await cameraPanel.locator('input[type=file][multiple]').setInputFiles({name:'duplicate-camera.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
  await cameraPanel.getByText('Duplicate file',{exact:true}).waitFor();
  await cameraPanel.getByRole('button',{name:'Clear files',exact:true}).tap();
@@ -692,6 +695,17 @@ if (process.argv.includes('--envelope-camera')) {
  await previewButton.tap();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).count())throw Error('Removed photo was still present in the PDF');
+ await preview.getByRole('button',{name:'Close dialog'}).tap();
+ await page.getByRole('button',{name:'Delete draft',exact:true}).tap();
+ await page.getByRole('dialog',{name:'Delete envelope draft?'}).getByRole('button',{name:'Delete draft',exact:true}).tap();
+ await review.waitFor({state:'hidden'});
+ const [restore]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Restore envelope backup',exact:true}).tap()]);
+ await restore.setFiles({name:'synthetic.envelopes',mimeType:'application/octet-stream',buffer:fs.readFileSync(archived)});
+ await page.getByText('Restored 1 draft.',{exact:true}).waitFor();
+ await review.getByText('2 labels ready · 0 to review',{exact:true}).waitFor();
+ await previewButton.tap();
+ await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
+ await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(errors.length)throw Error(errors.join(' | '));
  console.log('Touch capture input, rotated JPEG EXIF and decoder fallback, standalone manual entry, persistence, mixed PDF and five viewport sizes passed.');
  return;
