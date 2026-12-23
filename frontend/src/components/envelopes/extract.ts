@@ -41,11 +41,11 @@ function rotate(original: HTMLCanvasElement, degrees: number) {
   context.drawImage(original,-original.width/2,-original.height/2);
   return image;
 }
-function crop(original: HTMLCanvasElement, region: Region) {
+function crop(original: HTMLCanvasElement, region: Region, padding = 0) {
   const width = Math.max(1,Math.round(region.width*original.width));
   const height = Math.max(1,Math.round(region.height*original.height));
-  const {image,context} = canvas(width,height);
-  context.drawImage(original,region.x*original.width,region.y*original.height,width,height,0,0,width,height);
+  const {image,context} = canvas(width+2*padding,height+2*padding);
+  context.drawImage(original,region.x*original.width,region.y*original.height,width,height,padding,padding,width,height);
   return image;
 }
 function threshold(original: HTMLCanvasElement) {
@@ -71,6 +71,16 @@ function mapBox(left: number, top: number, right: number, bottom: number, width:
   return {x,y,width:Math.max(0,Math.min(1,right/width)-x),height:Math.max(0,Math.min(1,bottom/height)-y)};
 }
 const topLeft = (a: Positioned,b: Positioned) => a.region.y-b.region.y || a.region.x-b.region.x;
+const senderMarker = /^\s*(?:from\s*(?:[:,]|$)|sender\s*[:,]|issuer\b)/i;
+const documentHeading = (text:string) => tableHeading.test(text) || /\b(?:document\s*(?:no|type)|posting date|narration)\b.*\b(?:posting date|narration|debit|credit)\b/i.test(text);
+
+function candidateFor(block:Positioned[]):Candidate {
+  const x=Math.max(0,Math.min(...block.map(line=>line.region.x))-.008);
+  const y=Math.max(0,Math.min(...block.map(line=>line.region.y))-.003);
+  const right=Math.min(1,Math.max(...block.map(line=>line.region.x+line.region.width))+.008);
+  const bottom=Math.min(1,Math.max(...block.map(line=>line.region.y+line.region.height))+.004);
+  return {raw:block.map(line=>line.text).join('\n'),region:{x,y,width:right-x,height:bottom-y}};
+}
 
 export function recipientBlocks(lines: Positioned[]): Candidate[] {
   const candidates: Candidate[] = [];
@@ -81,13 +91,7 @@ export function recipientBlocks(lines: Positioned[]): Candidate[] {
   let marker: Positioned | undefined;
   function finish() {
     if (!block?.length || !marker) return;
-    const x = Math.min(...block.map(line=>line.region.x));
-    const y = Math.min(...block.map(line=>line.region.y));
-    const right = Math.max(...block.map(line=>line.region.x+line.region.width));
-    const bottom = Math.max(...block.map(line=>line.region.y+line.region.height));
-    const left = Math.max(0,x-.008), top = Math.max(0,y-.003);
-    candidates.push({raw:block.map(line=>line.text).join('\n'), region:{x:left,y:top,
-      width:Math.min(1,right+.008)-left,height:Math.min(1,bottom+.004)-top}});
+    candidates.push(candidateFor(block));
   }
   for (const line of ordered) {
     const match = toMarker.exec(line.text);
@@ -97,7 +101,7 @@ export function recipientBlocks(lines: Positioned[]): Candidate[] {
       if (name) block.push({...line,text:name});
       continue;
     }
-    if (tableHeading.test(line.text) || /\b(?:document\s*(?:no|type)|posting date|narration)\b.*\b(?:posting date|narration|debit|credit)\b/i.test(line.text)) { finish(); block=undefined; continue; }
+    if (senderMarker.test(line.text) || documentHeading(line.text)) { finish(); block=undefined; continue; }
     if (!block || !marker || /^(?:PAN|GSTIN|Page)\s*[:#.-]?\s*[A-Z0-9]+/i.test(line.text) || /^\d{1,4}$/.test(line.text)) continue;
     const previous = block[block.length-1] ?? marker;
     if (block.length && line.region.y - previous.region.y > Math.max(.04,previous.region.height*3.4)) {
@@ -109,10 +113,21 @@ export function recipientBlocks(lines: Positioned[]): Candidate[] {
   return candidates;
 }
 function pageReading(fragments:Positioned[],lines:Positioned[]):PageReading {
+  const rows=readDirectory(fragments);
+  if(rows!==undefined)return {candidates:rows,directory:true};
   const blocks=recipientBlocks(lines);
   if(blocks.length)return {candidates:blocks,directory:false};
-  const rows=readDirectory(fragments);
-  return {candidates:rows??[],directory:rows!==undefined};
+  const ordered=[...lines].filter(line=>line.text.trim()).sort(topLeft);
+  const first=ordered[0];
+  if(ordered.length<3||ordered.length>9||ordered.some(line=>Math.abs(line.region.x-first.region.x)>.04
+    ||senderMarker.test(line.text)||toMarker.test(line.text)||documentHeading(line.text)||/^(?:gstin|pan|invoice|statement)\b/i.test(line.text))) {
+    return {candidates:[],directory:false};
+  }
+  const plain=candidateFor(ordered);
+  const address=parseAddress(plain.raw);
+  const pins=plain.raw.match(/\b[1-9]\d{5}\s*$/gm);
+  const complete=!missing(address).length&&!!address.city&&!!address.street&&pins?.length===1;
+  return {candidates:complete?[plain]:[],directory:false};
 }
 function cleanCropText(value: string) {
   return value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
@@ -135,6 +150,7 @@ export class EnvelopeReader {
     this.signal.throwIfAborted();
     await worker.setParameters({tessedit_pageseg_mode:mode});
     const abort = this.signal;
+    abort.throwIfAborted();
     const result = await new Promise<Awaited<ReturnType<Worker['recognize']>>>((resolve,reject)=>{
       const cancel = () => reject(abort.reason);
       abort.addEventListener('abort',cancel,{once:true});
@@ -143,8 +159,8 @@ export class EnvelopeReader {
     });
     return result.data;
   }
-  private async scanned(image: HTMLCanvasElement) {
-    const read = await this.recognize(image,PSM.AUTO);
+  private async scanned(image: HTMLCanvasElement,mode:PSM) {
+    const read = await this.recognize(image,mode);
     const lines=(read.blocks ?? []).flatMap(block=>block.paragraphs.flatMap(para=>para.lines));
     const position=({text,bbox}: {text:string;bbox:{x0:number;y0:number;x1:number;y1:number}}):Positioned=>({
       text:text.trim(),region:mapBox(bbox.x0,bbox.y0,bbox.x1,bbox.y1,image.width,image.height),
@@ -159,31 +175,35 @@ export class EnvelopeReader {
       const region=retry.selection;
       const primary=await this.recognize(crop(image,region),PSM.SINGLE_BLOCK);
       candidates=[{raw:cleanCropText(primary.text),region}];
-    } else if ((!directory&&!candidates.length) || rotation) {
-      let best = -1;
+    } else if (!candidates.length || rotation) {
+      let best=directory?1:-1;
       for (const degrees of rotations) {
-        const oriented = rotate(original,degrees);
-        const reading = await this.scanned(oriented);
-        const found = reading.candidates;
-        const score = found.reduce((sum, item) => sum + 1 + (4 - missing(parseAddress(item.raw)).length) * 2,reading.directory ? 1 : 0);
-        if (score > best) { best=score; image=oriented; rotation=degrees; candidates=found; directory=reading.directory; }
-        if (reading.directory || (found.length && found.every(item=>missing(parseAddress(item.raw)).length===0))) break;
+        const oriented=rotate(original,degrees);
+        const first=await this.scanned(oriented,PSM.AUTO);
+        const reading=!first.candidates.length&&(first.directory||positioned.directory)
+          ? await this.scanned(oriented,PSM.SPARSE_TEXT) : first;
+        const found=reading.candidates;
+        if(positioned.directory&&!reading.directory)continue;
+        const score=found.reduce((sum,item)=>sum+1+(4-missing(parseAddress(item.raw)).length)*2,(first.directory||reading.directory)?1:0);
+        if(score>best){best=score; image=oriented; rotation=degrees; candidates=found; directory=first.directory||reading.directory;}
+        if(found.length&&(reading.directory||found.every(item=>!missing(parseAddress(item.raw)).length)))break;
       }
     }
     const recipients: Recipient[] = [];
     for (const candidate of candidates) {
       const reread = async (region?:Region) => region
-        ? (await this.recognize(threshold(crop(image,region)),PSM.SINGLE_BLOCK)).text.trim()
+        ? (await this.recognize(threshold(crop(image,region,12)),PSM.SINGLE_BLOCK)).text.trim()
         : '';
       const cells = candidate.cells;
-      const second = cells ? directoryText(await reread(cells.name),await reread(cells.address),await reread(cells.phones))
-        : cleanCropText(await reread(candidate.region));
+      const second = cells ? directoryText(await reread(cells.name),await reread(cells.address),await reread(cells.phones),{
+        city:await reread(cells.city),district:await reread(cells.district),state:await reread(cells.state),pin:await reread(cells.pin),
+      }) : cleanCropText(await reread(candidate.region));
       recipients.push(newRecipient(candidate.raw,second,candidate.region));
     }
     return {number,rotation,selection:retry?.selection,preview:await preview(image),recipients,excluded:false,
       issue:!recipients.length ? directory
-        ? 'The directory headings were found, but the rows could not be separated safely. Select a recipient area or enter the address manually.'
-        : 'No clear address block or directory table. Select the recipient area or enter the address manually.' : undefined};
+        ? 'The directory headings were found, but the rows could not be separated safely. Enter the recipients manually.'
+        : 'No clear address block or directory table. Enter the address manually.' : undefined};
   }
   async read(file: File, acceptPage: (page: SourcePage,total: number)=>void, retry?: SourcePage) {
     const kind = await fileKind(file);
@@ -193,7 +213,7 @@ export class EnvelopeReader {
       try {
         if (bitmap.width*bitmap.height > 60_000_000) throw new Error('This image exceeds 60 megapixels.');
         const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
-        const {image,context}=canvas(Math.round(bitmap.width*scale),Math.round(bitmap.height*scale));
+        const {image,context}=canvas(Math.max(1,Math.round(bitmap.width*scale)),Math.max(1,Math.round(bitmap.height*scale)));
         context.drawImage(bitmap,0,0,image.width,image.height);
         acceptPage(await this.readPage(image,1,{candidates:[],directory:false},retry),1);
       } finally { bitmap.close(); }

@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {Eye,Upload} from 'lucide-react';
+import {Eye,Plus,Upload} from 'lucide-react';
 import {useWorkspace} from '../invoices/Workspace';
 import {Dialog} from '../invoices/Controls';
 import {useDefaultProfile} from '../invoices/defaultProfile';
-import {missing,newBatch,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
+import {missing,newBatch,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
 import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
@@ -31,12 +31,16 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const [fileRemoval,setFileRemoval]=useState<Source|'all'>();
   const upload=useRef<HTMLInputElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
+  const previewButton=useRef<HTMLButtonElement>(null);
   const sources=batch?.sources;
   const result=useMemo(()=>sources&&review({sources}),[sources]);
   const recipients=result?.items??[];
   const pending=recipients.filter(item=>!item.entry.excluded&&(item.page.proposed||(!item.entry.approved&&!item.duplicate)
     ||result?.issues.some(issue=>issue.id===item.entry.id)));
+  const pendingIds=new Set(pending.map(item=>item.entry.id));
   const selected=recipients.find(item=>item.entry.id===selectedId)??pending[0];
+  const manualPage=selected??recipients.find(item=>item.page.issue&&item.entry.approved);
+  const canAddManually=!!manualPage?.page.issue&&manualPage.page.recipients.some(entry=>entry.approved&&!entry.excluded);
   const senderMissing=batch?missing(batch.sender,true):[];
   const senderPhoneIssue=!!batch&&suspiciousPhones(batch.sender.phones);
   const processing=!!inflight||!!job.current||!!batch?.sources.some(source=>!source.excluded&&source.status==='queued');
@@ -77,8 +81,21 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     setPdfStatus('');
     if(finish){
       setSelectedId('');
-      requestAnimationFrame(()=>{heading.current?.scrollIntoView({block:'start'});heading.current?.focus({preventScroll:true});});
+      requestAnimationFrame(()=>{
+        const button=previewButton.current;
+        const target=button&&!button.disabled?button:heading.current;
+        target?.focus({preventScroll:true});
+        target?.scrollIntoView({block:'nearest'});
+      });
     }
+  }
+  function addManualRecipient() {
+    if(!manualPage||processing)return;
+    const entry=newRecipient();
+    changePage(manualPage.source.id,manualPage.page.number,page=>({...page,recipients:[...page.recipients,entry]}));
+    setSelectedId(entry.id);
+    setPdfStatus('');
+    requestAnimationFrame(()=>heading.current?.focus());
   }
   function setSender(sender:Address) {
     patch({sender,senderChoice:'custom',senderConfirmed:false});setPdfStatus('');
@@ -124,12 +141,12 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
       <section className="panel envelope-panel stack" aria-label="Upload files"
         onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();pick(Array.from(event.dataTransfer.files));}}>
         <div className="envelope-row">
-          <div><h2>Upload files</h2><p className="muted">Choose a PDF or select several photos.</p></div>
+          <div><h2>Upload files</h2><p className="muted">PDF, JPG, PNG or WebP · up to 16 MiB per file</p></div>
           <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={onUpload}/>
           <button type="button" className="primary" onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
         </div>
         {uploadNotice&&<p role="status">{uploadNotice}</p>}
-        {processing&&<p role="status">Reading your files…</p>}
+        {processing&&<div className="envelope-processing" role="status"><progress aria-label="Document processing"/><span>Reading your files…</span></div>}
         {hasSources&&<ul className="envelope-sources" aria-label="Uploaded files">
           {uploadedFiles.map(source=>{
             const problem=problemSources.includes(source)&&!processing;
@@ -150,12 +167,12 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
       {recipients.length>0&&<section className="panel envelope-panel stack" aria-label="Recipient review">
         <div className="envelope-row">
           <div><h2 ref={heading} tabIndex={-1}>Review recipients</h2>
-            <p role="status">{result.printed.length} labels ready · {pending.length} to review</p></div>
+            <p role="status">{result.printed.length} {result.printed.length===1?'label':'labels'} ready · {pending.length} to review</p></div>
           {(recipients.length>1||!pending.length)&&<label>Recipient<select aria-label="Recipient" value={selected?.entry.id??''}
             onChange={event=>setSelectedId(event.target.value)}>
             <option value="">Choose a recipient</option>
             {recipients.map(({entry,duplicate})=><option key={entry.id} value={entry.id}>
-              {entry.address.name||'Unreadable address'} · {entry.excluded?'removed':duplicate?'duplicate':entry.approved?'approved':'review'}
+              {entry.address.name||'Unreadable address'} · {entry.excluded?'removed':duplicate?'duplicate':pendingIds.has(entry.id)?'review':'approved'}
             </option>)}
           </select></label>}
         </div>
@@ -164,6 +181,9 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
           update={address=>editRecipient(entry=>({...entry,address,approved:false,checked:false,phoneReviewed:false,keepBoth:false}))}
           approve={()=>editRecipient(entry=>({...entry,approved:true,excluded:false,checked:true,phoneReviewed:true}),true)}
           remove={()=>editRecipient(entry=>({...entry,excluded:true,approved:false}),true)}/>}
+        {canAddManually&&<div className="actions"><button type="button" disabled={processing} onClick={addManualRecipient}>
+          <Plus size={17}/>Add another recipient from this page
+        </button></div>}
       </section>}
       {hasSources&&<section className="panel envelope-panel stack" aria-label="Envelope PDF">
         <h2>Envelope PDF</h2>
@@ -178,13 +198,13 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
         {profileFailure&&senderChoice==='default'&&!hasSender(batch.sender)&&<p role="status">Your default profile could not be loaded. Choose Custom sender to enter the address.</p>}
         {!showSenderFields&&hasSender(batch.sender)&&<p className="muted">{[batch.sender.street,batch.sender.city,batch.sender.state,batch.sender.pin,batch.sender.phones].filter(Boolean).join(' · ')}</p>}
         {showSenderFields&&<>
-          <AddressFields value={batch.sender} sender update={setSender}/>
+          <AddressFields value={batch.sender} sender highlightMissing update={setSender}/>
           {!!senderMissing.length&&<p className="muted">Sender required · {senderMissing.join(', ')}</p>}
           {senderPhoneIssue&&<p className="muted">Check the sender’s phone number or leave it blank.</p>}
           {senderChoice==='custom'&&<div className="actions"><button type="button" disabled={!!senderMissing.length||senderPhoneIssue} onClick={saveDefaultSender}>Save as default sender</button></div>}
         </>}
         <div className="actions">
-          <button type="button" className="primary" disabled={blocked} onClick={()=>setPreviewOpen(true)}>
+          <button ref={previewButton} type="button" className="primary" disabled={blocked} onClick={()=>setPreviewOpen(true)}>
             <Eye size={17}/>Preview PDF
           </button>
         </div>

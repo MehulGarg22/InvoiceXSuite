@@ -67,3 +67,18 @@ test('ignores a full-width customer-count footer immediately after the last addr
   expect(entries).toHaveLength(1);
   expect(parseAddress(entries![0].raw)).toMatchObject({name:'Example Store',street:'27 Sample Road',pin:'250004',phones:'01234567890'});
 });
+
+test('reads city, district, state and PIN from separate columns without merging recipients',()=>{
+  const fragments=[
+    text(.04,.14,'No.',.026),text(.105,.14,'Name',.06),text(.28,.14,'Street',.052),text(.43,.14,'City',.037),
+    text(.55,.14,'District',.06),text(.68,.14,'State',.046),text(.82,.14,'PIN Code',.075),
+    text(.044,.19,'1',.013),text(.105,.19,'Example Co.',.11),text(.28,.19,'9 Example Rd',.11),text(.43,.19,'Test Town',.08),
+    text(.55,.19,'East District',.104),text(.68,.19,'Uttar Pradesh',.114),text(.82,.19,'250002',.063),
+    text(.044,.23,'2',.013),text(.105,.23,'Second Co.',.10),text(.28,.23,'8 Example Rd',.11),text(.43,.23,'Meerut',.062),
+    text(.68,.23,'Uttar Pradesh',.114),text(.82,.23,'250003',.063),
+  ];
+  expect(readDirectory(fragments)?.map(row=>parseAddress(row.raw))).toMatchObject([
+    {name:'Example Co.',street:'9 Example Rd',city:'Test Town',district:'East District',state:'Uttar Pradesh',pin:'250002'},
+    {name:'Second Co.',street:'8 Example Rd',city:'Meerut',district:'',state:'Uttar Pradesh',pin:'250003'},
+  ]);
+});

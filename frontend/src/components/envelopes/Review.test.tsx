@@ -25,6 +25,12 @@ test('requires the missing state, then approves or removes the recipient directl
 
   fireEvent.change(screen.getByRole('textbox',{name:/State or UT/}),{target:{value:'JAMMU & KASHMIR'}});
   expect(approve.disabled).toBe(false);
+  const phone=screen.getByRole('textbox',{name:/^Phone numbers/});
+  fireEvent.change(phone,{target:{value:'01X 3456789'}});
+  expect(approve.disabled).toBe(true);
+  expect(phone.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(phone,{target:{value:''}});
+  expect(approve.disabled).toBe(false);
   fireEvent.click(approve);
   expect(screen.getByRole<HTMLButtonElement>('button',{name:/^Approved$/}).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:/^Remove$/}));

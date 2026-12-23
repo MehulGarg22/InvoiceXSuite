@@ -1699,3 +1699,15 @@ The AWS managed services are the managed-service exception from the project spec
 | tslib | 1.14.1 | 0BSD | backend runtime |
 | strnum | 2.5.1 | MIT | backend runtime |
 | xml-naming | 0.3.1 | MIT | backend runtime |
+
+## Envelope Labels
+
+| Package or asset | Version | License | Use |
+| --- | --- | --- | --- |
+| tesseract.js | 6.0.1 | Apache-2.0 | Browser OCR worker |
+| tesseract.js-core | 6.1.2 | Apache-2.0 | Locally served WebAssembly OCR |
+| @tesseract.js-data/eng | 1.0.0 | MIT package metadata, Apache-2.0 trained model | Locally served English recognition data |
+| pdfjs-dist | 4.10.38 | Apache-2.0 | Local PDF text extraction and rendering |
+| pdf-lib | 1.17.1 | MIT | Local PDF label generation |
+
+The frontend preparation script generates the accompanying notices at envelope-ocr/THIRD_PARTY_NOTICES.txt.

@@ -1,4 +1,4 @@
-const { copyFileSync, mkdirSync } = require('node:fs');
+const { copyFileSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 copyFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'), resolve(__dirname, '../public/pdf.worker.min.mjs'));
 
@@ -12,6 +12,19 @@ for (const name of ['tesseract-core-lstm.wasm.js','tesseract-core-simd-lstm.wasm
 const english = dirname(require.resolve('@tesseract.js-data/eng/package.json'));
 copyFileSync(resolve(english, '4.0.0_best_int/eng.traineddata.gz'), resolve(ocr, 'eng.traineddata.gz'));
 copyFileSync(resolve(core, 'LICENSE'), resolve(ocr, 'LICENSE'));
+const envelopeNotices = [
+  ['Tesseract.js', resolve(dirname(require.resolve('tesseract.js/package.json')), 'LICENSE.md')],
+  ['Tesseract.js Core and the Apache-2.0 English trained data', resolve(core, 'LICENSE')],
+  ['PDF.js', resolve(dirname(require.resolve('pdfjs-dist/package.json')), 'LICENSE')],
+  ['pdf-lib', resolve(dirname(require.resolve('pdf-lib/package.json')), 'LICENSE.md')],
+];
+writeFileSync(resolve(ocr, 'THIRD_PARTY_NOTICES.txt'), [
+  'NyayDesk Envelope Labels dependencies',
+  'English model package: @tesseract.js-data/eng (MIT package metadata).',
+  'Model distribution: https://github.com/naptha/tessdata',
+  'Original model and training project: https://github.com/tesseract-ocr/tessdata_best',
+  ...envelopeNotices.map(([name,file])=>name+'\n\n'+readFileSync(file,'utf8').trimEnd()),
+].join('\n\n')+'\n');
 
 /* Published react-text-gradients maps refer to sources absent from its package. */
 {

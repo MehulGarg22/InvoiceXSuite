@@ -19,7 +19,7 @@ export const newBatch = (): Batch => ({ id:crypto.randomUUID(), title:'New batch
 
 const regions = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','U.P.','NCT of Delhi'];
 const statePattern = new RegExp('(?:^|[ ,])(' + regions.map(value => value.replace(/\./g, '\\.').replace(/ and /g, '(?:\\s+and\\s+|\\s*&\\s*)')).join('|') + ')\\s*[,.]?$', 'i');
-const phoneMarker = /\b(?:ph(?:one)?|mob(?:ile)?|tel|contact)\.?\s*[:.-]?\s*/i;
+const phoneMarker = /\b(?:(?:ph(?:one)?|mob(?:ile)?|tel(?:ephone)?)\.?|contact)(?:\s+(?:no|number)s?\.?)?\s*[:.-]?\s*/i;
 const pinPattern = /(?:\bPIN(?:\s*Code)?\s*[:.-]?\s*)?\b(\d{6})\s*$/i;
 export const tableHeading = /^(?:document\s*(?:no|type)|posting\s*date|narration|opening(?:\s*balance)?|date\s+particulars|debit\s+credit)\b/i;
 export const toMarker = /^\s*(?:to\s*[:,]|to\s*$|bill\s+to\s*[:,-]?|recipient\s*:|addressed\s+to\s*:)[ \t]*/i;
@@ -31,12 +31,24 @@ export function parseAddress(raw: string): Address {
   const lines = rest.map(clean).filter(Boolean);
   value.name = clean(name);
   const street: string[] = [], phones: string[] = [];
+  const structured: Partial<Pick<Address,'city'|'district'|'state'|'pin'>> = {};
   for (const line of lines) {
+    const field = /^(city(?: or post office)?|district|state(?: or ut)?|pin(?: code)?)\s*:\s*(\S.*)$/i.exec(line);
+    if (field) {
+      const key = field[1].toLowerCase().split(' ')[0] as keyof typeof structured;
+      structured[key] = field[2].trim();
+      continue;
+    }
     const mark = phoneMarker.exec(line);
-    if (mark && (/^ph\./i.test(line) || /\d|\?|unreadable/i.test(line.slice(mark.index + mark[0].length)))) {
+    const phoneText = mark ? line.slice(mark.index + mark[0].length).trim() : '';
+    const explicitPhone = mark?.index===0 && /[.:]/.test(mark[0]);
+    const phoneLike = /^[\d+(?]/.test(phoneText) || /^(?:unreadable|illegible)\b/i.test(phoneText);
+    if (mark && (explicitPhone || phoneLike)) {
       const prefix = line.slice(0, mark.index).trim().replace(/[,;]$/, '');
       if (prefix) street.push(prefix);
-      phones.push(...line.slice(mark.index + mark[0].length).split(/[,;]|\s+\/\s+/).map(clean).filter(Boolean));
+      if(!/^(?:n\/?a|nil|none|[-–—]+)$/i.test(phoneText)) {
+        phones.push(...phoneText.split(/[,;]|\s+\/\s+/).map(clean).filter(Boolean));
+      }
       continue;
     }
     if (/^\+?\d[\d ()-]{6,}(?:\s*(?:ext\.?|x)\s*\d+)?$/.test(line) && line.replace(/\D/g,'').length >= 7) {
@@ -48,22 +60,28 @@ export function parseAddress(raw: string): Address {
       value.pin = hasPin[1];
       rest = rest.slice(0, hasPin.index).replace(/[\s,–-]+$/, '');
     }
-    const state = statePattern.exec(rest);
+    const place = /^(.*?)\s*\(([^)]+)\)$/.exec(rest);
+    const parenthesizedState = place && statePattern.exec(place[2]);
+    if (place && parenthesizedState?.index === 0) {
+      value.state = parenthesizedState[1];
+      rest = place[1].trim();
+    }
+    const state = parenthesizedState?.index === 0 ? null : statePattern.exec(rest);
     if (state) {
       value.state = state[1];
       rest = rest.slice(0, state.index).replace(/[\s,–-]+$/, '');
     }
-    if ((hasPin || state) && rest) {
+    if ((hasPin || state || parenthesizedState?.index===0) && rest) {
       const city = /^(.*?)\s*\(([^)]+)\)$/.exec(rest);
       if (!value.city) {
         value.city = city?.[1] ?? rest;
         value.district = city?.[2] ?? '';
       } else street.push(rest);
-    } else if (!hasPin && !state) street.push(line);
+    } else if (!hasPin && !state && parenthesizedState?.index!==0) street.push(line);
   }
   value.street = street.join('\n');
   value.phones = phones.join('\n');
-  return value;
+  return {...value,...structured};
 }
 
 export function phoneList(value: string) { return value.split(/[\n,;]+/).map(clean).filter(Boolean); }
@@ -128,7 +146,7 @@ export function review(batch: Pick<Batch, 'sources'>) {
           continue;
         }
         if (exact && !originals.has(exact)) originals.set(exact, entry.id);
-        if (!entry.approved || !valid) issues.push({id:entry.id, message:'Review ' + (entry.address.name || 'recipient')});
+        if (!entry.approved || !valid || suspiciousPhones(entry.address.phones)) issues.push({id:entry.id, message:'Review ' + (entry.address.name || 'recipient')});
         else for (let copy = 0; copy < entry.copies; copy++) printed.push(entry);
       }
     }

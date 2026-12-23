@@ -1,6 +1,6 @@
 import type {Source,SourcePage} from './model';
 
-export const PDF_READER_VERSION = 1;
+export const PDF_READER_VERSION = 2;
 
 export const isPdfSource = (source:Source) => source.file.type==='application/pdf'||/\.pdf$/i.test(source.file.name);
 

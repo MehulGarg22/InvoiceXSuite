@@ -46,7 +46,7 @@ export function EnvelopePdfPreview({sender,entries,layout,changeLayout,close,dow
       <label>Rows per sheet<select value={rows} onChange={event=>changeLayout({rows:Number(event.target.value),columns})}>
         {LABEL_ROWS.map(count=><option key={count} value={count}>{count}</option>)}
       </select></label>
-      <p className="muted envelope-layout-count" role="status">{rows*columns} labels per sheet · {sheets} {sheets===1?'sheet':'sheets'}</p>
+      <p className="muted envelope-layout-count" role="status">Up to {rows*columns} {rows*columns===1?'label':'labels'} per sheet · {sheets} {sheets===1?'sheet':'sheets'}</p>
     </div>
     {current?.error?<Notice message={current.error} kind="error"/>:<PdfViewer blob={current?.blob} pending={!current}/>}
     <div className="envelope-preview-footer">

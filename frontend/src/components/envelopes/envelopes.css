@@ -15,6 +15,10 @@
 .envelope-sources {margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .envelope-sources li {align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line)}
 .envelope-sources li > div {min-width:0;overflow-wrap:anywhere}
+.envelope-processing {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;color:var(--muted)}
+.envelope-processing progress {inline-size:5rem;block-size:.65rem;accent-color:var(--accent)}
+.envelope-review-status:empty {display:none}
+.envelope-review-status p {margin:0}
 .envelope-review {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
 .envelope-review > div {min-width:0}
 .envelope-proof {min-width:0;margin:0;overflow-wrap:anywhere}
@@ -30,6 +34,7 @@
 .envelope-photo img {display:block;width:100%;user-select:none}
 .envelope-crop-preview {position:relative;aspect-ratio:2;overflow:hidden;background:white;border:1px solid var(--line);border-radius:8px}
 .envelope-crop-preview img {position:absolute;max-width:none}
+.envelope-page :is(h2,button,select,input,textarea) {scroll-margin-block:1rem}
 .envelope-preview.dialog {width:min(72rem,calc(100% - 1.5rem))}
 .envelope-preview .dialog-body {display:grid;gap:.75rem}
 .envelope-layout {display:flex;flex-wrap:wrap;align-items:end;gap:.6rem .85rem}

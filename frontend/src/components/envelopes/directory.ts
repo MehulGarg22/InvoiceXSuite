@@ -1,16 +1,22 @@
 import {missing,parseAddress,type Region} from './model';
 
 export type PositionedText = {text:string; region:Region};
-export type DirectoryCells = {name?:Region; address?:Region; phones?:Region};
+export type DirectoryField = 'name' | 'address' | 'phones' | 'city' | 'district' | 'state' | 'pin';
+export type DirectoryCells = Partial<Record<DirectoryField,Region>>;
+const addressColumns = {city:'City',district:'District',state:'State',pin:'PIN'} as const;
 export type DirectoryRow = {raw:string; region:Region; cells:DirectoryCells};
 type Field = keyof DirectoryCells | 'serial' | 'other';
 type Column = {field:Field; left:number; right:number};
 
 const aliases:Record<Exclude<Field,'other'>,RegExp> = {
   name:/^(?:(?:customer|client|party|recipient|consignee|company|business|firm)(?:(?:full)?name)?|name(?:of(?:customer|client|party|recipient|company))?)$/,
-  address:/^(?:(?:customer|client|party|recipient|postal|mailing|shipping|delivery|billing|full|registered)?address(?:es|details)?)$/,
+  address:/^(?:(?:customer|client|party|recipient|postal|mailing|shipping|delivery|billing|full|registered)?address(?:es|details|line1)?|street(?:address|line1)?)$/,
   phones:/^(?:(?:phones?|telephones?|tel|mobiles?|mob)(?:numbers?|nos?)?|contact(?:numbers?|nos?))$/,
   serial:/^(?:s|sl|sn|sr|no|sno|srno|slno|serial|serialno|serialnumber|rowno|index|#)$/,
+  city:/^(?:city|citytown|town|locality|postoffice|cityorpostoffice)$/,
+  district:/^(?:district|dist)$/,
+  state:/^(?:state|stateut|stateorut|province)$/,
+  pin:/^(?:pin|pincode|postalcode|postcode|zip|zipcode)$/,
 };
 const headingKey = (text:string) => text.toLowerCase().replace(/[^a-z0-9#]/g,'');
 function fieldFor(text:string):Field {
@@ -46,7 +52,12 @@ function heading(row:PositionedText[]):Column[] | undefined {
     if(previous&&item.region.x-right(previous)<=.012) current.push(item);
     else groups.push([item]);
   }
-  const labels=groups.map(group=>({field:fieldFor(group.map(item=>item.text).join(' ')),x:group[0].region.x}));
+  const labels=groups.flatMap(group=>{
+    const field=fieldFor(group.map(item=>item.text).join(' '));
+    const words=group.map(item=>({field:fieldFor(item.text),x:item.region.x}));
+    return field==='other'&&words.length>1&&words.every(word=>word.field!=='other')
+      ? words : [{field,x:group[0].region.x}];
+  });
   if(labels.filter(label=>label.field==='name').length!==1||labels.filter(label=>label.field==='address').length!==1)return undefined;
   return labels.map((label,index)=>({field:label.field,left:Math.max(0,label.x-.019),right:labels[index+1] ? labels[index+1].x-.019 : 1}));
 }
@@ -57,12 +68,16 @@ function joinWords(row:PositionedText[]) {
   }).join('');
 }
 
-export function directoryText(name:string,address:string,phones:string) {
+export function directoryText(name:string,address:string,phones:string,details:Partial<Record<keyof typeof addressColumns,string>> = {}) {
   const singleName=name.replace(/\s+/g,' ').trim();
   const addressLines=address.trim();
-  const phoneLines=phones.split(/[\r\n]+/).map(line=>line.trim().replace(/[,;]\s*$/,'')).filter(line=>line&&!/^(?:n\/?a|nil|none|[-–—]+)$/i.test(line));
+  const phoneLines=phones.split(/[\r\n]+/).map(line=>line.trim().replace(/^(?:ph(?:one)?|mob(?:ile)?|tel)\.?\s*:?\s*/i,'').replace(/[,;]\s*$/,'')).filter(line=>line&&!/^(?:n\/?a|nil|none|[-–—]+)$/i.test(line));
   // An empty name must stay empty for review. Never promote a street line into the name field.
-  return [singleName,addressLines,phoneLines.length?'Ph. '+phoneLines.join(', '):''].join('\n').trimEnd();
+  const fields=(Object.keys(addressColumns) as (keyof typeof addressColumns)[]).flatMap(field=>{
+    const value=details[field]?.replace(/\s+/g,' ').trim();
+    return value&& !/^[-–—]+$/.test(value) ? [addressColumns[field]+': '+value] : [];
+  });
+  return [singleName,addressLines,...fields,phoneLines.length?'Ph. '+phoneLines.join(', '):''].join('\n').trimEnd();
 }
 
 function directoryFooter(line:PositionedText[]) {
@@ -122,11 +137,15 @@ export function readDirectory(items:PositionedText[]):DirectoryRow[] | undefined
   })))return [];
   const rows=batches.flatMap(group=>{
     const values=(field:keyof DirectoryCells)=>group.map(row=>row.filter(item=>getField(item)===field)).filter(row=>row.length);
-    const name=values('name'),address=values('address'),phones=values('phones');
-    const region=box([...name.flat(),...address.flat(),...phones.flat()])??box(group.flat());
+    const fields=columns.flatMap(column=>column.field==='other'||column.field==='serial'?[]:[column.field]);
+    const rowsByField=Object.fromEntries(fields.map(field=>[field,values(field)])) as Partial<Record<DirectoryField,PositionedText[][]>>;
+    const cellText=(field:DirectoryField)=>rowsByField[field]?.map(joinWords).join('\n')??'';
+    const cells=Object.fromEntries(fields.map(field=>[field,box(rowsByField[field]?.flat()??[])]));
+    const region=box(Object.values(rowsByField).flat(2))??box(group.flat());
     if(!region)return [];
-    return [{raw:directoryText(name.map(joinWords).join(' '),address.map(joinWords).join('\n'),phones.map(joinWords).join('\n')),
-      region,cells:{name:box(name.flat()),address:box(address.flat()),phones:box(phones.flat())}}];
+    return [{raw:directoryText(cellText('name'),cellText('address'),cellText('phones'),{
+      city:cellText('city'),district:cellText('district'),state:cellText('state'),pin:cellText('pin'),
+    }),region,cells}];
   });
   return !numbered&&rows.some(row=>missing(parseAddress(row.raw)).length>0) ? [] : rows;
 }

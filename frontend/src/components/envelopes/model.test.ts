@@ -96,3 +96,23 @@ test('allows a roomier layout when a recipient does not fit in four rows', async
   await expect(makeLabels(sender,[recipient],{rows:4,columns:3})).rejects.toThrow('Choose fewer rows or columns');
   await expect(makeLabels(sender,[recipient],{rows:2,columns:3})).resolves.toMatchObject({expected:[expect.any(Array)]});
 });
+test('reads a parenthesized state and lets explicit directory fields define the location',()=>{
+  const print='Example Shop\n8 Synthetic Road\nMeerut (U.P.) - 250002';
+  expect(parseAddress(print)).toMatchObject({city:'Meerut',district:'',state:'U.P.',pin:'250002'});
+  expect(parseAddress(print+'\nCity: Sample Town\nDistrict: Sample District\nState: Uttar Pradesh\nPIN: 250003'))
+    .toMatchObject({city:'Sample Town',district:'Sample District',state:'Uttar Pradesh',pin:'250003'});
+});
+
+test('requires correction of an invalid phone on a previously approved recipient',()=>{
+  const invalid=entry(1);
+  invalid.address.phones='01X 3456789';
+  expect(review(batch([source(invalid)]))).toMatchObject({printed:[],issues:[{id:invalid.id}]});
+  invalid.address.phones='';
+  expect(review(batch([source(invalid)])).printed).toEqual([invalid]);
+});
+
+test('keeps phone-like landmarks in the street and reads a labelled phone number',()=>{
+  expect(parseAddress('Example Co.\n4 Sample Road, Near Mobile Tower 6\nMeerut - 250002\nUttar Pradesh\nPhone No.: 0121 2345678'))
+    .toMatchObject({street:'4 Sample Road, Near Mobile Tower 6',phones:'0121 2345678'});
+  expect(parseAddress('Example Co.\n4 Sample Road\nMeerut - 250002\nUttar Pradesh\nPh. N/A').phones).toBe('');
+});

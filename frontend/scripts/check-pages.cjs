@@ -589,7 +589,18 @@ if (process.argv.includes('--address-directory')) {
 }
 
 if (process.argv.includes('--envelope-labels')) {
- await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ if(process.argv.includes('--envelope-audit')){
+  for(const width of [1280,320]){
+   await page.setViewportSize({width,height:850});
+   await page.goto(base+'/dashboard',{waitUntil:'domcontentloaded',timeout:60000});
+   const welcome=page.getByRole('button',{name:'Dismiss welcome',exact:true});
+   if(await welcome.isVisible())await welcome.click();
+   if(width===320)await page.getByRole('button',{name:'Open navigation menu'}).click();
+   await page.getByRole('link',{name:'Envelope Labels',exact:true}).filter({visible:true}).click();
+   await page.getByRole('heading',{name:'Envelope Labels',exact:true}).waitFor();
+   if(!page.url().endsWith('/envelope-labels'))throw Error('Envelope Labels navigation failed at '+width);
+  }
+ } else await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
  const photo=degrees=>page.evaluate(degrees=>{
    const art=document.createElement('canvas');art.width=1000;art.height=1050;
    const ctx=art.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1000,1050);
@@ -653,7 +664,7 @@ if (process.argv.includes('--envelope-labels')) {
  await senderSelect.selectOption('default');
  await sender.getByText(/8 Synthetic Lane.*Meerut.*Uttar Pradesh.*250002/).waitFor();
  await page.reload({waitUntil:'domcontentloaded'});
- await page.getByText('1 labels ready · 0 to review',{exact:true}).waitFor({timeout:30000});
+ await page.getByText('1 label ready · 0 to review',{exact:true}).waitFor({timeout:30000});
 
  const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
  const downloaded=await pdfjs.getDocument({data:new Uint8Array(fs.readFileSync(path.join(output,'envelope-labels-synthetic.pdf'))),isEvalSupported:false,
@@ -687,6 +698,109 @@ if (process.argv.includes('--envelope-labels')) {
   await page.getByRole('region',{name:'Recipient review'}).getByLabel('Recipient').selectOption({label:'SYNTHETIC DIGITAL RECIPIENT · review'});
   if(await page.getByRole('region',{name:'Recipient review'}).getByLabel('Phone numbers',{exact:false}).inputValue())throw Error('Issuer phone leaked into the recipient');
   console.log('Real local OCR on 0°, 90° and 270° copies, and positioned PDF extraction without recipient phones passed');
+ }
+
+ if(process.argv.includes('--envelope-audit')){
+  const review=page.getByRole('region',{name:'Recipient review'});
+  const upload=page.getByRole('region',{name:'Upload files'});
+  const input=upload.locator('input[type=file]');
+  await upload.getByRole('button',{name:'Clear files',exact:true}).click();
+  await page.getByRole('dialog',{name:'Clear uploaded files?'}).getByRole('button',{name:'Clear files',exact:true}).click();
+  await review.waitFor({state:'hidden'});
+  const plain=await page.evaluate(()=>{
+   const image=document.createElement('canvas');image.width=1000;image.height=780;
+   const ctx=image.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,image.width,image.height);
+   ctx.fillStyle='black';ctx.font='34px Arial';
+   ['Standalone Sample Shop','18 Synthetic Road','Sample Town - 250005','Uttar Pradesh','Ph. 0123 4567890']
+    .forEach((text,i)=>ctx.fillText(text,110,160+i*46));
+   return image.toDataURL('image/png').split(',')[1];
+  });
+  const {PDFDocument,StandardFonts}=require('pdf-lib');
+  const directory=await PDFDocument.create(),sheet=directory.addPage([850,620]),font=await directory.embedFont(StandardFonts.Helvetica);
+  const row=(values,y)=>values.forEach((text,i)=>sheet.drawText(text,{x:[30,76,250,414,530,650,775][i],y,font,size:14}));
+  row(['No.','Name','Street','City','District','State','PIN Code'],530);
+  row(['1','Column Sample Store','4 Synthetic Lane','Sample Town','Test District','Uttar Pradesh','250006'],478);
+  const blank=await PDFDocument.create(),blankPage=blank.addPage([600,610]),blankFont=await blank.embedFont(StandardFonts.Helvetica);
+  ['From,','Example Issuer','6 Company Road','Example Town - 250002','Uttar Pradesh']
+    .forEach((text,i)=>blankPage.drawText(text,{x:60,y:515-i*30,font:blankFont,size:20}));
+  await input.setInputFiles([
+   {name:'standalone-address.png',mimeType:'image/png',buffer:Buffer.from(plain,'base64')},
+   {name:'separate-address-columns.pdf',mimeType:'application/pdf',buffer:Buffer.from(await directory.save())},
+   {name:'manual-review-needed.pdf',mimeType:'application/pdf',buffer:Buffer.from(await blank.save())}
+  ]);
+  await upload.getByText('Reading your files…',{exact:true}).waitFor({state:'hidden',timeout:120000});
+  const picker=review.getByLabel('Recipient',{exact:true});
+  await picker.getByRole('option',{name:'Standalone Sample Shop · review'}).waitFor({state:'attached',timeout:120000});
+  await picker.getByRole('option',{name:'Unreadable address · review'}).waitFor({state:'attached',timeout:120000});
+  const select=label=>picker.selectOption({label});
+  const formField=label=>review.getByRole('textbox',{name:new RegExp('^'+label)});
+  const approve=review.getByRole('button',{name:'Approve',exact:true});
+  await select('Standalone Sample Shop · review');
+  if(await formField('PIN').inputValue()!=='250005')throw Error('Standalone photo PIN failed');
+  await formField('Phone numbers').fill('01X 4567890');
+  if(await approve.isEnabled())throw Error('Malformed phone could be approved');
+  await formField('Phone numbers').fill('0123 4567890');
+  await approve.click();
+  await select('Column Sample Store · review');
+  for(const [label,value] of [['City or post office','Sample Town'],['District','Test District'],['State or UT','Uttar Pradesh'],['PIN','250006']]){
+   if(await formField(label).inputValue()!==value)throw Error('Structured directory field did not match: '+label);
+  }
+  await approve.click();
+  await select('Unreadable address · review');
+  const manual=async(name,pin)=>{
+   await formField('Name').fill(name);
+   await formField('Street, locality and landmark').fill('14 Synthetic Avenue');
+   await formField('City or post office').fill('Sample Town');
+   await formField('State or UT').fill('Uttar Pradesh');
+   await formField('PIN').fill(pin);
+   await approve.click();
+  };
+  await manual('Manual Sample One','250007');
+  await review.getByRole('button',{name:'Add another recipient from this page'}).click();
+  await manual('Manual Sample Two','250008');
+  await review.getByText('4 labels ready · 0 to review',{exact:true}).waitFor();
+  const previewButton=sender.getByRole('button',{name:'Preview PDF',exact:true});
+  await previewButton.focus();
+  await page.keyboard.press('Enter');
+  await preview.getByLabel('Columns per sheet').selectOption('1');
+  await preview.getByLabel('Rows per sheet').selectOption('2');
+  await preview.getByText('Up to 2 labels per sheet · 2 sheets',{exact:true}).waitFor();
+  await preview.locator('.page-count').getByText('1 / 2',{exact:true}).waitFor();
+  await waitForPdf('.envelope-preview');
+  const {AxeBuilder}=require('@axe-core/playwright');
+  for(const [width,height] of [[320,850],[844,390],[1280,820]]){
+   await page.setViewportSize({width,height});
+   await assertFits('Envelope preview layout at '+width+'x'+height);
+   const visible=await preview.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1
+    &&[...dialog.querySelectorAll('select,button')].every(target=>target.getBoundingClientRect().height>=24));
+   if(!visible)throw Error('Preview controls overflow or fail target size at '+width);
+  }
+  const accessibility=await new AxeBuilder({page}).include('.envelope-preview').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+  if(accessibility.violations.length)throw Error('Preview accessibility: '+JSON.stringify(accessibility.violations.map(({id,nodes})=>[id,nodes.map(node=>node.target)])));
+  const [gridDownload]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).click()]);
+  const gridPath=path.join(output,'envelope-grid-audit.pdf');
+  await gridDownload.saveAs(gridPath);
+  const gridBytes=fs.readFileSync(gridPath);
+  const grid=await PDFDocument.load(gridBytes);
+  if(grid.getPageCount()!==2)throw Error('Download did not match the selected 1 × 2 grid');
+  const exported=await pdfjs.getDocument({data:Uint8Array.from(gridBytes),isEvalSupported:false,
+   standardFontDataUrl:path.join(root,'node_modules/pdfjs-dist/standard_fonts').replace(/\\/g,'/')+'/'}).promise;
+  try {
+   const expectedNames=[['Standalone Sample Shop','Column Sample Store'],['Manual Sample One','Manual Sample Two']];
+   for(const [i,names] of expectedNames.entries()){
+    const sheet=await exported.getPage(i+1);
+    const text=(await sheet.getTextContent()).items.flatMap(item=>item.str?.trim()?[item.str.trim()]:[]);
+    if(text.filter(line=>line==='To,').length!==2 || names.some(name=>!text.includes(name)) || text.includes('Example Issuer')) {
+     throw Error('Exported recipients do not match the reviewed labels on sheet '+(i+1));
+    }
+   }
+  } finally {await exported.destroy();}
+  await page.keyboard.press('Escape');
+  await preview.waitFor({state:'hidden'});
+  await previewButton.evaluate(element=>{if(document.activeElement!==element)throw Error('Preview did not restore keyboard focus');});
+  const reviewAccessibility=await new AxeBuilder({page}).include('.envelope-page').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+  if(reviewAccessibility.violations.length)throw Error('Envelope workflow accessibility: '+JSON.stringify(reviewAccessibility.violations.map(({id,nodes})=>[id,nodes.map(node=>node.target)])));
+  console.log('Standalone photo OCR, structured directory columns, malformed phone correction, multi-recipient manual recovery, accessible preview controls and matching PDF download passed.');
  }
  if(errors.length)throw Error(errors.join(' | '));
  console.log('Real local OCR on an upside-down ledger, exact-file dedupe, failed-source exclusion, mobile review, checked PDF download and draft reopening passed');
