@@ -1,10 +1,10 @@
-import { CalendarDays, Contact, ImagePlus, Settings2, UserRoundPlus, UserRoundSearch, UserRoundX } from 'lucide-react';
+import { CalendarDays, Contact, ImagePlus, Plus, Settings2, X, UserRoundPlus, UserRoundSearch, UserRoundX } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { assetFields, assetSizeFields, type AssetKind, type Snapshot } from '../../models/invoice';
 import { BillEntries } from './BillEntries';
 import { companyKey, saveClient, type SavedClient } from './clientDirectory';
-import { Dialog, Notice } from './Controls';
-import { adjustedSize, advocate, billDate, billNumber, coverText, frame, issuerName, profiles, role, stampLines } from './documentLayout';
+import { DeleteDialog, Dialog, Notice } from './Controls';
+import { adjustedSize, advocate, billDate, billNumber, coverText, footerCopy, frame, issuerName, profiles, role, stampLines } from './documentLayout';
 import { InlineText } from './InlineText';
 import type { BrandingImages } from './pdf';
 import { useTimedMessage } from './useTimedMessage';
@@ -19,9 +19,20 @@ type Props = {
   editBranding: (kind: AssetKind) => void;
 };
 
+const optionalSections = {notes:'Notes',terms:'Terms',bankDetails:'Bank details'};
+type OptionalSection = keyof typeof optionalSections;
+
 export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, change, images, editBranding }: Props) {
   const {design, fields, issuer, metadata: meta, template} = s;
   const [extra,setExtra] = useState(false);
+  const [openedSections,setOpenedSections] = useState<Partial<Record<OptionalSection,boolean>>>({});
+  const [removeBank,setRemoveBank] = useState(false);
+  const footer = footerCopy(s);
+  const visibleSections = {
+    notes:fields.notes && Boolean(footer.notes || openedSections.notes),
+    terms:fields.terms && Boolean(footer.terms || openedSections.terms),
+    bankDetails:Boolean(footer.bankDetails || openedSections.bankDetails),
+  };
   const grid = advocate(s);
   const profile = profiles[template];
   const dimensions = frame(s);
@@ -42,7 +53,7 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
   const updateIssuer = (patch: Partial<Snapshot['issuer']>) => change({...s,issuer:{...issuer,...patch}});
   const title = meta.documentKind === 'expense-bill' ? 'Expense Bill' : grid ? 'Invoice' : profile.title;
 
-  function issuerField(label: string, key: 'designation' | 'registrationNo' | 'website' | 'mobile' | 'email' | 'residenceAddress' | 'bankDetails' | 'signOffText', multiline = false) {
+  function issuerField(label: string, key: 'designation' | 'registrationNo' | 'website' | 'mobile' | 'email' | 'residenceAddress' | 'bankDetails', multiline = false) {
     return <InlineText label={label} value={issuer[key]} multiline={multiline} maxLength={multiline ? 4000 : 300}
       change={value => updateIssuer({[key]:value})} />;
   }
@@ -57,6 +68,14 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
     minimum={meta.issueDate} change={value => updateMeta({dueDate:value})} />;
   const reference = <InlineText label="Reference" value={meta.reference}
     displayValue={grid ? undefined : meta.reference || s.recipient.referenceCode} change={value => updateMeta({reference:value})} />;
+
+  function toggleSection(key: OptionalSection) {
+    const enable = !visibleSections[key];
+    if (key === 'bankDetails') {
+      if (!enable && footer.bankDetails) { setRemoveBank(true); return; }
+    } else if (enable !== fields[key]) change({...s,fields:{...fields,[key]:enable}});
+    setOpenedSections(current => ({...current,[key]:enable}));
+  }
 
   function brandImage(kind: AssetKind) {
     const size = s[assetSizeFields[kind]] ?? defaults[kind];
@@ -104,7 +123,7 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
           <InlineText className="bill-issuer-name" label="Business or advocate name" value={issuerName(s)}
             change={value => updateIssuer({businessName:value,name:value})} />
           {grid ? <InlineText label="Designation" value={issuer.designation} displayValue={role(issuer.designation)}
-            change={value => updateIssuer({designation:value})} /> : issuerField('Designation','designation')}
+            change={value => updateIssuer({designation:value.replace(/^\((.*)\)$/,'$1')})} /> : issuerField('Designation','designation')}
         </div>
         {!grid && <div className="bill-document-heading">
           <h2>{title}</h2>
@@ -140,18 +159,43 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
 
       <BillEntries value={s} change={change} />
 
+      <section className="bill-optional-sections" aria-label="Optional sections">
+        <h3>Optional sections</h3>
+        {(Object.keys(optionalSections) as OptionalSection[]).map(key => {
+          const label = optionalSections[key];
+          const shown = visibleSections[key];
+          const verb = shown ? key === 'bankDetails' ? 'Remove' : 'Hide' : 'Add';
+          return <button key={key} type="button" className="bill-chip" title={verb + ' ' + label}
+            aria-label={verb + ' ' + label} data-enabled={shown} onClick={() => toggleSection(key)}>
+            {shown ? <X size={15} /> : <Plus size={15} />}{label}
+          </button>;
+        })}
+      </section>
+      {removeBank && <DeleteDialog title="Remove bank details?" name="Bank details" confirmLabel="Remove bank details" reversible
+        description="The bank details will be cleared from this bill." close={() => setRemoveBank(false)}
+        onConfirm={async () => {
+          updateIssuer({bankDetails:''});
+          setOpenedSections(current => ({...current,bankDetails:false}));
+          setRemoveBank(false);
+        }} />}
+
       <footer className="bill-signoff">
-        {(['notes','terms'] as const).filter(key => fields[key]).map(key => <div className="bill-labeled-field" key={key}>
-          <span className="bill-micro-label">{key === 'notes' ? 'Notes' : 'Terms'}</span>
-          {key === 'terms' && (meta.terms || s.terms) && <strong>Terms:</strong>}
-          <InlineText label={key === 'notes' ? 'Notes' : 'Terms'} value={meta[key] || s[key]} placeholder="Enter text"
-            multiline maxLength={4000} change={value => change({...s,[key]:value,metadata:{...meta,[key]:value}})} />
+        {(['notes','terms'] as const).filter(key => visibleSections[key]).map(key => <div className="bill-labeled-field" key={key}>
+          <span className="bill-micro-label">{optionalSections[key]}</span>
+          {key === 'terms' && footer.terms && <strong>Terms:</strong>}
+          <InlineText label={optionalSections[key]} value={meta[key] || s[key]} placeholder="Enter text"
+            multiline maxLength={4000} onFocus={() => setOpenedSections(current => ({...current,[key]:true}))}
+            change={value => change({...s,[key]:value,metadata:{...meta,[key]:value}})} />
         </div>)}
-        <div className="bill-labeled-field">
+        {visibleSections.bankDetails && <div className="bill-labeled-field">
           <span className="bill-micro-label">Bank details</span>
-          {issuer.bankDetails && <strong>Bank Details:</strong>}{issuerField('Bank details','bankDetails',true)}
-        </div>
-        <div className="bill-labeled-field"><span className="bill-micro-label">Sign-off</span>{issuerField('Sign-off','signOffText')}</div>
+          {footer.bankDetails && <strong>Bank Details:</strong>}
+          <InlineText label="Bank details" value={issuer.bankDetails} multiline maxLength={4000} placeholder="Enter bank details"
+            onFocus={() => setOpenedSections(current => ({...current,bankDetails:true}))}
+            change={value => updateIssuer({bankDetails:value})} />
+        </div>}
+        <InlineText label="Sign-off" value={issuer.signOffText} placeholder="Add closing line"
+          change={value => updateIssuer({signOffText:value})} />
         <p className="bill-signatory">{issuerName(s)}</p>
         {issuer.designation && <p className="bill-signatory-role">{role(issuer.designation)}</p>}
         {brandImage('signature')}

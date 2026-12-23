@@ -13,13 +13,13 @@ beforeAll(() => {
 });
 
 const controls = {catalogue:[],upload:jest.fn(),busy:false,images:{}};
-function Page({ initial = newDraft().snapshot, changed, columns, design, editBranding = jest.fn(), clients }: {
-  initial?: Snapshot; changed?: (s:Snapshot) => void; columns?: boolean; design?: boolean; editBranding?: jest.Mock; clients?: SavedClient[];
+function Page({ initial = newDraft().snapshot, changed, options, design, editBranding = jest.fn(), clients }: {
+  initial?: Snapshot; changed?: (s:Snapshot) => void; options?: boolean; design?: boolean; editBranding?: jest.Mock; clients?: SavedClient[];
 }) {
   const [value,setValue] = useState(initial);
   function change(next:Snapshot) { changed?.(next); setValue(next); }
   return <>
-    {columns && <Fields {...controls} value={value} change={change} tab="columns" />}
+    {options && <Fields {...controls} value={value} change={change} tab="options" />}
     {design && <Fields {...controls} value={value} change={change} tab="design" />}
     <DocumentCanvas owner={clients ? "synthetic-owner" : undefined} clients={clients} images={{}} value={value} change={change} editBranding={editBranding} />
     <output data-testid="snapshot">{JSON.stringify(value)}</output>
@@ -48,14 +48,16 @@ test('keeps advocate tax controls hidden and shows invoice tax in the table',() 
   expect((screen.getByLabelText('Tax rate %') as HTMLTextAreaElement).value).toBe('18');
 });
 
-test('keeps custom cell values when their column is renamed or hidden',() => {
-  render(<Page columns initial={snapshotSchema.parse({lineItems:[{id:'test'}]})} />);
-  fireEvent.change(screen.getByLabelText('New column name'),{target:{value:'Matter'}});
+test('adds a column at the table and keeps values when renamed or hidden',() => {
+  render(<Page initial={snapshotSchema.parse({lineItems:[{id:'test'}]})} />);
   fireEvent.click(screen.getByRole('button',{name:'Add column'}));
+  fireEvent.change(screen.getByLabelText('Column name'),{target:{value:'Matter'}});
+  fireEvent.click(screen.getByRole('button',{name:'Add'}));
   fireEvent.change(screen.getByLabelText('Matter'),{target:{value:'CASE-42'}});
-  fireEvent.change(screen.getByLabelText('Column name'),{target:{value:'Reference code for court'}});
-  expect((screen.getByLabelText('Reference code for court') as HTMLTextAreaElement).value).toBe('CASE-42');
-  fireEvent.click(screen.getByLabelText('Show Reference code for court'));
+  fireEvent.change(screen.getByLabelText('Column heading: Matter'),{target:{value:'Court reference'}});
+  expect((screen.getByLabelText('Court reference') as HTMLTextAreaElement).value).toBe('CASE-42');
+  fireEvent.click(screen.getByRole('button',{name:'Manage columns'}));
+  fireEvent.click(screen.getByLabelText('Show Court reference'));
   expect(snapshot().customColumns?.[0].visible).toBe(false);
   expect(Object.values(snapshot().lineItems[0].customValues!)).toEqual(['CASE-42']);
 });
@@ -85,14 +87,20 @@ test('renames headings on the document when enabled and clears them to template 
   const previous = process.env.REACT_APP_COLUMN_LABELS_ENABLED;
   process.env.REACT_APP_COLUMN_LABELS_ENABLED = 'true';
   try {
-    render(<Page columns />);
-    const heading = screen.getAllByLabelText('Column heading: Particular').find(node => node.tagName === 'TEXTAREA')!;
+    render(<Page />);
+    const heading = screen.getByLabelText('Column heading: Particular') as HTMLTextAreaElement;
+    act(() => heading.focus());
+    expect(heading.value).toBe('Particular');
     fireEvent.change(heading,{target:{value:'Services provided'}});
     expect(snapshot().columnLabels?.particular).toBe('Services provided');
     fireEvent.change(heading,{target:{value:''}});
     expect(snapshot().columnLabels).toBeUndefined();
     expect(heading.getAttribute('placeholder')).toBe('Particular');
+    expect(heading.value).toBe('');
+    act(() => heading.blur());
+    expect(heading.value).toBe('Particular');
     fireEvent.change(heading,{target:{value:'Expense'}});
+    fireEvent.click(screen.getByRole('button',{name:'Manage columns'}));
     fireEvent.click(screen.getByRole('button',{name:'Reset column headings'}));
     expect(snapshot().columnLabels).toBeUndefined();
   } finally {
@@ -192,7 +200,7 @@ test('keeps advocate tracking fields outside the printed face and matches the PD
   expect(container.querySelector('tfoot')?.textContent).toContain('48200.00');
   expect((screen.getByLabelText('Amount override') as HTMLTextAreaElement).value).toBe('48200.00');
   fireEvent.focus(screen.getByLabelText('Amount override'));
-  expect((screen.getByLabelText('Amount override') as HTMLTextAreaElement).value).toBe('48200');
+  expect((screen.getByLabelText('Amount override') as HTMLTextAreaElement).value).toBe('48200.00');
 });
 
 test('hides the stamp text editor when disabled or when a stamp image is selected', () => {
@@ -202,4 +210,72 @@ test('hides the stamp text editor when disabled or when a stamp image is selecte
   expect((screen.getByLabelText('Stamp text') as HTMLTextAreaElement).value).toContain('Example Advocate');
   rerender(<Page key="image" initial={snapshotSchema.parse({fields:{stamp:true},stampAssetId:'stamp-1'})} />);
   expect(screen.queryByLabelText('Stamp text')).toBeNull();
+});
+
+test('keeps generated text on focus and saves a directly edited cover note',() => {
+  render(<Page initial={snapshotSchema.parse({issuer:{name:'Test Advocate',designation:'Advocate'},
+    metadata:{issueDate:'2026-12-24',sectionHeading:''},fields:{stamp:true},lineItems:[{id:'test',quantity:'2',unitPrice:'10'}]})} />);
+  for(const [label,value] of [['Cover note','Please find enclosed the expense bill, dated 24 Dec 2026.'],
+    ['Designation','(Advocate)'],['Section heading','Expenses'],['Serial label','1'],['Amount override','20.00'],
+    ['Stamp text','Test Advocate\nAdvocate']]){
+    const field = screen.getByLabelText(label) as HTMLTextAreaElement;
+    act(() => field.focus());
+    expect(field.value).toBe(value);
+  }
+  const cover = screen.getByLabelText('Cover note');
+  act(() => cover.focus());
+  fireEvent.change(cover,{target:{value:'Please find enclosed the updated expense bill, dated 24 Dec 2026.'}});
+  expect(snapshot().metadata.coverNote).toContain('updated expense bill');
+});
+
+test('requires confirmation to delete a populated column and protects the last visible column',() => {
+  render(<Page initial={snapshotSchema.parse({
+    columns:{serialNumber:true,partyName:false,particular:false,amount:false},
+    customColumns:[{id:'file',label:'File no.'}],lineItems:[{id:'test',customValues:{file:'A-42'}}],
+  })} />);
+  fireEvent.click(screen.getByRole('button',{name:'Manage columns'}));
+  fireEvent.click(screen.getByRole('button',{name:'Delete column File no.'}));
+  expect(screen.getByRole('alertdialog',{name:'Delete column?'})).toBeTruthy();
+  expect(snapshot().lineItems[0].customValues?.file).toBe('A-42');
+  fireEvent.click(screen.getByRole('button',{name:'Delete column'}));
+  expect(snapshot().customColumns).toEqual([]);
+  expect(snapshot().lineItems[0].customValues?.file).toBeUndefined();
+  expect((screen.getByLabelText('Show S.No') as HTMLInputElement).disabled).toBe(true);
+});
+
+test('adds optional sections on demand and retains hidden notes and terms',() => {
+  render(<Page />);
+  for(const label of ['Notes','Terms','Bank details']){
+    expect(screen.queryByLabelText(label,{exact:true})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Add ' + label}));
+    fireEvent.change(screen.getByLabelText(label,{exact:true}),{target:{value:label + ' example'}});
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Hide Notes'}));
+  expect(screen.queryByLabelText('Notes',{exact:true})).toBeNull();
+  expect(snapshot().metadata.notes).toBe('Notes example');
+  fireEvent.click(screen.getByRole('button',{name:'Add Notes'}));
+  expect((screen.getByLabelText('Notes',{exact:true}) as HTMLTextAreaElement).value).toBe('Notes example');
+  fireEvent.click(screen.getByRole('button',{name:'Remove Bank details'}));
+  expect(snapshot().issuer.bankDetails).toBe('Bank details example');
+  fireEvent.click(screen.getByRole('button',{name:'Remove bank details'}));
+  expect(screen.queryByLabelText('Bank details',{exact:true})).toBeNull();
+  expect(snapshot().issuer.bankDetails).toBe('');
+});
+
+test('keeps Page options focused on document visibility',() => {
+  render(<Page options />);
+  fireEvent.click(screen.getByLabelText('Due date',{selector:'input[type=checkbox]'}));
+  expect(snapshot().fields.dueDate).toBe(false);
+  expect(screen.queryByLabelText('Due date',{selector:'input[type=date]'})).toBeNull();
+});
+
+test('keeps a new amount in its typed form until focus leaves the cell', () => {
+  render(<Page />);
+  const amount = screen.getByLabelText('Amount override') as HTMLTextAreaElement;
+  act(() => amount.focus());
+  fireEvent.change(amount,{target:{value:'7'}});
+  expect(amount.value).toBe('7');
+  fireEvent.change(amount,{target:{value:'75'}});
+  act(() => amount.blur());
+  expect(amount.value).toBe('75.00');
 });

@@ -14,7 +14,7 @@ export const adjustedSize = (s: Snapshot, size: number) => size * s.design.fontS
 export const frame = (s: Snapshot) => s.design.pageSize === 'LETTER' ? { width: 612, height: 792 } : { width: 595.28, height: 841.89 };
 
 export type Column = { key: string; customId?: string; title: string; width: number; right?: boolean };
-export function columnsFor(s: Snapshot, overrides = true): Column[] {
+export function columnOptions(s: Snapshot): Column[] {
   const serial: Column = { key: 'serialNumber', title: 'S.No', width: 8 };
   const party: Column = { key: 'partyName', title: 'Party Name', width: advocate(s) ? 30 : 18 };
   const particular: Column = { key: 'particular', title: advocate(s) ? 'Particular' : 'Description', width: advocate(s) ? 47 : 33 };
@@ -26,14 +26,34 @@ export function columnsFor(s: Snapshot, overrides = true): Column[] {
       { key: 'taxRate', title: 'Tax %', width: 9, right: true } as const,
     ] : []), amount,
   ];
-  const label=(column:Column)=>({...column,title:(overrides ? s.columnLabels?.[column.key as keyof Snapshot['columns']]?.trim() : undefined)||column.title});
-  const visible = options.filter(column => s.columns[column.key as keyof Snapshot['columns']]).map(label);
-  const extra = (s.customColumns ?? []).filter(column => column.visible).map(column => ({
-    key: 'custom:' + column.id, customId: column.id, title: column.label, width: 22,
-  }));
+  return [...options, ...(s.customColumns ?? []).map(column => ({
+    key:'custom:' + column.id, customId:column.id, title:column.label, width:22,
+  }))];
+}
+
+export function columnsFor(s: Snapshot, overrides = true): Column[] {
+  const available = columnOptions(s);
+  const builtIn = available.filter(column => !column.customId);
+  const label = (column: Column) => ({...column,title:(overrides && s.columnLabels?.[column.key as keyof Snapshot['columns']]?.trim()) || column.title});
+  const visible = builtIn.filter(column => s.columns[column.key as keyof Snapshot['columns']]).map(label);
+  const extra = available.filter(column => s.customColumns?.some(item => item.id === column.customId && item.visible));
   const amountIndex = visible.findIndex(column => column.key === 'amount');
-  visible.splice(amountIndex < 0 ? visible.length : amountIndex, 0, ...extra);
-  return visible.length ? visible : [label(particular)];
+  visible.splice(amountIndex < 0 ? visible.length : amountIndex,0,...extra);
+  return visible.length ? visible : [label(builtIn.find(column => column.key === 'particular')!)];
+}
+
+export function updateColumnHeading(s: Snapshot, key: keyof Snapshot['columns'], value: string): Snapshot {
+  const next = {...s.columnLabels};
+  if (value.trim()) next[key] = value;
+  else delete next[key];
+  return {...s,columnLabels:Object.keys(next).length ? next : undefined};
+}
+
+export function footerCopy(s: Snapshot) {
+  const notes = s.fields.notes ? s.metadata.notes || s.notes : '';
+  const terms = s.fields.terms ? s.metadata.terms || s.terms : '';
+  const bankDetails = s.issuer.bankDetails;
+  return {notes:notes.trim() ? notes : '',terms:terms.trim() ? terms : '',bankDetails:bankDetails.trim() ? bankDetails : ''};
 }
 
 export const issuerName = (s: Snapshot) => s.issuer.businessName || s.issuer.name;

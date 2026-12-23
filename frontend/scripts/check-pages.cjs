@@ -257,6 +257,21 @@ if(process.argv.includes('--editor-layout')){
   await assertFits('Saved client chooser '+viewport.width);
   await option.click();
   if(await form.locator('.bill-recipient .complete-field-value').count())throw Error('Client picker duplicated the selected name');
+  const cover=field('Cover note'),coverBefore=await cover.inputValue();
+  await cover.click();
+  if(!coverBefore||await cover.inputValue()!==coverBefore)throw Error('The default cover note disappeared on focus');
+  const amount=field('Amount override'),amountBefore=await amount.inputValue();
+  await amount.click();
+  if(await amount.inputValue()!==amountBefore)throw Error('Formatted amount changed on focus');
+  const heading=field('Column heading: Particular');
+  if(await heading.count()){
+   await heading.click();
+   if(await heading.inputValue()!=='Particular')throw Error('The default column heading disappeared on focus');
+  }
+  for(const label of ['Notes','Terms','Bank details']){
+   if(await field(label).count())throw Error('Empty optional field is on the paper: '+label);
+   await form.getByRole('button',{name:'Add '+label,exact:true}).click();
+  }
   for(const [name,value] of [
    ['Document number','EDITOR-2026'],['Business or advocate name','Test Advocate'],
    ['Client or company name','Reviewed Sample Company'],['Recipient address','14 Example Road\nExample City'],
@@ -278,7 +293,21 @@ if(process.argv.includes('--editor-layout')){
   await assertFits('Row options '+viewport.width);
   await more.getByRole('button',{name:'Done',exact:true}).click();
   await form.getByRole('button',{name:'Remove row 1',exact:true}).click();
+  await form.getByRole('button',{name:'Add column',exact:true}).click();
+  await field('Column name').fill('Case file');
+  await form.getByRole('button',{name:'Add',exact:true}).click();
+  await field('Case file').fill('File 42');
+  await form.getByRole('button',{name:'Manage columns',exact:true}).click();
+  const columns=page.getByRole('dialog',{name:'Manage columns',exact:true});
+  const showFile=columns.getByRole('checkbox',{name:'Show Case file',exact:true});
+  await showFile.uncheck();
+  if(await field('Case file').count())throw Error('Hidden custom column stayed in the table');
+  await showFile.check();
+  await assertFits('Manage columns '+viewport.width);
+  await closeDialog();
+  if(await field('Case file').inputValue()!=='File 42')throw Error('Column value was lost when hidden');
   const rowActions=form.getByRole('group',{name:'Actions for row 1'});
+  if(!await rowActions.evaluate(el=>Number(getComputedStyle(el).opacity)===1))throw Error('Row actions are hidden until hover');
   if(coarse&&!await rowActions.evaluate(el=>[...el.querySelectorAll('button')].every(btn=>btn.offsetHeight>=44&&btn.offsetWidth>=44)))
    throw Error('Row touch targets are too small at '+viewport.width);
   await rowActions.evaluate(el=>el.scrollIntoView({block:'center'}));
@@ -304,7 +333,7 @@ if(process.argv.includes('--editor-layout')){
   await page.getByRole('button',{name:'Preview PDF',exact:true}).click();
   await waitForPdf('.preview-panel');
   const pdfText=page.locator('.preview-panel .textLayer');
-  for(const text of ['Reviewed Sample Company','Reviewed cover note','Reviewed bill entry','1250.20','Reviewed notes','Terms:','Reviewed terms','Bank Details:','Reviewed bank account'])
+  for(const text of ['Reviewed Sample Company','Reviewed cover note','Reviewed bill entry','1250.20','Reviewed notes','Terms:','Reviewed terms','Bank Details:','Reviewed bank account','File 42'])
    await pdfText.getByText(text,{exact:true}).waitFor({timeout:8000});
   if(await page.getByText(/Blank PDF pages:/).count())throw Error('Preview has blank PDF pages');
   await assertFits('PDF preview '+viewport.width);
@@ -319,6 +348,93 @@ if(process.argv.includes('--editor-layout')){
  }
  if(errors.length)throw Error(errors.join(' | '));
  await touch.detach();
+ return;
+}
+
+if(process.argv.includes('--editor-templates-mobile')){
+ await context.addInitScript(()=>localStorage.removeItem('invoice-ledger:draft:synthetic-user:synthetic-bill'));
+ const touch=await context.newCDPSession(page);
+ await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+ page.setDefaultTimeout(10000);
+ invoice.snapshot.recipient={...invoice.snapshot.recipient,clientName:'Example Company',organization:'Example Company'};
+ invoice.snapshot.lineItems=[model.lineItemSchema.parse({id:'mobile-test-row',particular:'Sample services',amount:'2500'})];
+ invoice.snapshot.metadata={...invoice.snapshot.metadata,documentKind:'invoice',documentType:'invoice',invoiceNumber:'MOBILE-42',number:'MOBILE-42'};
+ async function controlFits(control,description,{touchTarget=false}={}){
+  await control.scrollIntoViewIfNeeded();
+  const state=await control.evaluate(el=>{
+   const box=el.getBoundingClientRect(),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+   const clip=el.closest('.bill-sheet-scroll')?.getBoundingClientRect();
+   const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+   return {width:box.width,height:box.height,inside:box.left>=0&&box.right<=innerWidth+1
+    &&box.top>=0&&box.bottom<=innerHeight+1&&(!clip||box.left>=clip.left-1&&box.right<=clip.right+1&&box.top>=clip.top-1&&box.bottom<=clip.bottom+1),
+    clear:box.bottom<=dock.top+1||box.right<=dock.left+1||box.top>=dock.bottom-1||box.left>=dock.right-1,
+    hit:el.contains(hit),box:box.toJSON(),dock:dock.toJSON(),clip:clip?.toJSON(),
+    workspace:document.querySelector('.bill-editor-workspace').getBoundingClientRect().toJSON(),
+    padding:getComputedStyle(document.querySelector('.bill-editor-workspace')).paddingBlockEnd,
+    chrome:[...document.querySelectorAll('.workspace-content > *, .editor-heading > *, .bill-editor-toolbar > *')].map(el=>[el.className,el.offsetTop,el.offsetHeight])};
+  });
+  if(!state.inside||!state.clear||!state.hit||(touchTarget&&state.height<44))
+   throw Error(description+' is clipped or obscured: '+JSON.stringify(state));
+ }
+ for(const viewport of [{width:320,height:852},{width:844,height:390}]){
+  await page.setViewportSize(viewport);
+  for(const template of model.templateIds.filter(value=>value!=='advocate-expense-bill')){
+   invoice.snapshot.template=template;
+   const label=template+' '+viewport.width+'x'+viewport.height;
+   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+   const paper=page.locator('.bill-sheet[data-template="'+template+'"]');
+   await paper.getByRole('heading',{name:'Bill to',exact:true}).waitFor();
+   const edit=name=>paper.getByRole('textbox',{name,exact:true});
+   const button=name=>paper.getByRole('button',{name,exact:true});
+   const addColumn=button('Add column');
+   await controlFits(addColumn,label+' Add column',{touchTarget:true});
+   await addColumn.click();
+   const columnName=edit('Column name'),add=button('Add');
+   await controlFits(columnName,label+' column name',{touchTarget:true});
+   await columnName.fill('Case file');
+   await controlFits(add,label+' Add confirmation',{touchTarget:true});
+   await add.click();
+   await edit('Case file').fill('File 42');
+   for(const [name,value] of [['Notes','Template notes'],['Terms','Template terms'],['Bank details','Template bank account']]){
+    if(await edit(name).count())throw Error(label+' has an empty '+name+' field on the page');
+    const toggle=button('Add '+name);
+    await controlFits(toggle,label+' '+name+' toggle',{touchTarget:true});
+    await toggle.click();
+    await controlFits(edit(name),label+' '+name+' editor',{touchTarget:true});
+    await edit(name).fill(value);
+   }
+   const signOff=edit('Sign-off');
+   await controlFits(signOff,label+' closing line',{touchTarget:true});
+   if(await signOff.inputValue()!=='Thank you.'||await paper.getByText('Sign-off',{exact:true}).count())
+    throw Error(label+' closing line display is incorrect');
+   await signOff.fill('Thank you for your business.');
+   const horizontal=await page.locator('.bill-sheet-scroll').evaluate(el=>el.scrollWidth>el.clientWidth+1);
+   if(horizontal)throw Error(label+' document scrolls horizontally');
+   await assertFits(label+' inline editor');
+   const previewButton=page.getByRole('button',{name:'Preview PDF',exact:true});
+   await controlFits(previewButton,label+' Preview PDF',{touchTarget:true});
+   await previewButton.click();
+   await waitForPdf('.bill-pdf-preview');
+   const pdfText=page.locator('.bill-pdf-preview .textLayer');
+   for(const text of ['File 42','Template notes','Terms:','Template terms','Bank Details:','Template bank account','Thank you for your business.'])
+    await pdfText.getByText(text,{exact:true}).waitFor({timeout:8000});
+   if(await page.getByText(/Blank PDF pages:/).count())throw Error(label+' preview has blank pages');
+   const clear=await page.locator('.bill-pdf-preview').evaluate(el=>{
+    const workspace=el.querySelector('.viewer-workspace'),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    const view=workspace.getBoundingClientRect();
+    return workspace.clientHeight>=48&&(view.bottom<=dock.top+1||view.right<=dock.left+1)
+      &&[...el.querySelectorAll('.viewer-bar button,.viewer-bar select')].every(control=>{
+        const box=control.getBoundingClientRect();
+        return box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1;
+      });
+   });
+   if(!clear)throw Error(label+' preview or controls are clipped by the dock');
+   await assertFits(label+' PDF preview');
+   console.log('Checked Add column, Optional sections and PDF preview for '+label);
+  }
+ }
+ await touch.detach();
+ if(errors.length)throw Error(errors.join(' | '));
  return;
 }
 
@@ -1396,7 +1512,7 @@ for(const viewport of viewports){
    await waitForPdf('.preview-panel');await assertFits('Rendered bill preview '+width);
    const editorTab=page.getByRole('button',{name:'Edit Bill',exact:true});
    if(await editorTab.isVisible())await editorTab.click();
-   if(width===320||width===1440)for(const label of ['Style & Template','Show / Hide Fields','Logo & Stamp','Check Bill']){await page.getByRole('button',{name:label,exact:true}).click();await page.getByRole('dialog',{name:label,exact:true}).waitFor();await assertFits('Editor '+label+' '+width);await closeDialog();}
+   if(width===320||width===1440)for(const label of ['Style & Template','Page options','Logo & Stamp','Check Bill']){await page.getByRole('button',{name:label,exact:true}).click();await page.getByRole('dialog',{name:label,exact:true}).waitFor();await assertFits('Editor '+label+' '+width);await closeDialog();}
   }
   await assertFits(route+' '+width);
   if(process.argv.includes('--badge')){

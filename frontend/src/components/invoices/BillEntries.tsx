@@ -1,13 +1,12 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDown, ArrowUp, Ellipsis, GripVertical, Plus, TextQuote, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, Plus, Table2, TextQuote, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { decimalAmount, lineAmount } from '../../models/amounts';
 import { asScaled, id, lineItemSchema, type LineItem, type Snapshot } from '../../models/invoice';
-import { advocate, billTotal, columnsFor, type Column } from './documentLayout';
-import { updateColumnHeading } from './Fields';
-import { Dialog } from './Controls';
+import { advocate, billTotal, columnOptions, columnsFor, updateColumnHeading, type Column } from './documentLayout';
+import { DeleteDialog, Dialog } from './Controls';
 import { InlineText } from './InlineText';
 
 const rowFields = {
@@ -44,6 +43,9 @@ export function BillEntries({ value: s, change }: Props) {
   const [initial] = useState(() => lineItemSchema.parse({ id:id() }));
   const rows = s.lineItems.length ? s.lineItems : [initial];
   const [moreEntry,setMoreEntry] = useState<string>();
+  const [newColumn,setNewColumn] = useState<string>();
+  const [manageColumns,setManageColumns] = useState(false);
+  const [removingColumn,setRemovingColumn] = useState<NonNullable<Snapshot['customColumns']>[number]>();
   const moreIndex = rows.findIndex(row => row.id === moreEntry);
   const moreRow = rows[moreIndex];
   const table = useRef<HTMLTableElement>(null);
@@ -63,6 +65,9 @@ export function BillEntries({ value: s, change }: Props) {
   const hidden = Object.keys(rowFields).filter(key => !visible.has(key) && (key !== 'taxRate' || !advocate(s))) as RowField[];
   const hiddenCustom = (s.customColumns ?? []).filter(column => !visible.has('custom:' + column.id));
   const defaultHeadings = columnsFor(s, false);
+  const availableColumns = columnOptions(s);
+  const customColumns = s.customColumns ?? [];
+  const keepLast = (key: string) => visible.has(key) && visible.size < 2;
   const {summary,total,words,calculatedWords} = billTotal(s);
   const separateTotal = columns.length > 1 && columns[columns.length - 1].key === 'amount';
   const totalText = total === null ? '' : decimalAmount(total);
@@ -97,13 +102,29 @@ export function BillEntries({ value: s, change }: Props) {
       change={value => patch(row,{customValues:{...row.customValues,[key]:value}})} />;
   }
   function heading(column: Column, index: number) {
-    if (!rename) return column.title;
     const label = 'Column heading: ' + defaultHeadings[index].title;
-    if (column.customId) return <InlineText label={label} value={column.title} maxLength={150}
-      change={value => change({...s,customColumns:s.customColumns?.map(item => item.id === column.customId ? {...item,label:value} : item)})} />;
+    if (column.customId) return <CustomHeading label={label} value={column.title}
+      change={value => change({...s,customColumns:customColumns.map(item => item.id === column.customId ? {...item,label:value} : item)})} />;
+    if (!rename) return column.title;
     const key = column.key as keyof Snapshot['columns'];
     return <InlineText label={label} value={s.columnLabels?.[key] ?? ''} displayValue={column.title} placeholder={defaultHeadings[index].title} maxLength={60}
       change={value => change(updateColumnHeading(s,key,value))} />;
+  }
+
+  function showColumn(column: Column, checked: boolean) {
+    if (!checked && keepLast(column.key)) return;
+    if (column.customId) change({...s,customColumns:customColumns.map(item => item.id === column.customId ? {...item,visible:checked} : item)});
+    else change({...s,columns:{...s.columns,[column.key]:checked}});
+  }
+
+  function removeColumn(columnId: string) {
+    if (keepLast('custom:' + columnId)) return;
+    change({...s,customColumns:customColumns.filter(item => item.id !== columnId),lineItems:s.lineItems.map(row => {
+      if (!row.customValues || !Object.hasOwn(row.customValues,columnId)) return row;
+      const {[columnId]:removed,...customValues} = row.customValues;
+      return {...row,customValues};
+    })});
+    setRemovingColumn(undefined);
   }
 
   return <section className="bill-entries" data-guide="bill-entries" aria-label="Bill entries">
@@ -143,18 +164,64 @@ export function BillEntries({ value: s, change }: Props) {
       </div>
       <div className="actions"><button type="button" className="primary" onClick={() => setMoreEntry(undefined)}>Done</button></div>
     </Dialog>}
+    {manageColumns && <Dialog title="Manage columns" close={() => setManageColumns(false)} className="bill-inspector bill-columns-dialog">
+      <p className="muted">Keep at least one column visible. Hiding a column keeps its values.</p>
+      <ul className="bill-column-list">{availableColumns.map(column => {
+        const custom = customColumns.find(item => item.id === column.customId);
+        const title = columns.find(item => item.key === column.key)?.title ?? custom?.label ?? column.title;
+        return <li key={column.key}>
+          <label className="check"><input type="checkbox" aria-label={'Show ' + title} checked={visible.has(column.key)}
+            disabled={keepLast(column.key)} onChange={event => showColumn(column,event.target.checked)} />{title}</label>
+          {custom && <button type="button" className="danger" disabled={keepLast(column.key)} aria-label={'Delete column ' + title}
+            onClick={() => {
+              if (s.lineItems.some(row => row.customValues?.[custom.id]?.trim())) setRemovingColumn(custom);
+              else removeColumn(custom.id);
+            }}><Trash2 size={16} />Delete</button>}
+        </li>;
+      })}</ul>
+      {rename && Object.keys(s.columnLabels ?? {}).length > 0 && <button type="button" onClick={() => change({...s,columnLabels:undefined})}>Reset column headings</button>}
+      {removingColumn && <DeleteDialog title="Delete column?" name={removingColumn.label}
+        description="The column and its entries will be removed from this bill." confirmLabel="Delete column" reversible
+        close={() => setRemovingColumn(undefined)} onConfirm={async () => removeColumn(removingColumn.id)} />}
+    </Dialog>}
     <div className="bill-entry-toolbar">
+      <div className="bill-table-buttons">
       <button type="button" className="bill-chip bill-add-row" disabled={rows.length >= 250} onClick={() => {
         const next = lineItemSchema.parse({id:id()});
         focusNext.current = next.id;
         change({...s,lineItems:[...rows,next]});
       }}><Plus size={16} />Add row</button>
+      <button type="button" className="bill-chip bill-add-column" disabled={customColumns.length >= 6}
+        title={customColumns.length >= 6 ? 'Six custom columns maximum' : undefined} aria-expanded={newColumn !== undefined}
+        aria-controls="bill-add-column-form" onClick={() => setNewColumn(newColumn === undefined ? '' : undefined)}><Plus size={16} />Add column</button>
+      <button type="button" className="bill-chip" data-guide="bill-columns" aria-haspopup="dialog"
+        onClick={() => setManageColumns(true)}><Table2 size={16} />Manage columns</button>
+      </div>
+      {newColumn !== undefined && <form id="bill-add-column-form" className="bill-new-column" onSubmit={event => {
+        event.preventDefault();
+        const label = newColumn.trim();
+        if (!label || customColumns.length >= 6) return;
+        change({...s,customColumns:[...customColumns,{id:id(),label,visible:true}]});
+        setNewColumn(undefined);
+        table.current?.closest('.bill-entries')?.querySelector<HTMLButtonElement>('.bill-add-column')?.focus();
+      }}>
+        <label>Column name<input autoFocus value={newColumn} maxLength={150} onChange={event => setNewColumn(event.target.value)} /></label>
+        <button type="submit" className="bill-chip" disabled={!newColumn.trim()}>Add</button>
+        <button type="button" className="bill-chip" onClick={() => {
+          setNewColumn(undefined);
+          table.current?.closest('.bill-entries')?.querySelector<HTMLButtonElement>('.bill-add-column')?.focus();
+        }}>Cancel</button>
+      </form>}
       <div className="bill-total-controls">
-        <InlineText label="Total override" value={s.total ?? ''} inputMode="decimal" maxLength={80}
-          change={value => change({...s,total:value || null})} />
+        <div className="bill-labeled-field"><span className="bill-micro-label">Total override</span>
+          <InlineText label="Total override" value={s.total ?? ''} inputMode="decimal" maxLength={80} placeholder="Optional"
+            change={value => change({...s,total:value || null})} />
+        </div>
         {s.fields.amountInWords && <>
-          <InlineText label="Amount in words" value={s.metadata.amountInWords || s.amountInWords}
-            change={value => change({...s,amountInWords:value,metadata:{...s.metadata,amountInWords:value}})} />
+          <div className="bill-labeled-field"><span className="bill-micro-label">Amount in words</span>
+            <InlineText label="Amount in words" value={s.metadata.amountInWords || s.amountInWords} placeholder="Automatic"
+              change={value => change({...s,amountInWords:value,metadata:{...s.metadata,amountInWords:value}})} />
+          </div>
           <button type="button" className="bill-chip" disabled={!calculatedWords} onClick={() => change({...s,amountInWords:calculatedWords,metadata:{...s.metadata,amountInWords:calculatedWords}})}>
             <TextQuote size={15} />Fill amount in words</button>
         </>}
@@ -163,6 +230,16 @@ export function BillEntries({ value: s, change }: Props) {
       {!advocate(s) && s.lineItems.length > 0 && !summary.missing && (!!summary.tax || !!summary.discount || s.template === 'detailed-ledger')
         && <p className="bill-subtotal">{s.metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} &middot; Discount {decimalAmount(summary.discount)} &middot; Tax {decimalAmount(summary.tax)}</p>}
   </section>;
+}
+
+function CustomHeading({label,value,change}: {label:string;value:string;change:(value:string)=>void}) {
+  const [draft,setDraft] = useState<string>();
+  return <InlineText label={label} value={draft ?? value} maxLength={150} placeholder={value}
+    change={text => {
+      setDraft(text);
+      const next = text.trim();
+      if (next && next !== value) change(next);
+    }} onBlur={() => setDraft(undefined)} />;
 }
 
 function Entry({ row,index,count,columns,render,move,remove,openMore }: {

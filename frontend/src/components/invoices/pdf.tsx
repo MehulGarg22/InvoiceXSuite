@@ -1,7 +1,7 @@
 import { Document, Image, Link, Page, Text, View, pdf } from '@react-pdf/renderer';
 import { asScaled, safeUrl, type AssetKind, type Snapshot } from '../../models/invoice';
 import { decimalAmount, lineAmount, totals } from '../../models/amounts';
-import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, columnsFor, coverText, frame, issuerName, profiles, recipientName, role, separateOrganization, stampLines, type Column } from './documentLayout';
+import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, columnsFor, coverText, footerCopy, frame, issuerName, profiles, recipientName, role, separateOrganization, stampLines, type Column } from './documentLayout';
 import './fonts';
 
 export type BrandingImages = Partial<Record<AssetKind, string>>;
@@ -146,16 +146,16 @@ function rowFragments(s: Snapshot, columns: Column[]) {
 
 function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
   const limit = frame(s).height - s.design.margins.top - s.design.margins.bottom - 20;
-  const {fields,issuer,metadata} = s;
-  const terms = fields.terms && (metadata.terms || s.terms);
+  const {fields,issuer} = s;
+  const {notes,terms,bankDetails} = footerCopy(s);
   const headers = [fields.issuerAddress && (issuer.officeAddress || issuer.address),
     advocate(s) && fields.issuerAddress && issuer.residenceAddress, ...addresses(s), coverText(s)];
   const headerHeight = 150 * s.design.fontScale / 100 + 2 * s.design.sectionGap + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
     + headers.reduce((sum, value) => sum + (value ? wrapLines(value, 70).length * 14 : 0), 0);
   const footerHeight = 90 * s.design.fontScale / 100 + s.design.sectionGap + (fields.signature && images.signature ? Math.min(s.signatureSize?.height ?? 35, 96) : 0)
     + (fields.stamp && images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
-    + (terms ? 14 : 0) + (issuer.bankDetails ? 14 : 0)
-    + [fields.notes && (metadata.notes || s.notes), terms, issuer.bankDetails]
+    + (terms ? 14 : 0) + (bankDetails ? 14 : 0)
+    + [notes, terms, bankDetails]
       .reduce((sum, value) => sum + (value ? wrapLines(value, 65).length * 14 : 0), 0);
   const columns = columnsFor(s), widths = columns.reduce((sum, column) => sum + column.width, 0);
   const contentWidth = frame(s).width - s.design.margins.left - s.design.margins.right;
@@ -219,20 +219,21 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const signature = s.signatureSize ?? { width: 90, height: 35 };
   const stamp = s.stampSize ?? { width: 88, height: 53 };
   const stampText = stampLines(s);
+  const {notes,terms,bankDetails} = footerCopy(s);
   const summary = totals(s.lineItems);
   return <View style={{ marginTop: s.design.sectionGap }}>
     {!advocate(s) && !summary.missing && s.lineItems.length > 0 && (summary.tax || summary.discount || s.template === 'detailed-ledger') ?
       <Text style={{ textAlign: 'right', marginBottom: 8 }}>
         {metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} / Discount {decimalAmount(summary.discount)} / Tax {decimalAmount(summary.tax)}
       </Text> : null}
-    {fields.notes && (metadata.notes || s.notes) && <Text style={{ marginBottom: 5 }}>{metadata.notes || s.notes}</Text>}
-    {fields.terms && (metadata.terms || s.terms) && <View style={{ marginBottom: 5 }}>
+    {notes && <Text style={{ marginBottom: 5 }}>{notes}</Text>}
+    {terms && <View style={{ marginBottom: 5 }}>
       <Text style={bold} minPresenceAhead={14}>Terms:</Text>
-      <Text>{metadata.terms || s.terms}</Text>
+      <Text>{terms}</Text>
     </View>}
-    {issuer.bankDetails && <View style={{ marginBottom: 5 }}>
+    {bankDetails && <View style={{ marginBottom: 5 }}>
       <Text style={bold} minPresenceAhead={14}>Bank Details:</Text>
-      <Text>{issuer.bankDetails}</Text>
+      <Text>{bankDetails}</Text>
     </View>}
     <View wrap={false} style={{ alignItems: 'flex-start' }}>
       {!!issuer.signOffText && <Text style={{ marginBottom: 7 }}>{issuer.signOffText}</Text>}

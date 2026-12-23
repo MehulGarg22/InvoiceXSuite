@@ -23,7 +23,7 @@ import { templateNames, useWorkspace } from './Workspace';
 
 const tools = [
   {value:'design',label:'Style & Template',Icon:Paintbrush},
-  {value:'columns',label:'Show / Hide Fields',Icon:Table2},
+  {value:'options',label:'Page options',Icon:Table2},
   {value:'branding',label:'Logo & Stamp',Icon:Image},
   {value:'checks',label:'Check Bill',Icon:ListChecks},
 ] as const;
@@ -51,31 +51,32 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
-  const previewArea = useRef<HTMLDivElement>(null);
+  const editorArea = useRef<HTMLDivElement>(null);
   const actionDock = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const area = previewArea.current, dock = actionDock.current;
-    if (!showPdf || !area || !dock) return;
-    function fitAboveDock() {
+    const area = editorArea.current, dock = actionDock.current;
+    if (!area || !dock) return;
+    function clearActionDock() {
       if (!area || !dock) return;
       const areaBounds = area.getBoundingClientRect(), dockBounds = dock.getBoundingClientRect();
       const beside = window.matchMedia('(min-width:601px) and (max-height:570px)').matches;
       const clearance = beside ? Math.max(0,areaBounds.right - dockBounds.left + 6)
         : Math.max(0,areaBounds.bottom - dockBounds.top + 6);
-      area.style.setProperty('--bill-preview-clearance',(beside ? 0 : clearance) + 'px');
-      area.style.setProperty('--bill-preview-side',(beside ? clearance : 0) + 'px');
+      const clearBelow = showPdf && window.matchMedia('(min-width:601px)').matches;
+      area.style.setProperty('--bill-dock-bottom',(clearBelow && !beside ? clearance : 0) + 'px');
+      area.style.setProperty('--bill-dock-side',(beside ? clearance : 0) + 'px');
     }
-    const observer = new ResizeObserver(fitAboveDock);
+    const observer = new ResizeObserver(clearActionDock);
     observer.observe(area); observer.observe(dock);
-    window.addEventListener('resize',fitAboveDock);
-    fitAboveDock();
+    window.addEventListener('resize',clearActionDock);
+    clearActionDock();
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize',fitAboveDock);
-      area.style.removeProperty('--bill-preview-clearance');
-      area.style.removeProperty('--bill-preview-side');
+      window.removeEventListener('resize',clearActionDock);
+      area.style.removeProperty('--bill-dock-bottom');
+      area.style.removeProperty('--bill-dock-side');
     };
-  }, [showPdf]);
+  }, [opened,showPdf]);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const requested = search.get('dialog');
@@ -207,14 +208,6 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         )}
       </div>
     )}
-    <div ref={actionDock} className="floating-editor-actions" role="region" aria-label="Save and export">
-      <button type="button" className="primary floating-action-btn" disabled={busy || draft.saving} aria-busy={draft.saving} onClick={save}>
-        <Save size={17} /><span>Save</span>
-      </button>
-      <button type="button" className="floating-action-btn" disabled={busy} onClick={() => void openExport()}>
-        <Download size={17} /><span>Export</span>
-      </button>
-    </div>
     {draft.conflict && <div className="notice error conflict" role="alert">
       <span>This document changed elsewhere. Your edits are still available.</span>
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
@@ -232,7 +225,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
           aria-haspopup="dialog" disabled={busy} onClick={() => setInspector(value)}><Icon size={16} />{label}</button>)}
       </div>
     </div>
-    <div ref={previewArea} className="bill-editor-workspace">
+    <div ref={editorArea} className="bill-editor-workspace">
       <div className="bill-sheet-scroll" hidden={showPdf}>
         <Notice message={branding.error ?? ''} kind="error" />
         <fieldset disabled={busy} className="bill-sheet-fields">
@@ -245,6 +238,14 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
         <PdfViewer blob={finalPreview?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
       </section>}
+    </div>
+    <div ref={actionDock} className="floating-editor-actions" role="region" aria-label="Save and export">
+      <button type="button" className="primary floating-action-btn" disabled={busy || draft.saving} aria-busy={draft.saving} onClick={save}>
+        <Save size={17} /><span>Save</span>
+      </button>
+      <button type="button" className="floating-action-btn" disabled={busy} onClick={() => void openExport()}>
+        <Download size={17} /><span>Export</span>
+      </button>
     </div>
     {inspector && <Dialog title={tools.find(tool => tool.value === inspector)!.label}
       close={() => setInspector(undefined)} busy={busy} className="bill-inspector">

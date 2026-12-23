@@ -77,3 +77,16 @@ test('prints readable cover dates and labels terms without adding a notes headin
   rerender(<InvoicePdf snapshot={{...snapshot,fields:{...snapshot.fields,terms:false}}} images={{}} />);
   expect(container.textContent).not.toContain('Terms:');
 });
+
+test('does not print headings for empty optional sections while retaining populated headings', () => {
+  const snapshot = newDraft().snapshot;
+  snapshot.metadata.terms = '  ';
+  snapshot.issuer.bankDetails = '\n ';
+  const {container,rerender} = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+  expect(container.textContent).not.toContain('Terms:');
+  expect(container.textContent).not.toContain('Bank Details:');
+  rerender(<InvoicePdf snapshot={{...snapshot,metadata:{...snapshot.metadata,terms:'Test terms'},
+    issuer:{...snapshot.issuer,bankDetails:'Test account'}}} images={{}} />);
+  expect(container.textContent).toContain('Terms:Test terms');
+  expect(container.textContent).toContain('Bank Details:Test account');
+});
