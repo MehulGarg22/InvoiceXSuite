@@ -3,8 +3,8 @@ import {Download} from 'lucide-react';
 import {downloadBlob} from '../../services/files';
 import {Dialog,Notice} from '../invoices/Controls';
 import {PdfViewer} from '../invoices/preview';
-import {LABEL_COLUMNS,LABEL_ROWS,makeLabels,sheetCount,verifyLabels} from './labelsPdf';
-import type {Address,LabelLayout,Recipient} from './model';
+import {DEFAULT_PRINT_TEXT_SIZE,LABEL_COLUMNS,LABEL_ROWS,makeLabels,sheetCount,verifyLabels} from './labelsPdf';
+import {PRINT_TEXT_SIZES,type Address,type LabelLayout,type PrintTextSize,type Recipient} from './model';
 import {reason} from './useEnvelopeDrafts';
 
 export function EnvelopePdfPreview({sender,entries,layout,changeLayout,close,downloaded}: {
@@ -15,8 +15,8 @@ export function EnvelopePdfPreview({sender,entries,layout,changeLayout,close,dow
   close: () => void;
   downloaded: () => void;
 }) {
-  const {rows,columns}=layout;
-  const request=useMemo(()=>({sender,entries,rows,columns}),[sender,entries,rows,columns]);
+  const {rows,columns,fontSize=DEFAULT_PRINT_TEXT_SIZE}=layout;
+  const request=useMemo(()=>({sender,entries,rows,columns,fontSize}),[sender,entries,rows,columns,fontSize]);
   const [output,setOutput]=useState<{request: typeof request; blob?: Blob; error?: string}>();
   const current=output?.request===request?output:undefined;
 
@@ -40,11 +40,14 @@ export function EnvelopePdfPreview({sender,entries,layout,changeLayout,close,dow
 
   return <Dialog title="Envelope labels preview" close={close} className="envelope-preview">
     <div className="envelope-layout">
-      <label>Columns per sheet<select value={columns} onChange={event=>changeLayout({rows,columns:Number(event.target.value)})}>
+      <label>Columns per sheet<select value={columns} onChange={event=>changeLayout({...layout,columns:Number(event.target.value)})}>
         {LABEL_COLUMNS.map(count=><option key={count} value={count}>{count}</option>)}
       </select></label>
-      <label>Rows per sheet<select value={rows} onChange={event=>changeLayout({rows:Number(event.target.value),columns})}>
+      <label>Rows per sheet<select value={rows} onChange={event=>changeLayout({...layout,rows:Number(event.target.value)})}>
         {LABEL_ROWS.map(count=><option key={count} value={count}>{count}</option>)}
+      </select></label>
+      <label>Print text size<select value={fontSize} onChange={event=>changeLayout({...layout,fontSize:Number(event.target.value) as PrintTextSize})}>
+        {PRINT_TEXT_SIZES.map(size=><option key={size} value={size}>{size} pt</option>)}
       </select></label>
       <p className="muted envelope-layout-count" role="status">Up to {rows*columns} {rows*columns===1?'label':'labels'} per sheet · {sheets} {sheets===1?'sheet':'sheets'}</p>
     </div>

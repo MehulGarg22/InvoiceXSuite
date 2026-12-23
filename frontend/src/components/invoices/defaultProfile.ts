@@ -10,11 +10,15 @@ export function selectDefaultProfile(rows: Preset[], preferred?: string | null) 
   return rows.filter(row => row.name === defaultProfileName).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))[0]
     ?? rows.find(row => row.id === preferred);
 }
-export async function loadDefaultProfile(owner: string): Promise<Preset | undefined> {
-  if (!owner || typeof presets?.list !== 'function') return undefined;
+async function loadProfiles(owner: string): Promise<{profile?:Preset;profiles:Preset[]}> {
+  if (!owner || typeof presets?.list !== 'function') return {profiles:[]};
   let preferred: string | null = null;
   try { preferred = localStorage.getItem(storageKey(owner)); } catch { /* The API still provides cross-device discovery. */ }
-  return selectDefaultProfile(await presets.list(), preferred);
+  const profiles=await presets.list();
+  return {profile:selectDefaultProfile(profiles,preferred),profiles};
+}
+export async function loadDefaultProfile(owner:string) {
+  return (await loadProfiles(owner)).profile;
 }
 export function applyDefaultProfile(draft: Draft, profile?: Preset): Draft {
   if (!profile) return draft;
@@ -37,20 +41,20 @@ export async function saveDefaultProfile(owner: string, snapshot: Snapshot) {
   return profile;
 }
 export function useDefaultProfile(owner: string) {
-  const [state, setState] = useState<{ owner: string; profile?: Preset; loading: boolean; failure: string }>({ owner, loading: true, failure: '' });
+  const [state, setState] = useState<{ owner: string; profile?: Preset; profiles?: Preset[]; loading: boolean; failure: string }>({ owner, loading: true, failure: '' });
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const refresh = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail?.owner === owner) setState({ owner, profile: event.detail.profile, loading: false, failure: '' });
+      if (event instanceof CustomEvent && event.detail?.owner === owner) setState(current=>({...current,owner,profile:event.detail.profile,loading:false,failure:''}));
     };
     window.addEventListener(changedEvent, refresh);
     return () => window.removeEventListener(changedEvent, refresh);
   }, [owner]);
   useEffect(() => {
     let active = true; setState({ owner, loading: true, failure: '' });
-    loadDefaultProfile(owner).then(profile => { if (active) setState({ owner, profile, loading: false, failure: '' }); })
+    loadProfiles(owner).then(result => { if (active) setState({ owner, ...result, loading: false, failure: '' }); })
       .catch(() => { if (active) setState({ owner, loading: false, failure: 'Your default profile could not be loaded. Retry before creating a bill to include your letterhead.' }); });
     return () => { active = false; };
   }, [owner, version]);
-  return state.owner === owner ? { ...state, retry: () => setVersion(value => value + 1) } : { owner, loading: true, failure: '', profile: undefined, retry: () => setVersion(value => value + 1) };
+  return state.owner === owner ? { ...state, retry: () => setVersion(value => value + 1) } : { owner, loading: true, failure: '', profile: undefined, profiles: undefined, retry: () => setVersion(value => value + 1) };
 }

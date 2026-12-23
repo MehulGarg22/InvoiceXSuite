@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
-import { normalize, phoneList, type Address, type LabelLayout, type Recipient } from './model';
+import { normalize, phoneList, PRINT_TEXT_SIZES, type Address, type LabelLayout, type Recipient } from './model';
 
 const mm = (value: number) => value * 72 / 25.4;
 const paper = { width: mm(297), height: mm(210) };
@@ -7,20 +7,21 @@ type Line = { text: string; x: number; y: number; size: number; bold: boolean };
 
 export const LABEL_ROWS = [1, 2, 3, 4];
 export const LABEL_COLUMNS = [1, 2, 3];
+export const DEFAULT_PRINT_TEXT_SIZE=12;
 export const DEFAULT_LABEL_LAYOUT: LabelLayout = {rows:3,columns:2};
 
 export function sheetCount(copies: number, {rows,columns} = DEFAULT_LABEL_LAYOUT) {
   return Math.ceil(copies / (rows * columns));
 }
 
-function layoutLines(parts: {text: string; bold?: boolean; size: number; atomic?: boolean; tokens?: string[]}[], regular: PDFFont, bold: PDFFont, width: number) {
+function layoutLines(parts: {text: string; bold?: boolean; size: number; tokens?: string[]}[], regular: PDFFont, bold: PDFFont, width: number) {
   return parts.flatMap(part => {
     const text = part.text.trim();
     if (!text) return [];
     const font = part.bold ? bold : regular;
     const lines: string[] = [];
     let line = '';
-    const tokens = part.tokens ?? (part.atomic ? [text] : text.split(/\s+/));
+    const tokens = part.tokens ?? text.split(/\s+/);
     for (const token of tokens) {
       if (font.widthOfTextAtSize(token, part.size) > width) throw new Error('A word or number is wider than the label.');
       const next = line ? line + ' ' + token : token;
@@ -47,9 +48,10 @@ function streetLines(address: Address) {
   const structured = [address.city, address.district, address.state, cityLine(address)].filter(Boolean).map(normalize);
   return address.street.split(/\n/).filter(line => !structured.includes(normalize(line)));
 }
-export async function makeLabels(sender: Address, entries: Recipient[], {rows,columns} = DEFAULT_LABEL_LAYOUT) {
+export async function makeLabels(sender: Address, entries: Recipient[], {rows,columns,fontSize=DEFAULT_PRINT_TEXT_SIZE} = DEFAULT_LABEL_LAYOUT) {
   if (!entries.length) throw new Error('Approve at least one recipient.');
   if (!LABEL_ROWS.includes(rows) || !LABEL_COLUMNS.includes(columns)) throw new Error('Choose a valid number of rows and columns.');
+  if(!PRINT_TEXT_SIZES.includes(fontSize))throw new Error('Choose a valid print text size.');
   const pdf = await PDFDocument.create();
   pdf.setTitle('Envelope Labels');
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -58,18 +60,20 @@ export async function makeLabels(sender: Address, entries: Recipient[], {rows,co
   const margin = mm(8);
   const labelWidth = (paper.width - 2 * margin) / columns;
   const labelHeight = (paper.height - 2 * margin) / rows;
-  const senderWidth = Math.min(mm(46), labelWidth / 3);
+  const senderWidth = Math.min(mm(56), labelWidth*.39);
   const recipientOffset = senderWidth + mm(9);
   const expected: Line[][] = [];
-  const senderParts = [{text:'From,',size:9.5,bold:true},{text:sender.name,size:10.2,bold:true},
-    ...streetLines(sender).map(text=>({text,size:10})),
-    {text:sender.city.trim() + ' (' + sender.state.trim() + ')',size:10},
-    {text:'PIN Code: ' + sender.pin.trim(),size:10,atomic:true}, ...addPhoneParts(sender.phones,10)];
+  const senderLeading=fontSize*1.23;
+  const recipientLeading=(fontSize+1)*1.23;
+  const senderParts = [{text:'From,',size:fontSize,bold:true},{text:sender.name,size:fontSize,bold:true},
+    ...streetLines(sender).map(text=>({text,size:fontSize})),
+    {text:sender.city.trim() + ' (' + sender.state.trim() + ')',size:fontSize},
+    {text:'PIN Code: ' + sender.pin.trim(),size:fontSize}, ...addPhoneParts(sender.phones,fontSize)];
   let senderLines;
   try { senderLines = layoutLines(senderParts, regular, bold, senderWidth); }
-  catch { throw new Error('Sender text contains an unsupported character or a word or number wider than the sender area. Try fewer columns or check the sender address.'); }
-  if (mm(6) + (senderLines.length - 1) * 12.3 + bold.heightAtSize(10.2) > labelHeight - mm(4)) {
-    throw new Error('The sender address is too tall for this layout. Choose fewer rows or columns.');
+  catch { throw new Error('Sender text contains an unsupported character or a word or number wider than the sender area. Choose fewer columns, a smaller text size, or check the sender address.'); }
+  if (mm(6) + (senderLines.length - 1) * senderLeading + bold.heightAtSize(fontSize) > labelHeight - mm(4)) {
+    throw new Error('The sender address is too tall for this layout. Choose fewer rows or columns, or reduce the print text size.');
   }
   for (let offset = 0; offset < entries.length; offset += perPage) {
     const page = pdf.addPage([paper.width,paper.height]);
@@ -87,17 +91,17 @@ export async function makeLabels(sender: Address, entries: Recipient[], {rows,co
       const address = entry.address;
       const left = margin + (index % columns) * labelWidth;
       const top = paper.height - margin - Math.floor(index / columns) * labelHeight;
-      const parts = [{text:'To,',size:10.5,bold:true},{text:address.name,size:12,bold:true},
-        ...streetLines(address).map(text=>({text,size:10.5})),{text:cityLine(address),size:10.5,bold:true},
-        {text:address.state,size:10.5},...addPhoneParts(address.phones,10.5)];
+      const parts = [{text:'To,',size:fontSize,bold:true},{text:address.name,size:fontSize+1,bold:true},
+        ...streetLines(address).map(text=>({text,size:fontSize})),{text:cityLine(address),size:fontSize,bold:true},
+        {text:address.state,size:fontSize},...addPhoneParts(address.phones,fontSize)];
       let lines;
       try { lines = layoutLines(parts,regular,bold,labelWidth - recipientOffset - mm(5)); }
-      catch { throw new Error(address.name + ' has an unsupported character or a word or number wider than the recipient area. Try fewer columns or check this address.'); }
-      if (mm(9) + (lines.length - 1) * 13.2 + mm(4) > labelHeight) {
-        throw new Error(address.name + ' is too tall for this layout. Choose fewer rows or columns.');
+      catch { throw new Error(address.name + ' has an unsupported character or a word or number wider than the recipient area. Choose fewer columns, a smaller text size, or check this address.'); }
+      if (mm(9) + (lines.length - 1) * recipientLeading + mm(4) > labelHeight) {
+        throw new Error(address.name + ' is too tall for this layout. Choose fewer rows or columns, or reduce the print text size.');
       }
-      const label = [...lines.map((line,i)=>({...line,x:left+recipientOffset,y:top-mm(9)-i*13.2})),
-        ...senderLines.map((line,i)=>({...line,x:left+mm(5),y:top-labelHeight+mm(6)+(senderLines.length-i-1)*12.3}))];
+      const label = [...lines.map((line,i)=>({...line,x:left+recipientOffset,y:top-mm(9)-i*recipientLeading})),
+        ...senderLines.map((line,i)=>({...line,x:left+mm(5),y:top-labelHeight+mm(6)+(senderLines.length-i-1)*senderLeading}))];
       for (const line of label) {
         page.drawText(line.text, {x:line.x,y:line.y,size:line.size,font:line.bold ? bold : regular,color:rgb(0,0,0)});
         rendered.push(line);

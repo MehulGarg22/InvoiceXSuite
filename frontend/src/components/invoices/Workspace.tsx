@@ -1,5 +1,6 @@
 import {AccountProfile} from '../features/profile';
 import { HelpCenter } from '../help/HelpCenter';
+import {TextSizeControl} from '../features/textSize';
 import {StudioProvider} from '../features/theme';
 import {NavigationDrawer} from '../navbar/NavigationDrawer';
 import {Footer} from '../footer/footer';
@@ -130,6 +131,7 @@ export function Workspace() {
             void setConfig({ ...config, theme: event.target.value as Settings['theme'] }).catch(reason => setThemeFailure(errorText(reason)));
           }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
         </label>
+        <TextSizeControl/>
   </>;
   const signOutControl = !development && <button onClick={() => void auth.signOut()}><LogOut size={16} />Sign out</button>;
   const profileControl = <button type="button" className="sidebar-profile" onClick={openProfile}><UserRound size={17} />My Default Profile</button>;

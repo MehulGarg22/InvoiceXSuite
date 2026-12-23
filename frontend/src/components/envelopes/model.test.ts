@@ -116,3 +116,14 @@ test('keeps phone-like landmarks in the street and reads a labelled phone number
     .toMatchObject({street:'4 Sample Road, Near Mobile Tower 6',phones:'0121 2345678'});
   expect(parseAddress('Example Co.\n4 Sample Road\nMeerut - 250002\nUttar Pradesh\nPh. N/A').phones).toBe('');
 });
+
+test('scales actual PDF points for both addresses and rejects text that cannot fit a dense grid',async()=>{
+  const small=await makeLabels(sender,[entry(1)],{rows:2,columns:2,fontSize:10});
+  const large=await makeLabels(sender,[entry(1)],{rows:2,columns:2,fontSize:16});
+  for(const [label,before,after] of [['From,',10,16],['To,',10,16],['Synthetic Office 1',11,17]] as const){
+    expect(small.expected[0].find(line=>line.text===label)?.size).toBe(before);
+    expect(large.expected[0].find(line=>line.text===label)?.size).toBe(after);
+  }
+  await expect(makeLabels({...sender,phones:'',street:Array(10).fill('Long Example Road').join('\n')},[entry(1)],
+    {rows:4,columns:3,fontSize:16})).rejects.toThrow('reduce the print text size');
+});

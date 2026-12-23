@@ -177,6 +177,7 @@ export const exportSchema = exportRequestSchema.extend({ ...fileState, invoiceId
 export const originalRequestSchema = z.strictObject({ ...fileBase, size: attachmentSize, mime: originalMimeSchema, filename: name });
 export const originalSchema = originalRequestSchema.extend({ ...fileState, invoiceId: identifier, kind: z.literal('original').default('original') });
 
+export const envelopeSenderPresetName = 'NyayDesk — Envelope Sender';
 const rawPreset = z.strictObject({
   schemaVersion, ...branding, name, template: templateIdSchema.default(defaultTemplate),
   design: designSchema.prefault({}), issuer: issuerProfileSchema.nullable().default(null),

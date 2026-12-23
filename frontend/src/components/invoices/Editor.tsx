@@ -7,6 +7,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, Download, FileInput, History, Redo2, Save, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
+import { envelopeSenderPresetName } from '../../models/invoice';
 import { useBranding } from './branding';
 import { useSavedClients } from './clientDirectory';
 import { Checks } from './Checks';
@@ -56,7 +57,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     void Promise.allSettled([assets.list(), presets.list()]).then(([files, items]) => {
       if (!active) return;
       if (files.status === 'fulfilled') setCatalogue(files.value);
-      if (items.status === 'fulfilled') setBrandPresets(items.value);
+      if (items.status === 'fulfilled') setBrandPresets(items.value.filter(preset=>preset.name!==envelopeSenderPresetName));
       const rejected = [files, items].find(result => result.status === 'rejected');
       if (rejected && navigator.onLine) setFailure(errorText(rejected.reason));
       setCatalogueLoading(false);

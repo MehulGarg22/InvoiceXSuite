@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {Camera,Download,Eye,Plus,Upload} from 'lucide-react';
+import {presets} from '../../services/presetsApi';
 import {downloadBlob} from '../../services/files';
 import {createEnvelopeBackup,mergeEnvelopeBackup,readEnvelopeBackup} from './envelopeBackup';
 import {useWorkspace} from '../invoices/Workspace';
@@ -9,7 +10,7 @@ import {isUploadedSource,missing,newBatch,newRecipient,review,suspiciousPhones,t
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
 import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
-import {hasSender,senderFromProfile} from './sender';
+import {envelopeSenderRequest,hasSender,sameSender,selectEnvelopeSender,senderFromProfile} from './sender';
 import {reason,useEnvelopeDrafts} from './useEnvelopeDrafts';
 import './envelopes.css';
 
@@ -20,10 +21,15 @@ export function EnvelopeLabels() {
 
 function EnvelopeWorkspace({owner}:{owner:string}) {
   const store=useEnvelopeDrafts(owner);
-  const {profile,loading:loadingProfile,failure:profileFailure}=useDefaultProfile(owner);
+  const {profile,profiles,loading:loadingProfile,failure:profileFailure}=useDefaultProfile(owner);
   const profileSender=useMemo(()=>senderFromProfile(profile),[profile]);
   const {drafts,batch,storageError,inflight,job,commit,patch,removeFiles,changePage,addFiles,addTypedRecipient}=store;
-  const defaultSender=drafts?.defaultSender??profileSender;
+  const cloudSender=useMemo(()=>profiles&&selectEnvelopeSender(profiles),[profiles]);
+  const [savedSender,setSavedSender]=useState<Address>();
+  const [senderSaving,setSenderSaving]=useState(false);
+  const autoSyncStarted=useRef(false);
+  const senderWrite=useRef(false);
+  const defaultSender=savedSender??cloudSender??drafts?.defaultSender??profileSender;
   const [selectedId,setSelectedId]=useState('');
   const [uploadNotice,setUploadNotice]=useState('');
   const [backupBusy,setBackupBusy]=useState(false);
@@ -51,7 +57,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const senderMissing=batch?missing(batch.sender,true):[];
   const senderPhoneIssue=!!batch&&suspiciousPhones(batch.sender.phones);
   const processing=!!inflight||!!job.current||!!batch?.sources.some(source=>!source.excluded&&source.status==='queued');
-  const blocked=processing||backupBusy||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
+  const blocked=processing||backupBusy||senderSaving||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
   const problemSources=batch?.sources.filter(source=>!source.excluded&&result?.issues.some(issue=>issue.id===source.id)
     &&!source.pages.some(page=>page.proposed))??[];
   const uploadedFiles=batch?.sources.filter(source=>isUploadedSource(source)&&!source.excluded)??[];
@@ -61,14 +67,29 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const senderChoice=batch?.senderChoice??(batch&&hasSender(batch.sender)?'custom':'default');
   const showSenderFields=senderChoice==='custom'||(!loadingProfile&&!!senderMissing.length)||senderPhoneIssue;
   const defaultName=(senderChoice==='default'&&batch?.sender.name)||defaultSender?.name;
-  const envelopeDefault=!!drafts?.defaultSender;
+  const envelopeDefault=!!(savedSender??cloudSender??drafts?.defaultSender);
   const layout=batch?.labelLayout??(batch?.spacious?{rows:2,columns:2}:DEFAULT_LABEL_LAYOUT);
 
   useEffect(()=>{
-    if(batch&&!batch.senderChoice&&!hasSender(batch.sender)&&defaultSender){
+    if(batch&&defaultSender&&(batch.senderChoice==='default'||(!batch.senderChoice&&!hasSender(batch.sender)))
+      &&(!batch.senderChoice||!sameSender(batch.sender,defaultSender))){
       patch({sender:{...defaultSender},senderChoice:'default',senderConfirmed:false});
     }
   },[batch,defaultSender,patch]);
+
+  useEffect(()=>{
+    const local=drafts?.defaultSender;
+    if(!local||missing(local,true).length||suspiciousPhones(local.phones)||!profiles||savedSender||cloudSender||autoSyncStarted.current||senderWrite.current)return;
+    autoSyncStarted.current=true;
+    senderWrite.current=true;
+    let active=true;
+    void presets.create(envelopeSenderRequest(local)).then(()=>{
+      if(active)setSavedSender(local);
+    }).catch(()=>{
+      if(active)setPdfStatus('The sender is saved on this device. Choose Custom sender to retry syncing it to your account.');
+    }).finally(()=>{senderWrite.current=false;});
+    return ()=>{active=false;};
+  },[drafts?.defaultSender,profiles,savedSender,cloudSender]);
 
   function pick(files:File[]) {
     if(!files.length||backupBusy)return;
@@ -127,11 +148,24 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     patch({sender:{...sender},senderChoice:choice,senderConfirmed:false});
     setPdfStatus('');
   }
-  function saveDefaultSender() {
-    if(!batch||senderMissing.length||senderPhoneIssue)return;
-    commit(value=>({...value,defaultSender:{...batch.sender},batches:value.batches.map(item=>
-      item.id===batch.id?{...item,senderChoice:'default'}:item)}));
-    setPdfStatus('Default sender saved for Envelope Labels.');
+  async function saveDefaultSender() {
+    if(!batch||senderMissing.length||senderPhoneIssue||senderWrite.current)return;
+    const sender={...batch.sender};
+    senderWrite.current=true;
+    setSenderSaving(true);
+    setPdfStatus('Saving the account sender…');
+    try {
+      await presets.create(envelopeSenderRequest(sender));
+      setSavedSender(sender);
+      commit(value=>({...value,defaultSender:sender,batches:value.batches.map(item=>
+        item.id===batch.id&&sameSender(item.sender,sender)?{...item,senderChoice:'default'}:item)}));
+      setPdfStatus('Default sender saved to your account.');
+    } catch {
+      setPdfStatus('The default sender could not be synced. Your current draft still has the address. Try saving again.');
+    } finally {
+      senderWrite.current=false;
+      setSenderSaving(false);
+    }
   }
   function downloadBackup() {
     if(!drafts||processing||backupBusy)return;
@@ -253,7 +287,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
           <AddressFields value={batch.sender} sender highlightMissing update={setSender}/>
           {!!senderMissing.length&&<p className="muted">Sender required · {senderMissing.join(', ')}</p>}
           {senderPhoneIssue&&<p className="muted">Check the sender’s phone number or leave it blank.</p>}
-          {senderChoice==='custom'&&<div className="actions"><button type="button" disabled={!!senderMissing.length||senderPhoneIssue} onClick={saveDefaultSender}>Save as default sender</button></div>}
+          {senderChoice==='custom'&&<div className="actions"><button type="button" disabled={!!senderMissing.length||senderPhoneIssue||senderSaving} onClick={()=>void saveDefaultSender()}>Save as default sender</button></div>}
         </>}
         <div className="actions">
           <button ref={previewButton} type="button" className="primary" disabled={blocked} onClick={()=>setPreviewOpen(true)}>

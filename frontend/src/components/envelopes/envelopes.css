@@ -55,14 +55,14 @@
 .envelope-preview.dialog {width:min(72rem,calc(100% - 1.5rem))}
 .envelope-preview .dialog-body {display:grid;gap:.75rem}
 .envelope-layout {display:flex;flex-wrap:wrap;align-items:end;gap:.6rem .85rem}
-.envelope-layout label {flex:0 1 10rem;min-width:0}
+.envelope-layout label {flex:1 1 9rem;min-width:0;max-width:11rem}
 .envelope-layout select {min-height:44px}
 .envelope-layout-count {margin:0 0 .65rem}
 .envelope-preview .viewer {height:clamp(12rem,calc(100dvh - 18rem),58dvh);min-height:0}
 .envelope-preview-footer {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem}
 .envelope-preview-footer p {margin:0}
 @media (max-width:460px) {
- .envelope-layout label {flex:1 1 8rem}
+ .envelope-layout label {flex:1 1 7rem;max-width:none}
  .envelope-layout-count {flex-basis:100%;margin:0}
 }
 @media (max-width:760px) {

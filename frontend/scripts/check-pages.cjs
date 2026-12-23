@@ -26,6 +26,7 @@ const base=process.argv.find(arg=>arg.startsWith('--base='))?.slice(7)||'http://
 if(!/^http:\/\/localhost:300[01]$/.test(base))throw Error('Use an isolated localhost development server.');
 async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},25000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
 let previewTheme='system';
+let envelopePreset;
 let gatedRequest;
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
@@ -42,6 +43,7 @@ await context.addInitScript(({client})=>{
 },{client:env.REACT_APP_ClientId});
 await context.route('**/*',async route=>{
  const url=new URL(route.request().url());
+ if(url.origin===base&&url.pathname==='/__fresh-envelope-device')return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Fresh envelope test device</title>'});
  if(url.origin===base)return route.continue();
  const headers={'Access-Control-Allow-Origin':base,'Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS'};
  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -53,7 +55,12 @@ await context.route('**/*',async route=>{
  else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({theme:previewTheme});
  else if(resource==='/api/invoices/synthetic-bill')data=invoice;
  else if(resource==='/api/invoices')data=page([invoice]);
- else if(resource==='/api/presets')data=page([preset]);
+ else if(resource==='/api/presets'){
+  if(route.request().method()==='POST'&&process.argv.includes('--envelope-print-settings')){
+   envelopePreset=model.presetSchema.parse({...route.request().postDataJSON(),id:'envelope-synthetic',createdAt:'2026-12-14T00:00:00Z'});
+   data=envelopePreset;
+  }else data=page(envelopePreset?[preset,envelopePreset]:[preset]);
+ }
  else if(resource==='/api/trash')data=page([]);
  else if(resource==='/api/profile/image')data={assetId:null,url:null,version:0};
  else if(resource==='/api/assets'||/^\/api\/invoices\/synthetic-bill\/(revisions|exports|originals)$/.test(resource))data=page([]);
@@ -591,6 +598,110 @@ if (process.argv.includes('--address-directory')) {
 }
 
 
+
+if(process.argv.includes('--envelope-print-settings')){
+ await page.setViewportSize({width:1280,height:840});
+ await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ const intake=page.getByRole('region',{name:'Add recipients'});
+ const review=page.getByRole('region',{name:'Recipient review'});
+ const sender=page.getByRole('region',{name:'Envelope PDF'});
+ const preview=page.getByRole('dialog',{name:'Envelope labels preview'});
+ async function addReviewedRecipient(){
+  await intake.getByRole('button',{name:'Add manually'}).click();
+  for(const [label,value] of [['Name','Synthetic Recipient'],['Street, locality and landmark','24 Example Road'],
+    ['City or post office','Sample Town'],['State or UT','Uttar Pradesh'],['PIN','250004']]){
+   await review.getByRole('textbox',{name:new RegExp('^'+label)}).fill(value);
+  }
+  await review.getByRole('button',{name:'Approve',exact:true}).click();
+ }
+ await addReviewedRecipient();
+ const senderPicker=sender.getByLabel('Sender',{exact:true});
+ await senderPicker.selectOption('custom');
+ for(const [label,value] of [['Name','Envelope Sender'],['Street, locality and landmark','11 Sample Lane'],
+   ['City or post office','Example Road, Meerut'],['State or UT','U.P.'],['PIN','250002'],['Phone numbers','0123 4567890']]){
+  await sender.getByRole('textbox',{name:new RegExp('^'+label)}).fill(value);
+ }
+ await sender.getByRole('button',{name:'Save as default sender'}).click();
+ await sender.getByText('Default sender saved to your account.',{exact:true}).waitFor();
+ if(!envelopePreset)throw Error('The envelope sender did not reach the private presets API');
+ await page.getByRole('button',{name:'My account',exact:true}).click();
+ await page.getByLabel('App text size',{exact:true}).selectOption('larger');
+ if(await page.evaluate(()=>document.documentElement.dataset.textSize)!=='larger')throw Error('App text size did not update');
+ await page.keyboard.press('Escape');
+ // A fresh Envelope Labels database represents a phone with the same signed-in account.
+ await page.goto(base+'/__fresh-envelope-device',{waitUntil:'domcontentloaded'});
+ await page.evaluate(()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.deleteDatabase('nyaydesk-envelope-labels');
+  request.onsuccess=resolve;request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error('Old synthetic database is open'));
+ }));
+ await page.setViewportSize({width:320,height:800});
+ await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ await addReviewedRecipient();
+ await senderPicker.getByRole('option',{name:'Envelope Sender · Default sender',exact:true}).waitFor({state:'attached'});
+ await sender.getByText(/11 Sample Lane.*Example Road, Meerut.*U\.P\..*250002.*0123 4567890/).waitFor();
+ if(await page.evaluate(()=>document.documentElement.dataset.textSize)!=='larger')throw Error('App text size did not persist');
+ await assertFits('Envelope Labels at 320px with extra-large app text');
+ await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ await preview.getByLabel('Rows per sheet').selectOption('2');
+ await preview.getByLabel('Print text size').selectOption('16');
+ await waitForPdf('.envelope-preview');
+ await preview.locator('.textLayer').getByText('Envelope Sender',{exact:true}).waitFor();
+ await assertFits('16 pt label preview at 320px');
+ const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).click()]);
+ await download.saveAs(path.join(output,'envelope-print-settings.pdf'));
+ const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const pdf=await pdfjs.getDocument({data:Uint8Array.from(fs.readFileSync(await download.path())),isEvalSupported:false,
+  standardFontDataUrl:path.join(root,'node_modules/pdfjs-dist/standard_fonts').replace(/\\/g,'/')+'/'}).promise;
+ try {
+  const sheet=await pdf.getPage(1);
+  const lines=(await sheet.getTextContent()).items;
+  for(const expected of ['Envelope Sender','From,','To,']){
+   const line=lines.find(item=>item.str===expected);
+   if(!line||Math.abs(line.transform[0]-16)>.1)throw Error('Downloaded PDF did not print '+expected+' at 16 pt');
+  }
+ } finally {await pdf.destroy();}
+ await preview.getByRole('button',{name:'Close dialog'}).click();
+ await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ if(await preview.getByLabel('Print text size').inputValue()!=='16')throw Error('Print size choice was not retained');
+ await page.setViewportSize({width:1440,height:900});
+ await assertFits('16 pt label preview at 1440px');
+ await preview.getByRole('button',{name:'Close dialog'}).click();
+ await page.setViewportSize({width:320,height:800});
+ await page.getByRole('button',{name:'Open navigation menu'}).click();
+ const navigation=page.getByRole('dialog',{name:'Navigation menu'});
+ await navigation.getByLabel('App text size',{exact:true}).selectOption('large');
+ if(await page.evaluate(()=>document.documentElement.dataset.textSize)!=='large')throw Error('Mobile appearance did not change app text size');
+ await navigation.getByLabel('App text size',{exact:true}).selectOption('larger');
+ const destinations=['/dashboard','/invoices/synthetic-bill','/cases','/recoveries','/reports','/envelope-labels'];
+ for(const [width,height] of [[320,800],[1440,900]]){
+  await page.setViewportSize({width,height});
+  for(const url of destinations){
+   await page.goto(base+url,{waitUntil:'domcontentloaded',timeout:60000});
+   await page.locator('main.page:not(.page-skeleton):not([role=status])').first().waitFor({timeout:45000});
+   await assertFits('Extra-large app text '+url+' at '+width+'x'+height);
+  }
+ }
+ envelopePreset=undefined;
+ await page.goto(base+'/__fresh-envelope-device',{waitUntil:'domcontentloaded'});
+ await page.evaluate(()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.open('nyaydesk-envelope-labels',1);
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const database=request.result;
+   const transaction=database.transaction('owners','readwrite');
+   transaction.objectStore('owners').put({batches:[],profiles:[],defaultSender:{name:'Legacy Envelope Sender',
+    street:'19 Sample Lane',city:'Example Road, Meerut',district:'',state:'U.P.',pin:'250002',phones:'0123 4567890'}},'synthetic-user');
+   transaction.oncomplete=()=>{database.close();resolve(undefined);};
+   transaction.onerror=()=>{database.close();reject(transaction.error);};
+  };
+ }));
+ const [sync]=await Promise.all([page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes('/presets')),
+  page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000})]);
+ if(!sync.ok()||envelopePreset?.issuer?.name!=='Legacy Envelope Sender')throw Error('The existing browser-only sender did not sync to the account');
+ if(errors.length)throw Error(errors.join(' | '));
+ console.log('Synced exact sender via the private preset, recovered it on a fresh mobile draft, retained separate app and PDF text sizes, and verified the exported font size.');
+ return;
+}
 if (process.argv.includes('--envelope-camera')) {
  await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
  const cameraPanel=page.getByRole('region',{name:'Add recipients'});

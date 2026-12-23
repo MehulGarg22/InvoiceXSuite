@@ -11,7 +11,7 @@ function fixture():Drafts {
     ...blankAddress(),name:'Synthetic Recipient',street:'15 Example Road',city:'New Delhi',state:'Delhi',pin:'110001',
   }};
   const sender={...entry.address,name:'Synthetic Sender'};
-  const batch={...newBatch(),sender,title:'Synthetic camera draft',senderConfirmed:true,labelLayout:{rows:2,columns:1},
+  const batch={...newBatch(),sender,title:'Synthetic camera draft',senderConfirmed:true,labelLayout:{rows:2,columns:1,fontSize:16 as const},
     sources:[{id:'example-source',file:new File(['synthetic original'],'camera.jpg',{type:'image/jpeg',lastModified:42}),
       hash:'synthetic',status:'ready' as const,excluded:false,pages:[{number:1,recipients:[entry],excluded:false,
         preview:new Blob(['synthetic proof'],{type:'image/jpeg'})}]}]};
@@ -24,7 +24,7 @@ test('round-trips drafts, approvals, sender, layout, source bytes and original f
   expect(restored).toMatchObject({current:source.current,defaultSender:source.defaultSender});
   const [batch]=restored.batches;
   const [upload]=batch.sources;
-  expect(batch.labelLayout).toEqual({rows:2,columns:1});
+  expect(batch.labelLayout).toEqual({rows:2,columns:1,fontSize:16});
   expect(upload.pages[0].recipients[0]).toMatchObject({approved:true,address:{pin:'110001'}});
   expect(upload.file).toMatchObject({name:'camera.jpg',type:'image/jpeg',lastModified:42});
   expect(await upload.file.text()).toBe('synthetic original');

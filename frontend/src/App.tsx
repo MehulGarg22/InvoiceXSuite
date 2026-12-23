@@ -1,4 +1,5 @@
 import {ReadableFields} from './components/features/ReadableFields';
+import {TextSizeProvider} from './components/features/textSize';
 import {StudioProvider} from './components/features/theme';
 import { BrowserRouter } from 'react-router-dom';
 import MyRoutes from './components/routes/routes';
@@ -9,5 +10,5 @@ if (window.location.hash.startsWith('#/')) {
   window.history.replaceState(null, '', destination);
 }
 export default function App() {
-  return <StudioProvider><BrowserRouter><ReadableFields/><MyRoutes /></BrowserRouter></StudioProvider>;
+  return <TextSizeProvider><StudioProvider><BrowserRouter><ReadableFields/><MyRoutes /></BrowserRouter></StudioProvider></TextSizeProvider>;
 }

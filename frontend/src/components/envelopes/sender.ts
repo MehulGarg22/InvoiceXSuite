@@ -1,5 +1,5 @@
-import type {Preset} from '../../models/invoice';
-import {parseAddress,type Address} from './model';
+import {envelopeSenderPresetName,type Preset} from '../../models/invoice';
+import {missing,parseAddress,suspiciousPhones,type Address} from './model';
 
 export function senderFromProfile(profile?:Preset):Address | undefined {
   const issuer=profile?.issuer;
@@ -30,6 +30,28 @@ export function senderFromProfile(profile?:Preset):Address | undefined {
     }
   }
   return sender;
+}
+
+export function envelopeSenderRequest(sender:Address) {
+  const {name,street,city,state,pin,district,phones}=sender;
+  return {name:envelopeSenderPresetName,issuer:{name,mobile:phones,
+    officeAddress:[street,'City: '+city,'State: '+state,'PIN: '+pin,'District: '+district].join('\n')}};
+}
+
+export function selectEnvelopeSender(profiles:Preset[]) {
+  const matches=profiles.filter(profile=>profile.name===envelopeSenderPresetName)
+    .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)||b.id.localeCompare(a.id));
+  for(const {issuer} of matches){
+    const parts=issuer?.officeAddress.match(/^([\s\S]*)\nCity: ([^\n]*)\nState: ([^\n]*)\nPIN: ([^\n]*)\nDistrict: *([^\n]*)$/);
+    if(!issuer||!parts)continue;
+    const [,street,city,state,pin,district]=parts;
+    const sender={name:issuer.name,phones:issuer.mobile,street,city,state,pin,district};
+    if(!missing(sender,true).length&&!suspiciousPhones(sender.phones))return sender;
+  }
+}
+
+export function sameSender(a:Address,b:Address) {
+  return (Object.keys(a) as (keyof Address)[]).every(key=>a[key]===b[key]);
 }
 
 export function hasSender(address:Address) {
