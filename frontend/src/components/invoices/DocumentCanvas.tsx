@@ -1,10 +1,10 @@
-import { ImagePlus } from 'lucide-react';
+import { CalendarDays, Contact, ImagePlus, Settings2, UserRoundPlus, UserRoundSearch, UserRoundX } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { assetFields, assetSizeFields, type AssetKind, type Snapshot } from '../../models/invoice';
 import { BillEntries } from './BillEntries';
 import { companyKey, saveClient, type SavedClient } from './clientDirectory';
 import { Dialog, Notice } from './Controls';
-import { adjustedSize, advocate, frame, profiles } from './documentLayout';
+import { adjustedSize, advocate, billDate, billNumber, coverText, frame, issuerName, profiles, role, stampLines } from './documentLayout';
 import { InlineText } from './InlineText';
 import type { BrandingImages } from './pdf';
 import { useTimedMessage } from './useTimedMessage';
@@ -21,35 +21,42 @@ type Props = {
 
 export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, change, images, editBranding }: Props) {
   const {design, fields, issuer, metadata: meta, template} = s;
+  const [extra,setExtra] = useState(false);
   const grid = advocate(s);
   const profile = profiles[template];
   const dimensions = frame(s);
   const accent = design.accent === '#18344c' ? profile.accent : design.accent;
   const defaults = {logo:{width:48,height:48},signature:{width:90,height:35},stamp:{width:88,height:53}};
   const sheetStyle = {
-    '--bill-width':dimensions.width + 'px', '--bill-height':dimensions.height + 'px',
-    '--bill-top':design.margins.top + 'px', '--bill-right':design.margins.right + 'px',
-    '--bill-bottom':design.margins.bottom + 'px', '--bill-left':design.margins.left + 'px',
-    '--bill-row-pad':design.rowPadding + 'px', '--bill-gap':design.sectionGap + 'px',
+    '--bill-width':dimensions.width + 'pt', '--bill-height':dimensions.height + 'pt',
+    '--bill-top':design.margins.top + 'pt', '--bill-right':design.margins.right + 'pt',
+    '--bill-bottom':design.margins.bottom + 'pt', '--bill-left':design.margins.left + 'pt',
+    '--bill-row-pad':design.rowPadding + 'pt', '--bill-gap':design.sectionGap + 'pt',
     '--bill-font-size':adjustedSize(s,profile.size) + 'pt',
+    '--bill-issuer-size':adjustedSize(s,grid ? 18 : template === 'compact-freelance' ? 14 : 17) + 'pt',
+    '--bill-title-size':adjustedSize(s,template === 'compact-freelance' ? 19 : 24) + 'pt',
+    '--bill-section-size':adjustedSize(s,13) + 'pt',
     '--bill-accent':accent, '--bill-shade':profile.shade, '--bill-ink':design.ink, '--bill-font':design.font,
   } as CSSProperties;
   const updateMeta = (patch: Partial<Snapshot['metadata']>) => change({...s,metadata:{...meta,...patch}});
   const updateIssuer = (patch: Partial<Snapshot['issuer']>) => change({...s,issuer:{...issuer,...patch}});
   const title = meta.documentKind === 'expense-bill' ? 'Expense Bill' : grid ? 'Invoice' : profile.title;
-  const coverPlaceholder = grid ? 'Please find enclosed the ' + (meta.documentKind === 'invoice' ? 'invoice' : 'expense bill')
-    + (meta.issueDate ? ', dated ' + meta.issueDate : '') + '.' : 'Cover note';
 
   function issuerField(label: string, key: 'designation' | 'registrationNo' | 'website' | 'mobile' | 'email' | 'residenceAddress' | 'bankDetails' | 'signOffText', multiline = false) {
     return <InlineText label={label} value={issuer[key]} multiline={multiline} maxLength={multiline ? 4000 : 300}
       change={value => updateIssuer({[key]:value})} />;
   }
 
-  function footerNote(key: 'notes' | 'terms') {
-    const label = key === 'notes' ? 'Notes' : 'Terms';
-    return <InlineText label={label} value={meta[key] || s[key]} multiline maxLength={4000}
-      change={value => change({...s,[key]:value,metadata:{...meta,[key]:value}})} />;
-  }
+  const office = <InlineText label="Office address" value={issuer.officeAddress || issuer.address} multiline maxLength={4000}
+    change={value => updateIssuer({officeAddress:value,address:value})} />;
+  const numberField = <InlineText label="Document number" value={billNumber(s)}
+    placeholder="Bill number" displayValue={grid ? undefined : billNumber(s) || meta.currency} change={value => updateMeta({invoiceNumber:value,number:value})} />;
+  const issueDate = <BillDate label="Issue date" caption={grid ? 'Issue date' : 'Issued:'} value={meta.issueDate}
+    change={value => updateMeta({issueDate:value})} />;
+  const dueDate = fields.dueDate && <BillDate label="Due date" caption={grid ? 'Due date' : 'Due:'} value={meta.dueDate}
+    minimum={meta.issueDate} change={value => updateMeta({dueDate:value})} />;
+  const reference = <InlineText label="Reference" value={meta.reference}
+    displayValue={grid ? undefined : meta.reference || s.recipient.referenceCode} change={value => updateMeta({reference:value})} />;
 
   function brandImage(kind: AssetKind) {
     const size = s[assetSizeFields[kind]] ?? defaults[kind];
@@ -61,75 +68,122 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
     const source = fields[kind] ? images[kind] : undefined;
     const label = !fields[kind] ? 'Show ' + kind : s[assetFields[kind]] ? 'Edit ' + kind : 'Add ' + kind;
     return <div className="bill-image-position" data-position={position}>
-      <button type="button" className="bill-brand-image" aria-label={label} onClick={() => editBranding(kind)}>
-        {source ? <img src={source} alt="" style={{width,height,borderRadius:isRound?'50%':0}} />
+      <button type="button" className={source ? 'bill-brand-image' : 'bill-chip bill-image-tool'} aria-label={label} onClick={() => editBranding(kind)}>
+        {source ? <img src={source} alt="" style={{width:width+'pt',height:height+'pt',borderRadius:isRound?'50%':0}} />
           : <><ImagePlus size={15} />{label}</>}
       </button>
     </div>;
   }
 
-  return <article className="bill-sheet" style={sheetStyle} data-template={template} data-kind={meta.documentKind} aria-label={title}>
-    <header className="bill-letterhead" data-guide="document-sheet">
-      <div className="bill-issuer-heading">
-        {brandImage('logo')}
-        <InlineText className="bill-issuer-name" label="Business or advocate name" value={issuer.businessName || issuer.name}
-          change={value => updateIssuer({businessName:value,name:value})} />
-        {issuerField('Designation','designation')}
-      </div>
-      <div className="bill-document-heading">
-        <h2>{title}</h2>
-        <InlineText label="Document number" value={meta.invoiceNumber || meta.number}
-          change={value => updateMeta({invoiceNumber:value,number:value})} />
-      </div>
-    </header>
-
-    <div className="bill-issuer-lines">
-      {fields.issuerContact && <div className="bill-contact-line">{issuerField('Issuer mobile','mobile')}{issuerField('Issuer email','email')}</div>}
-      {fields.issuerAddress && <div className="bill-office-line">
-        <InlineText label="Office address" value={issuer.officeAddress || issuer.address} multiline maxLength={4000}
-          change={value => updateIssuer({officeAddress:value,address:value})} />
-        {issuerField('Residence address','residenceAddress',true)}
+  return <>
+    <section className="bill-details-bar" aria-label="Bill details">
+      <h2>Bill details</h2>
+      {grid && <div className="bill-tracking-fields">
+        <div className="bill-labeled-field"><span>Bill number</span>{numberField}</div>
+        {issueDate}{dueDate}
+        <div className="bill-labeled-field"><span>Reference</span>{reference}</div>
       </div>}
-      <div className="bill-contact-line">
-        {fields.issuerContact && issuerField('Website','website')}
+      <button type="button" className="bill-chip" aria-haspopup="dialog" onClick={() => setExtra(true)}>
+        <Settings2 size={16} />Other details
+      </button>
+    </section>
+    {extra && <Dialog title="Other bill details" close={() => setExtra(false)} className="bill-inspector">
+      <div className="field-grid">
         {issuerField('Registration number','registrationNo')}
+        {(grid || !fields.issuerContact) && issuerField('Website','website')}
+        {(!grid || !fields.issuerContact) && issuerField('Issuer mobile','mobile')}
+        {!fields.issuerContact && issuerField('Issuer email','email')}
+        {!fields.issuerAddress && office}
+        {(!grid || !fields.issuerAddress) && issuerField('Residence address','residenceAddress',true)}
       </div>
-    </div>
+    </Dialog>}
+    <article className="bill-sheet" style={sheetStyle} data-template={template} data-kind={meta.documentKind} aria-label={title}>
+      <header className="bill-letterhead" data-guide="document-sheet">
+        <div className="bill-issuer-heading">
+          {brandImage('logo')}
+          <InlineText className="bill-issuer-name" label="Business or advocate name" value={issuerName(s)}
+            change={value => updateIssuer({businessName:value,name:value})} />
+          {grid ? <InlineText label="Designation" value={issuer.designation} displayValue={role(issuer.designation)}
+            change={value => updateIssuer({designation:value})} /> : issuerField('Designation','designation')}
+        </div>
+        {!grid && <div className="bill-document-heading">
+          <h2>{title}</h2>
+          {numberField}
+          {template === 'detailed-ledger' && <p>{meta.status.toUpperCase()} / {meta.currency}</p>}
+        </div>}
+      </header>
 
-    <div className="bill-address-and-meta">
-      <ClientBlock owner={owner} clients={clients} clientFailure={clientFailure} value={s} change={change} />
-      <section className="bill-metadata" aria-label="Bill dates and reference">
-        <label>Issue date<input type="date" value={meta.issueDate ?? ''}
-          onChange={event => updateMeta({issueDate:event.target.value || null})} /></label>
-        {fields.dueDate && <label>Due date<input type="date" min={meta.issueDate ?? undefined} value={meta.dueDate ?? ''}
-          onChange={event => updateMeta({dueDate:event.target.value || null})} /></label>}
-        <InlineText label="Reference" value={meta.reference} change={value => updateMeta({reference:value})} />
-      </section>
-    </div>
-    <InlineText className="bill-cover" label="Cover note" value={meta.coverNote} placeholder={coverPlaceholder}
-      multiline maxLength={4000} change={value => updateMeta({coverNote:value})} />
-    <InlineText className="bill-section-title" label="Section heading" value={meta.sectionHeading}
-      placeholder={grid ? 'Expenses' : 'Section heading'} change={value => updateMeta({sectionHeading:value})} />
+      {grid && <>
+        {fields.issuerContact && <div className="bill-pdf-rule bill-contact-line">
+          <div className="bill-print-pair"><strong>Mobile:</strong>{issuerField('Issuer mobile','mobile')}</div>
+          <div className="bill-print-pair bill-pair-email"><strong>Email:</strong>{issuerField('Issuer email','email')}</div>
+        </div>}
+        {fields.issuerAddress && <div className="bill-pdf-rule bill-office-line">
+          <div className="bill-print-pair"><strong>Office:</strong>{office}</div>
+          <div className="bill-print-pair"><strong>Residence:</strong>{issuerField('Residence address','residenceAddress',true)}</div>
+        </div>}
+      </>}
+      <div className={grid ? 'bill-advocate-recipient' : 'bill-address-and-meta'}>
+        <ClientBlock owner={owner} clients={clients} clientFailure={clientFailure} value={s} change={change} />
+        {!grid && <section className="bill-modern-meta" aria-label="Bill dates and reference">
+          {issueDate}{dueDate}
+          <div className="bill-print-pair"><span>Reference:</span>{reference}</div>
+          {fields.issuerAddress && office}
+          {fields.issuerContact && <>{issuerField('Website','website')}{issuerField('Issuer email','email')}</>}
+          {fields.taxIds && issuer.taxId && <p>Tax ID: {issuer.taxId}</p>}
+        </section>}
+      </div>
+      <InlineText className="bill-cover" label="Cover note" value={meta.coverNote} displayValue={coverText(s)}
+        multiline maxLength={4000} change={value => updateMeta({coverNote:value})} />
+      <InlineText className="bill-section-title" label="Section heading" value={meta.sectionHeading}
+        displayValue={meta.sectionHeading || (grid ? 'Expenses' : '')} change={value => updateMeta({sectionHeading:value})} />
 
-    <BillEntries value={s} change={change} />
+      <BillEntries value={s} change={change} />
 
-    <footer className="bill-signoff">
-      {fields.notes && footerNote('notes')}
-      {fields.terms && footerNote('terms')}
-      {issuerField('Bank details','bankDetails',true)}
-      {issuerField('Sign-off','signOffText')}
-      {(issuer.businessName || issuer.name) && <p className="bill-signatory">{issuer.businessName || issuer.name}</p>}
-      {brandImage('signature')}
-      {brandImage('stamp')}
-      <InlineText label="Stamp text" value={issuer.stampLines.join('\n')} multiline maxLength={2407}
-        change={value => updateIssuer({stampLines:value ? value.split('\n').slice(0,8).map(line => line.slice(0,300)) : []})} />
-    </footer>
-  </article>;
+      <footer className="bill-signoff">
+        {(['notes','terms'] as const).filter(key => fields[key]).map(key => <div className="bill-labeled-field" key={key}>
+          <span className="bill-micro-label">{key === 'notes' ? 'Notes' : 'Terms'}</span>
+          {key === 'terms' && (meta.terms || s.terms) && <strong>Terms:</strong>}
+          <InlineText label={key === 'notes' ? 'Notes' : 'Terms'} value={meta[key] || s[key]} placeholder="Enter text"
+            multiline maxLength={4000} change={value => change({...s,[key]:value,metadata:{...meta,[key]:value}})} />
+        </div>)}
+        <div className="bill-labeled-field">
+          <span className="bill-micro-label">Bank details</span>
+          {issuer.bankDetails && <strong>Bank Details:</strong>}{issuerField('Bank details','bankDetails',true)}
+        </div>
+        <div className="bill-labeled-field"><span className="bill-micro-label">Sign-off</span>{issuerField('Sign-off','signOffText')}</div>
+        <p className="bill-signatory">{issuerName(s)}</p>
+        {issuer.designation && <p className="bill-signatory-role">{role(issuer.designation)}</p>}
+        {brandImage('signature')}
+        {brandImage('stamp')}
+        {fields.stamp && !s.stampAssetId && <div className="bill-stamp-copy" data-position={design.stampPlacement}>
+          <InlineText label="Stamp text" value={issuer.stampLines.join('\n')} displayValue={stampLines(s).join('\n')}
+            multiline maxLength={2407} change={value => updateIssuer({stampLines:value ? value.split('\n').slice(0,8).map(line => line.slice(0,300)) : []})} />
+        </div>}
+      </footer>
+    </article>
+  </>;
+}
+
+function BillDate({ label, caption, value, minimum, change }: {
+  label: string; caption: string; value: string | null; minimum?: string | null; change: (value:string | null) => void;
+}) {
+  return <label className="bill-date-field">
+    <span>{caption}</span>
+    <span className="bill-date-control" data-empty={!value}>
+      {!value && <span className="bill-date-placeholder" aria-hidden="true">Choose date</span>}
+      <input type="date" aria-label={label} value={value ?? ''} min={minimum ?? undefined}
+        onChange={event => change(event.target.value || null)} />
+      <span className="bill-date-display" aria-hidden="true">{billDate(value)}</span>
+      <CalendarDays className="bill-date-icon" aria-hidden="true" size={16} />
+    </span>
+  </label>;
 }
 
 function ClientBlock({ owner, clients, clientFailure, value: s, change }: Omit<Props, 'images' | 'editBranding'> & {clients:SavedClient[]}) {
   const {recipient,fields} = s;
   const [showClients,setShowClients] = useState(false);
+  const [editingContact,setEditingContact] = useState(false);
   const [query,setQuery] = useState('');
   const [addingContact,setAddingContact] = useState(false);
   const [editingCompany,setEditingCompany] = useState(false);
@@ -154,38 +208,45 @@ function ClientBlock({ owner, clients, clientFailure, value: s, change }: Omit<P
 
   return <section className="bill-recipient" aria-label="Recipient">
     <h3>{advocate(s) ? 'To,' : 'Bill to'}</h3>
-    <InlineText className="bill-recipient-name" label="Client or company name" value={company}
-      onFocus={() => setEditingCompany(hasCompany)} onBlur={() => setEditingCompany(false)} change={renameCompany} />
-    {(distinctContact || addingContact) && <InlineText label="Contact person (optional)" value={recipient.clientName || recipient.name}
+    <div className="bill-recipient-print" data-has-contact={distinctContact || addingContact}>
+    {(distinctContact || addingContact) && <InlineText className="bill-recipient-contact" label="Contact person (optional)" value={recipient.clientName || recipient.name}
       onBlur={() => { if (!distinctContact) setAddingContact(false); }} change={value => {
         setAddingContact(true);
         update({organization:company,clientName:value,name:value});
       }} />}
+    <InlineText className="bill-recipient-name" label="Client or company name" value={company}
+      onFocus={() => setEditingCompany(hasCompany)} onBlur={() => setEditingCompany(false)} change={renameCompany} />
     <InlineText label="Recipient address" value={recipient.addressLines.join('\n') || recipient.address} multiline maxLength={4000}
       change={value => {
         const lines = value ? value.split('\n') : [];
         update({address:value,addressLines:lines.length <= 10 && lines.every(line => Array.from(line).length <= 300) ? lines : []});
       }} />
-    {fields.recipientContact && <>{contact('Client email','email')}{contact('Client mobile','mobile')}</>}
+    {fields.recipientContact && recipient.email && contact('Client email','email')}
+    {!advocate(s) && fields.taxIds && recipient.taxId && <p>Tax ID: {recipient.taxId}</p>}
+    </div>
     <div className="bill-client-actions">
+      <button type="button" className="bill-chip" aria-haspopup="dialog" onClick={() => setEditingContact(true)}><Settings2 size={15} />Client details</button>
       {owner && <>
-        <button type="button" aria-haspopup="dialog" onClick={() => {setQuery('');setShowClients(true);}}>Choose saved client</button>
-        <button type="button" disabled={!company.trim()} onClick={() => {
+        <button type="button" className="bill-chip" aria-haspopup="dialog" onClick={() => {setQuery('');setShowClients(true);}}><UserRoundSearch size={15} />Choose saved client</button>
+        <button type="button" className="bill-chip" disabled={!company.trim()} onClick={() => {
           setError('');
           try { saveClient(owner,{...recipient,clientName:recipient.clientName || recipient.name}); setNotice('Client details saved on this device.'); }
           catch (error) { setError(error instanceof Error ? error.message : 'Client details could not be saved.'); }
-        }}>Save client</button>
+        }}><Contact size={15} />Save client</button>
       </>}
       {(distinctContact || addingContact)
-        ? <button type="button" onClick={() => {update({clientName:'',name:''});setAddingContact(false);}}>Clear contact name</button>
-        : !!company.trim() && <button type="button" onClick={() => {
+        ? <button type="button" className="bill-chip" onClick={() => {update({clientName:'',name:''});setAddingContact(false);}}><UserRoundX size={15} />Clear contact name</button>
+        : !!company.trim() && <button type="button" className="bill-chip" onClick={() => {
           update({organization:company,clientName:'',name:''});
           setAddingContact(true);
-        }}>Add contact person</button>}
+        }}><UserRoundPlus size={15} />Add contact person</button>}
     </div>
     {clientFailure && <p className="muted">{clientFailure}</p>}
     <Notice message={notice} onDismiss={() => setNotice('')} />
     <Notice kind="error" message={error} onDismiss={() => setError('')} />
+    {editingContact && <Dialog title="Client details" close={() => setEditingContact(false)} className="bill-inspector">
+      <div className="field-grid">{contact('Client email','email')}{contact('Client mobile','mobile')}</div>
+    </Dialog>}
     {showClients && <Dialog title="Choose saved client" close={() => setShowClients(false)} className="bill-client-chooser">
       <label>Find a client<input type="search" value={query} onChange={event => setQuery(event.target.value)} autoFocus /></label>
       <ul className="bill-client-list">

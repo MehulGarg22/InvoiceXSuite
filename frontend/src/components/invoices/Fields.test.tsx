@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SavedClient } from './clientDirectory';
 import { useState } from 'react';
 import { lineItemSchema, newDraft, snapshotSchema, templateIds, type Snapshot } from '../../models/invoice';
@@ -77,7 +77,8 @@ test('keeps bill kind in Design and updates the document heading',() => {
   render(<Page design />);
   fireEvent.change(screen.getByLabelText('Bill or invoice'),{target:{value:'invoice'}});
   expect(snapshot().metadata).toMatchObject({documentKind:'invoice',documentType:'invoice'});
-  expect(screen.getByRole('heading',{name:'Invoice'})).toBeTruthy();
+  expect(screen.getByRole('article',{name:'Invoice'})).toBeTruthy();
+  expect(screen.queryByRole('heading',{name:'Invoice'})).toBeNull();
 });
 
 test('renames headings on the document when enabled and clears them to template defaults',() => {
@@ -107,11 +108,11 @@ test('keeps an unsaved initial entry, edits exact money, navigates cells and res
   expect(changed).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Particular'),{target:{value:'Professional services'}});
   fireEvent.change(screen.getByLabelText('Amount override'),{target:{value:'1200.10'}});
-  expect(screen.getByLabelText('Document total').textContent).toBe('INR 1200.10');
+  expect(screen.getByLabelText('Document total').textContent).toBe('1200.10');
   fireEvent.click(screen.getByRole('button',{name:'Add row'}));
   const particulars = screen.getAllByLabelText('Particular');
   expect(particulars).toHaveLength(2);
-  particulars[0].focus();
+  act(() => particulars[0].focus());
   fireEvent.keyDown(particulars[0],{key:'Enter'});
   expect(document.activeElement).toBe(particulars[1]);
   fireEvent.click(screen.getByRole('button',{name:'Remove row 2'}));
@@ -174,4 +175,31 @@ test('replacing a company name does not replace the distinct contact while the f
   fireEvent.change(field,{target:{value:'New Company'}});
   fireEvent.blur(field);
   expect(snapshot().recipient).toMatchObject({organization:'New Company',clientName:'Contact Person'});
+});
+
+test('keeps advocate tracking fields outside the printed face and matches the PDF table totals', () => {
+  const {container} = render(<Page initial={snapshotSchema.parse({
+    issuer:{designation:'Advocate'},metadata:{issueDate:'2026-12-09',invoiceNumber:'OFFICE-2'},
+    lineItems:[{id:'test',amount:'48200'}],
+  })} />);
+  const paper = screen.getByRole('article');
+  expect(paper.contains(screen.getByLabelText('Document number'))).toBe(false);
+  expect(paper.contains(screen.getByLabelText('Issue date'))).toBe(false);
+  expect((screen.getByLabelText('Cover note') as HTMLTextAreaElement).value).toContain('09 Dec 2026');
+  expect((screen.getByLabelText('Designation') as HTMLTextAreaElement).value).toBe('(Advocate)');
+  expect(screen.queryByRole('columnheader',{name:'Actions'})).toBeNull();
+  expect([...container.querySelectorAll('col')].map(col => col.style.width)).toEqual(['8%','30%','47%','15%']);
+  expect(container.querySelector('tfoot')?.textContent).toContain('48200.00');
+  expect((screen.getByLabelText('Amount override') as HTMLTextAreaElement).value).toBe('48200.00');
+  fireEvent.focus(screen.getByLabelText('Amount override'));
+  expect((screen.getByLabelText('Amount override') as HTMLTextAreaElement).value).toBe('48200');
+});
+
+test('hides the stamp text editor when disabled or when a stamp image is selected', () => {
+  const {rerender} = render(<Page key="hidden" />);
+  expect(screen.queryByLabelText('Stamp text')).toBeNull();
+  rerender(<Page key="text" initial={snapshotSchema.parse({fields:{stamp:true},issuer:{name:'Example Advocate'}})} />);
+  expect((screen.getByLabelText('Stamp text') as HTMLTextAreaElement).value).toContain('Example Advocate');
+  rerender(<Page key="image" initial={snapshotSchema.parse({fields:{stamp:true},stampAssetId:'stamp-1'})} />);
+  expect(screen.queryByLabelText('Stamp text')).toBeNull();
 });

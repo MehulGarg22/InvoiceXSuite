@@ -1,4 +1,5 @@
-import type { Snapshot } from '../../models/invoice';
+import { asScaled, type Snapshot } from '../../models/invoice';
+import { amountToWords, totals } from '../../models/amounts';
 
 export const profiles = {
   'advocate-expense-bill': { accent: '#171717', shade: '#ffffff', size: 10, title: 'Expense Bill' },
@@ -35,3 +36,39 @@ export function columnsFor(s: Snapshot, overrides = true): Column[] {
   return visible.length ? visible : [label(particular)];
 }
 
+export const issuerName = (s: Snapshot) => s.issuer.businessName || s.issuer.name;
+export const recipientName = (s: Snapshot) => s.recipient.clientName.trim() || s.recipient.name.trim() || s.recipient.organization.trim();
+const normalizedName = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+export const separateOrganization = (s: Snapshot) => s.recipient.organization.trim()
+  && normalizedName(s.recipient.organization) !== normalizedName(recipientName(s));
+export const role = (value: string) => value ? '(' + value + ')' : '';
+export const billNumber = (s: Snapshot) => s.metadata.invoiceNumber || s.metadata.number;
+export const billAddresses = (s: Snapshot) => (s.recipient.addressLines.length ? s.recipient.addressLines : [s.recipient.address]).filter(Boolean);
+
+export function billDate(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value || '';
+  const [year,month,day] = value.split('-');
+  const monthName = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(month) - 1];
+  return monthName ? day + ' ' + monthName + ' ' + year : value;
+}
+
+export function coverText(s: Snapshot) {
+  const {coverNote,documentKind,issueDate} = s.metadata;
+  return coverNote || (advocate(s) ? 'Please find enclosed the ' +
+    (documentKind === 'invoice' ? 'invoice' : 'expense bill') + (issueDate ? ', dated ' + billDate(issueDate) : '') + '.' : '');
+}
+
+export function billTotal(s: Snapshot) {
+  const summary = totals(s.lineItems);
+  const total = s.total !== null ? asScaled(s.total,2) : s.lineItems.length && !summary.missing ? summary.total : null;
+  const calculatedWords = total === null ? '' : amountToWords(total,s.design.numbering,s.metadata.currency);
+  return {summary,total,calculatedWords,words:s.metadata.amountInWords || s.amountInWords || calculatedWords};
+}
+
+export function stampLines(s: Snapshot) {
+  const {issuer} = s;
+  const office = issuer.officeAddress || issuer.address;
+  return issuer.stampLines.length ? issuer.stampLines : [issuerName(s),issuer.designation,
+    issuer.registrationNo && 'Reg. No. ' + issuer.registrationNo,office && 'Address: ' + office,
+    issuer.mobile && 'Mob. ' + issuer.mobile].filter(Boolean);
+}

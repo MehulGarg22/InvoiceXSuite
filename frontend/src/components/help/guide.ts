@@ -28,7 +28,7 @@ export const guides = [
     'deleted bill by mistake|restore deleted bill|30 days trash|recover removed invoice|undo delete|undelete|permanent deletion'),
   entry('editor-content','editor',0,'[data-guide="document-sheet"]',
     'Enter the bill details','Bill editor → Edit Bill',
-    'Select the bill number, dates, names or addresses directly on the page. Edit the notes near the total and use Preview PDF to check the finished layout.',
+    'Edit names, addresses and notes on the page. Use Bill details above the Advocate letterhead to enter the bill number, dates or reference. The toolbar shows the current PDF page count.',
     'issuer recipient bill details due date cover note address document number content',
     {tab:'content'}),
   entry('entries','editor',0,'[data-guide="bill-entries"]',

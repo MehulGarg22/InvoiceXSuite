@@ -13,7 +13,7 @@ test.each(templateIds)('renders entered bank details for %s', template => {
   const snapshot = newDraft(template).snapshot;
   snapshot.issuer.bankDetails = 'Example Bank Account 123456\nIFSC EXAMPLE001';
   const { container } = render(<InvoicePdf snapshot={snapshot} images={{}} />);
-  expect(container.textContent).toContain(snapshot.issuer.bankDetails);
+  expect(container.textContent).toContain('Bank Details:' + snapshot.issuer.bankDetails);
 });
 
 test('stamp appears only after its visibility is enabled', () => {
@@ -62,4 +62,18 @@ test.each(templateIds)('renders custom built-in headings in %s and restores defa
  const {container,rerender}=render(<InvoicePdf snapshot={snapshot} images={{}}/>);
  expect(container.textContent).toContain('Services provided');expect(container.textContent).toContain('Payable');
  rerender(<InvoicePdf snapshot={{...snapshot,columnLabels:{amount:'  '}}} images={{}}/>);expect(container.textContent).toContain('Amount');expect(container.textContent).not.toContain('Payable');
+});
+
+test('prints readable cover dates and labels terms without adding a notes heading', () => {
+  const snapshot = newDraft().snapshot;
+  snapshot.metadata.issueDate = '2026-12-09';
+  snapshot.metadata.notes = 'Example note';
+  snapshot.metadata.terms = 'Payment on receipt';
+  const {container,rerender} = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+  expect(container.textContent).toContain('dated 09 Dec 2026.');
+  expect(container.textContent).toContain('Example noteTerms:Payment on receipt');
+  expect(container.textContent).not.toContain('Notes:');
+  expect(container.textContent).not.toContain('Bank Details:');
+  rerender(<InvoicePdf snapshot={{...snapshot,fields:{...snapshot.fields,terms:false}}} images={{}} />);
+  expect(container.textContent).not.toContain('Terms:');
 });

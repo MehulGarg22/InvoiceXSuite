@@ -1,7 +1,7 @@
 import { PageLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, Download, Eye, FileInput, History, Image, ListChecks, Paintbrush, PencilLine, Redo2, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
@@ -51,6 +51,31 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
+  const previewArea = useRef<HTMLDivElement>(null);
+  const actionDock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = previewArea.current, dock = actionDock.current;
+    if (!showPdf || !area || !dock) return;
+    function fitAboveDock() {
+      if (!area || !dock) return;
+      const areaBounds = area.getBoundingClientRect(), dockBounds = dock.getBoundingClientRect();
+      const beside = window.matchMedia('(min-width:601px) and (max-height:570px)').matches;
+      const clearance = beside ? Math.max(0,areaBounds.right - dockBounds.left + 6)
+        : Math.max(0,areaBounds.bottom - dockBounds.top + 6);
+      area.style.setProperty('--bill-preview-clearance',(beside ? 0 : clearance) + 'px');
+      area.style.setProperty('--bill-preview-side',(beside ? clearance : 0) + 'px');
+    }
+    const observer = new ResizeObserver(fitAboveDock);
+    observer.observe(area); observer.observe(dock);
+    window.addEventListener('resize',fitAboveDock);
+    fitAboveDock();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize',fitAboveDock);
+      area.style.removeProperty('--bill-preview-clearance');
+      area.style.removeProperty('--bill-preview-side');
+    };
+  }, [showPdf]);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const requested = search.get('dialog');
@@ -75,7 +100,11 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const initialDataReady = !!state && !catalogueLoading && !clientsLoading && (branding.ready || !!branding.error);
   useEffect(() => { if (initialDataReady) setOpened(true); }, [initialDataReady]);
   const preview = usePreview(validated?.data, branding.images, branding.ready);
-  const blankPages = preview.shown && preview.shown.snapshot === validated?.data ? preview.shown.blankPages : [];
+  const finalPreview = preview.shown?.snapshot === validated?.data ? preview.shown : undefined;
+  const blankPages = finalPreview?.blankPages ?? [];
+  const pageStatus = validated && !validated.success ? 'Review bill details' : branding.error || preview.error ? 'PDF preview unavailable'
+    : !finalPreview ? 'Updating PDF' : blankPages.length ? 'Check blank PDF pages'
+    : finalPreview.pageCount + (finalPreview.pageCount === 1 ? ' PDF page' : ' PDF pages');
   const setSnapshot = (value: Snapshot) => draft.change(current => ({ ...current, snapshot: value }));
 
   async function run(action: () => Promise<void>, message?: string) {
@@ -134,7 +163,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   };
   const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';
-  return <main className="page editor" id="main" tabIndex={-1} onKeyDown={event => {
+  return <main className="page editor" data-bill-view={showPdf ? "preview" : "edit"} id="main" tabIndex={-1} onKeyDown={event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
       if (!busy && !dialog && !inspector && !assetKind) save();
@@ -178,7 +207,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         )}
       </div>
     )}
-    <div className="floating-editor-actions" role="region" aria-label="Save and export">
+    <div ref={actionDock} className="floating-editor-actions" role="region" aria-label="Save and export">
       <button type="button" className="primary floating-action-btn" disabled={busy || draft.saving} aria-busy={draft.saving} onClick={save}>
         <Save size={17} /><span>Save</span>
       </button>
@@ -196,13 +225,14 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
           <PencilLine size={16} />Edit Bill</button>
         <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf} onClick={() => setShowPdf(true)}>
           <Eye size={16} />Preview PDF</button>
+        <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
       </div>
       <div className="bill-editor-settings">
         {tools.map(({value,label,Icon}) => <button type="button" key={value} id={"document-tab-" + value}
           aria-haspopup="dialog" disabled={busy} onClick={() => setInspector(value)}><Icon size={16} />{label}</button>)}
       </div>
     </div>
-    <div className="bill-editor-workspace">
+    <div ref={previewArea} className="bill-editor-workspace">
       <div className="bill-sheet-scroll" hidden={showPdf}>
         <Notice message={branding.error ?? ''} kind="error" />
         <fieldset disabled={busy} className="bill-sheet-fields">
@@ -213,7 +243,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       {showPdf && <section className="preview-panel bill-pdf-preview" aria-label="Generated PDF">
         {validated && !validated.success && <p className="notice error" role="alert">{errorText(validated.error)}</p>}
         {!!blankPages.length && <p className="notice error" role="alert">Blank PDF pages: {blankPages.join(', ')}</p>}
-        <PdfViewer blob={preview.shown?.snapshot === validated?.data ? preview.shown?.blob : undefined} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
+        <PdfViewer blob={finalPreview?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
       </section>}
     </div>
     {inspector && <Dialog title={tools.find(tool => tool.value === inspector)!.label}

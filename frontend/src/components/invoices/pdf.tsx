@@ -1,21 +1,13 @@
 import { Document, Image, Link, Page, Text, View, pdf } from '@react-pdf/renderer';
 import { asScaled, safeUrl, type AssetKind, type Snapshot } from '../../models/invoice';
-import { amountToWords, decimalAmount, lineAmount, totals } from '../../models/amounts';
-import { adjustedSize, advocate, columnsFor, frame, profiles, type Column } from './documentLayout';
+import { decimalAmount, lineAmount, totals } from '../../models/amounts';
+import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, columnsFor, coverText, frame, issuerName, profiles, recipientName, role, separateOrganization, stampLines, type Column } from './documentLayout';
 import './fonts';
 
 export type BrandingImages = Partial<Record<AssetKind, string>>;
-const issuerName = (s: Snapshot) => s.issuer.businessName || s.issuer.name;
-const recipientName = (s: Snapshot) => s.recipient.clientName.trim() || s.recipient.name.trim() || s.recipient.organization.trim();
-const normalizedName = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-const separateOrganization = (s: Snapshot) => s.recipient.organization.trim()
-  && normalizedName(s.recipient.organization) !== normalizedName(recipientName(s));
-const role = (value: string) => value ? '(' + value + ')' : '';
 const bold = { fontWeight: 700 as const };
 const align = (value: Snapshot['design']['logoPlacement'], fallback: 'left' | 'center' | 'right') =>
   ({ left: 'flex-start', center: 'center', right: 'flex-end' } as const)[value === 'auto' ? fallback : value];
-const number = (s: Snapshot) => s.metadata.invoiceNumber || s.metadata.number;
-const addresses = (s: Snapshot) => (s.recipient.addressLines.length ? s.recipient.addressLines : [s.recipient.address]).filter(Boolean);
 const emailLink = (value: string) => value && /^[^\s@]+@[^\s@]+$/.test(value) ? 'mailto:' + value : undefined;
 const phoneLink = (value: string) => value && /^[+\d(). -]+$/.test(value) ? 'tel:' + value.replace(/[(). -]/g, '') : undefined;
 
@@ -35,8 +27,7 @@ function Logo({ s, images }: { s: Snapshot; images: BrandingImages }) {
 function AdvocateHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const { issuer, recipient, metadata, fields } = s;
   const rule = { borderBottomWidth: 1, borderBottomColor: '#171717', paddingBottom: 6, marginBottom: Math.max(4, s.design.sectionGap - 2) };
-  const cover = metadata.coverNote || 'Please find enclosed the ' +
-    (metadata.documentKind === 'invoice' ? 'invoice' : 'expense bill') + (metadata.issueDate ? ', dated ' + metadata.issueDate : '') + '.';
+  const cover = coverText(s);
   return <>
     <View style={{ alignItems: 'center', marginBottom: s.design.sectionGap }}>
       <Logo s={s} images={images} />
@@ -98,8 +89,8 @@ function ModernHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
         {fields.taxIds && recipient.taxId && <Text>Tax ID: {recipient.taxId}</Text>}
       </View>
       <View style={{ width: '47%', textAlign: 'right' }}>
-        {metadata.issueDate && <Text>Issued: {metadata.issueDate}</Text>}
-        {fields.dueDate && metadata.dueDate && <Text>Due: {metadata.dueDate}</Text>}
+        {metadata.issueDate && <Text>Issued: {billDate(metadata.issueDate)}</Text>}
+        {fields.dueDate && metadata.dueDate && <Text>Due: {billDate(metadata.dueDate)}</Text>}
         {(metadata.reference || recipient.referenceCode) && <Text>Reference: {metadata.reference || recipient.referenceCode}</Text>}
         {fields.issuerAddress && <Text>{issuer.officeAddress || issuer.address}</Text>}
         {fields.issuerContact && issuer.website && <Text><LocalLink value={issuer.website} href={safeUrl(issuer.website)} /></Text>}
@@ -155,12 +146,16 @@ function rowFragments(s: Snapshot, columns: Column[]) {
 
 function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
   const limit = frame(s).height - s.design.margins.top - s.design.margins.bottom - 20;
-  const headers = [s.issuer.officeAddress || s.issuer.address, s.issuer.residenceAddress, ...addresses(s), s.metadata.coverNote];
+  const {fields,issuer,metadata} = s;
+  const terms = fields.terms && (metadata.terms || s.terms);
+  const headers = [fields.issuerAddress && (issuer.officeAddress || issuer.address),
+    advocate(s) && fields.issuerAddress && issuer.residenceAddress, ...addresses(s), coverText(s)];
   const headerHeight = 150 * s.design.fontScale / 100 + 2 * s.design.sectionGap + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
     + headers.reduce((sum, value) => sum + (value ? wrapLines(value, 70).length * 14 : 0), 0);
-  const footerHeight = 90 * s.design.fontScale / 100 + s.design.sectionGap + (images.signature ? Math.min(s.signatureSize?.height ?? 35, 96) : 0)
-    + (images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
-    + [s.metadata.notes || s.notes, s.metadata.terms || s.terms, s.issuer.bankDetails]
+  const footerHeight = 90 * s.design.fontScale / 100 + s.design.sectionGap + (fields.signature && images.signature ? Math.min(s.signatureSize?.height ?? 35, 96) : 0)
+    + (fields.stamp && images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
+    + (terms ? 14 : 0) + (issuer.bankDetails ? 14 : 0)
+    + [fields.notes && (metadata.notes || s.notes), terms, issuer.bankDetails]
       .reduce((sum, value) => sum + (value ? wrapLines(value, 65).length * 14 : 0), 0);
   const columns = columnsFor(s), widths = columns.reduce((sum, column) => sum + column.width, 0);
   const contentWidth = frame(s).width - s.design.margins.left - s.design.margins.right;
@@ -191,9 +186,7 @@ function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
 function BillTable({ s, columns, rows, header, last }: { s: Snapshot; columns: Column[]; rows: Row[]; header: boolean; last: boolean }) {
   const profile = profiles[s.template], grid = advocate(s), color = grid ? '#000000' : '#bcc9d3';
   const widths = columns.reduce((sum, column) => sum + column.width, 0);
-  const summary = totals(s.lineItems);
-  const total = s.total !== null ? asScaled(s.total, 2) : s.lineItems.length && !summary.missing ? summary.total : null;
-  const words = s.metadata.amountInWords || s.amountInWords || (total === null ? '' : amountToWords(total, s.design.numbering, s.metadata.currency));
+  const {total,words} = billTotal(s);
   const amountColumn = columns.length > 1 && columns[columns.length - 1].key === 'amount';
   const amountWidth = amountColumn ? columns[columns.length - 1].width * 100 / widths : 0;
   const line = { borderBottomWidth: 1, borderBottomColor: color, flexDirection: 'row' as const };
@@ -225,11 +218,7 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const { issuer, fields, metadata } = s;
   const signature = s.signatureSize ?? { width: 90, height: 35 };
   const stamp = s.stampSize ?? { width: 88, height: 53 };
-  const stampText = issuer.stampLines.length ? issuer.stampLines : [
-    issuerName(s), issuer.designation, issuer.registrationNo && 'Reg. No. ' + issuer.registrationNo,
-    (issuer.officeAddress || issuer.address) && 'Address: ' + (issuer.officeAddress || issuer.address),
-    issuer.mobile && 'Mob. ' + issuer.mobile,
-  ].filter(Boolean);
+  const stampText = stampLines(s);
   const summary = totals(s.lineItems);
   return <View style={{ marginTop: s.design.sectionGap }}>
     {!advocate(s) && !summary.missing && s.lineItems.length > 0 && (summary.tax || summary.discount || s.template === 'detailed-ledger') ?
@@ -237,8 +226,14 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
         {metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} / Discount {decimalAmount(summary.discount)} / Tax {decimalAmount(summary.tax)}
       </Text> : null}
     {fields.notes && (metadata.notes || s.notes) && <Text style={{ marginBottom: 5 }}>{metadata.notes || s.notes}</Text>}
-    {fields.terms && (metadata.terms || s.terms) && <Text style={{ marginBottom: 5 }}>{metadata.terms || s.terms}</Text>}
-    {issuer.bankDetails && <Text style={{ marginBottom: 5 }}>{issuer.bankDetails}</Text>}
+    {fields.terms && (metadata.terms || s.terms) && <View style={{ marginBottom: 5 }}>
+      <Text style={bold} minPresenceAhead={14}>Terms:</Text>
+      <Text>{metadata.terms || s.terms}</Text>
+    </View>}
+    {issuer.bankDetails && <View style={{ marginBottom: 5 }}>
+      <Text style={bold} minPresenceAhead={14}>Bank Details:</Text>
+      <Text>{issuer.bankDetails}</Text>
+    </View>}
     <View wrap={false} style={{ alignItems: 'flex-start' }}>
       {!!issuer.signOffText && <Text style={{ marginBottom: 7 }}>{issuer.signOffText}</Text>}
       {!!issuerName(s) && <Text style={bold}>{issuerName(s)}</Text>}
