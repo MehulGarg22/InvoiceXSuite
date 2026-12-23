@@ -7,6 +7,8 @@ import {useWorkspace} from '../invoices/Workspace';
 import {Dialog} from '../invoices/Controls';
 import {useDefaultProfile} from '../invoices/defaultProfile';
 import {isUploadedSource,missing,newBatch,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
+import {EnvelopePhotoCrop} from './EnvelopePhotoCrop';
+import {isPhotoFile} from './photo';
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
 import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
@@ -37,6 +39,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const [pdfStatus,setPdfStatus]=useState('');
   const [downloadedId,setDownloadedId]=useState('');
   const [previewOpen,setPreviewOpen]=useState(false);
+  const [photo,setPhoto]=useState<File>();
   const [deleteOpen,setDeleteOpen]=useState(false);
   const [fileRemoval,setFileRemoval]=useState<Source|'all'>();
   const upload=useRef<HTMLInputElement>(null);
@@ -97,8 +100,13 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     setPdfStatus('');
     addFiles(files);
   }
-  function onUpload(event:ChangeEvent<HTMLInputElement>) {
-    if(event.target.files)pick(Array.from(event.target.files));
+  function chooseFiles(files:File[],capture=false) {
+    if(backupBusy||!files.length)return;
+    if(files.length===1&&(capture||isPhotoFile(files[0]))){setPhoto(files[0]);return;}
+    pick(files);
+  }
+  function onUpload(event:ChangeEvent<HTMLInputElement>,capture=false) {
+    if(event.target.files)chooseFiles(Array.from(event.target.files),capture);
     event.target.value='';
   }
   function editRecipient(update:(entry:Recipient)=>Recipient,finish=false) {
@@ -220,11 +228,11 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     {!drafts&&!storageError&&<p role="status">Opening your draft…</p>}
     {drafts&&batch&&result&&<>
       <section className="panel envelope-panel stack" aria-labelledby="envelope-intake-title"
-        onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();pick(Array.from(event.dataTransfer.files));}}>
+        onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();chooseFiles(Array.from(event.dataTransfer.files));}}>
         <div className="envelope-row">
           <div><h2 id="envelope-intake-title">Add recipients</h2><p className="muted">PDF or photos · up to 16 MiB per file</p></div>
           <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" onChange={onUpload}/>
-          <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={onUpload}/>
+          <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={event=>onUpload(event,true)}/>
           <div className="envelope-entry-actions">
             <button type="button" className="envelope-camera primary" disabled={backupBusy} onClick={()=>camera.current?.click()}><Camera size={17}/>Take photo</button>
             <button type="button" className="envelope-upload" disabled={backupBusy} onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
@@ -320,6 +328,10 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
         </div>
       </details>
     </>}
+    {photo&&<EnvelopePhotoCrop file={photo} close={()=>setPhoto(undefined)} accept={file=>{
+      setPhoto(undefined);
+      pick([file]);
+    }}/>}
     {previewOpen&&batch&&result&&!blocked&&<EnvelopePdfPreview key={batch.id}
       sender={batch.sender} entries={result.printed} layout={layout} changeLayout={labelLayout=>patch({labelLayout})}
       close={()=>setPreviewOpen(false)} downloaded={()=>{

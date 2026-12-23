@@ -72,3 +72,19 @@
 @media (max-width:410px) {
  .envelope-address {grid-template-columns:minmax(0,1fr)}
 }
+
+.envelope-photo-editor.dialog {width:min(42rem,calc(100% - 1rem))}
+.envelope-photo-editor .dialog-body {display:grid;gap:.65rem}
+.envelope-photo-editor .dialog-body p {margin:0}
+.envelope-photo-stage {display:grid;place-items:center;min-inline-size:0;padding:.35rem;background:var(--subtle);border:1px solid var(--line);border-radius:12px}
+.envelope-photo-frame {max-inline-size:100%;position:relative;overflow:hidden;touch-action:none;cursor:crosshair}
+.envelope-photo-frame img {display:block;max-inline-size:100%;max-block-size:min(48dvh,30rem);inline-size:100%;block-size:auto;user-select:none;pointer-events:none;image-orientation:from-image}
+.envelope-photo-selection {position:absolute;pointer-events:none;box-shadow:0 0 0 100vmax rgb(0 0 0 / .62);border:2px solid white;outline:1px solid #17243b}
+.envelope-photo-edges summary {min-block-size:44px;align-content:center}
+.envelope-photo-edges > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem 1rem;padding:.5rem 0}
+.envelope-photo-edges input {inline-size:100%;min-block-size:44px;accent-color:var(--accent)}
+.envelope-photo-tools {justify-content:end;gap:.5rem}
+.envelope-photo-tools button {min-block-size:44px;white-space:normal}
+@media (max-width:460px) {
+ .envelope-photo-tools .primary {flex:1 1 100%}
+}

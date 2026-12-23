@@ -746,6 +746,8 @@ if (process.argv.includes('--envelope-camera')) {
   const shade=ctx.createLinearGradient(0,0,letter.width,letter.height);
   shade.addColorStop(0,'#848277');shade.addColorStop(.42,'#c9c6b7');shade.addColorStop(1,'#fff9e8');
   ctx.fillStyle=shade;ctx.fillRect(0,0,letter.width,letter.height);
+  ctx.font='bold 40px Arial';ctx.fillStyle='#211f1a';
+  ctx.fillText('From, Unrelated Office',140,830);ctx.fillText('Ph. 09999999999',140,888);
   ctx.translate(155,225);ctx.rotate(4*Math.PI/180);
   ctx.font='bold 45px Arial';ctx.fillStyle='#211f1a';
   ['Camera Sample Store','24 Synthetic Road','Sample Town - 250005','Uttar Pradesh','Ph. 0123 4567890']
@@ -762,12 +764,41 @@ if (process.argv.includes('--envelope-camera')) {
  const cameraBytes=Buffer.concat([raster.subarray(0,2),orientation,raster.subarray(2)]);
  await page.evaluate(()=>{
   const decode=window.createImageBitmap.bind(window);
-  window.createImageBitmap=(source,...options)=>source instanceof File&&source.name==='synthetic-camera-exif.jpg'
+  window.createImageBitmap=(source,...options)=>source instanceof File&&source.name==='synthetic-camera-exif-cropped.jpg'
    ? Promise.reject(new Error('Synthetic bitmap decoding fallback')) : decode(source,...options);
  });
  const [chooser]=await Promise.all([page.waitForEvent('filechooser'),takePhoto.tap()]);
  if(await chooser.element().getAttribute('capture')!=='environment'||chooser.isMultiple())throw Error('The camera button did not open rear-facing single-photo capture');
  await chooser.setFiles({name:'synthetic-camera-exif.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
+ const crop=page.getByRole('dialog',{name:'Crop address photo'});
+ const frame=crop.locator('.envelope-photo-frame');
+ await crop.locator('.envelope-photo-selection').waitFor();
+ if(await cameraPanel.getByRole('list',{name:'Uploaded files'}).count())throw Error('Uncropped photo entered the draft before approval');
+ for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await assertFits('Photo crop at '+width+'x'+height);
+  const fit=await crop.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1
+   &&[...dialog.querySelectorAll('button')].every(button=>button.getBoundingClientRect().height>=24));
+  if(!fit)throw Error('Photo crop controls overflow at '+width+'x'+height);
+ }
+ await page.setViewportSize({width:390,height:844});
+ await crop.getByText('Adjust crop edges',{exact:true}).tap();
+ const rightEdge=crop.getByRole('slider',{name:'Right edge'});
+ await rightEdge.press('ArrowLeft');
+ if(await rightEdge.inputValue()!=='99')throw Error('Keyboard could not resize the crop');
+ await crop.getByRole('button',{name:'Reset crop'}).tap();
+ if(await rightEdge.inputValue()!=='100')throw Error('Reset did not restore the full photo');
+ await crop.getByText('Adjust crop edges',{exact:true}).tap();
+ await frame.scrollIntoViewIfNeeded();
+ const bounds=await frame.boundingBox();
+ await page.mouse.move(bounds.x+bounds.width*.08,bounds.y+bounds.height*.14);
+ await page.mouse.down();
+ await page.mouse.move(bounds.x+bounds.width*.90,bounds.y+bounds.height*.66,{steps:10});
+ await page.mouse.up();
+ await screenshot('envelope-camera-crop-390');
+ await crop.getByRole('button',{name:'Read selected area'}).tap();
+ await crop.waitFor({state:'hidden'});
+ await cameraPanel.getByText('synthetic-camera-exif-cropped.jpg',{exact:true}).waitFor();
  const recipient=review.getByLabel('Recipient',{exact:true});
  const cameraOption=recipient.getByRole('option',{name:/Camera Sample Store · review/i});
  await cameraOption.waitFor({state:'attached',timeout:120000});
@@ -797,10 +828,13 @@ if (process.argv.includes('--envelope-camera')) {
  await page.getByText('Drafts and backups',{exact:true}).tap();
  const [backup]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download envelope backup',exact:true}).tap()]);
  const archived=await backup.path();
- await cameraPanel.locator('input[type=file][multiple]').setInputFiles({name:'duplicate-camera.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
- await cameraPanel.getByText('Duplicate file',{exact:true}).waitFor();
- await cameraPanel.getByRole('button',{name:'Clear files',exact:true}).tap();
- await page.getByRole('dialog',{name:'Clear uploaded files?'}).getByRole('button',{name:'Clear files',exact:true}).tap();
+ const [desktopChooser]=await Promise.all([page.waitForEvent('filechooser'),cameraPanel.getByRole('button',{name:'Add files',exact:true}).tap()]);
+ await desktopChooser.setFiles({name:'desktop-cancel.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
+ await crop.locator('.envelope-photo-selection').waitFor();
+ await crop.getByRole('button',{name:'Cancel',exact:true}).tap();
+ if(await cameraPanel.getByText('desktop-cancel.jpg',{exact:true}).count())throw Error('A cancelled crop was added to the draft');
+ await cameraPanel.getByRole('button',{name:'Remove synthetic-camera-exif-cropped.jpg',exact:true}).tap();
+ await page.getByRole('dialog',{name:'Remove uploaded file?'}).getByRole('button',{name:'Remove file',exact:true}).tap();
  await cameraPanel.getByRole('list',{name:'Uploaded files'}).waitFor({state:'hidden'});
  await review.getByText('1 label ready · 0 to review',{exact:true}).waitFor();
  await previewButton.tap();
@@ -818,7 +852,7 @@ if (process.argv.includes('--envelope-camera')) {
  await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
  if(errors.length)throw Error(errors.join(' | '));
- console.log('Touch capture input, rotated JPEG EXIF and decoder fallback, standalone manual entry, persistence, mixed PDF and five viewport sizes passed.');
+ console.log('Keyboard and pointer crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF and backup restore passed at five viewport sizes.');
  return;
 }
 if (process.argv.includes('--envelope-labels')) {

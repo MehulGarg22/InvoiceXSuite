@@ -1,6 +1,7 @@
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
 import { newRecipient, missing, parseAddress, tableHeading, toMarker, type Recipient, type Region, type SourcePage } from './model';
 import { openPdf } from './pdfSource';
+import {decodePhoto,fileKind,imageCanvas as canvas} from './photo';
 import { directoryText, readDirectory, type DirectoryCells, type PositionedText } from './directory';
 
 type Positioned = PositionedText;
@@ -8,65 +9,12 @@ type Candidate = { raw: string; region: Region; cells?: DirectoryCells };
 type PageReading = { candidates:Candidate[]; directory:boolean };
 const fullPage: Region = {x:0,y:0,width:1,height:1};
 
-export async function fileKind(file: Blob) {
-  if (!file.size || file.size > 16 * 1024 * 1024) throw new Error('Choose a file between 1 byte and 16 MiB.');
-  const bytes = new Uint8Array(await file.slice(0,1024).arrayBuffer());
-  const header = new TextDecoder('latin1').decode(bytes);
-  if (header.startsWith('%PDF-')) return 'pdf';
-  if ((bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
-    || (bytes[0] === 137 && header.slice(1,8) === 'PNG\r\n\x1a\n')
-    || (header.startsWith('RIFF') && header.slice(8,12) === 'WEBP')) return 'image';
-  if(header.slice(4,8)==='ftyp') {
-    const boxSize=Math.min(bytes.length,new DataView(bytes.buffer).getUint32(0));
-    const brands=[header.slice(8,12),...(header.slice(16,boxSize).match(/.{4}/g)??[])];
-    if(brands.some(brand=>/^(?:heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(brand)))return 'heif';
-  }
-  throw new Error('Choose a JPG, PNG, WebP, HEIC or PDF file.');
-}
-
-function canvas(width: number, height: number) {
-  const image = document.createElement('canvas');
-  image.width = width; image.height = height;
-  const context = image.getContext('2d', {willReadFrequently:true});
-  if (!context) throw new Error('This browser could not open a drawing surface.');
-  context.fillStyle = '#fff'; context.fillRect(0,0,width,height);
-  return {image,context};
-}
 function resize(original: HTMLCanvasElement, limit: number) {
   const scale = Math.min(1,limit / Math.max(original.width,original.height));
   const {image,context} = canvas(Math.max(1,Math.round(original.width*scale)),Math.max(1,Math.round(original.height*scale)));
   context.drawImage(original,0,0,image.width,image.height);
   return image;
 }
-function drawPhoto(source:CanvasImageSource,width:number,height:number) {
-  if(!width||!height||width*height>60_000_000)throw new Error('Choose a photo up to 60 megapixels.');
-  const scale=Math.min(1,2400/Math.max(width,height));
-  const {image,context}=canvas(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
-  context.drawImage(source,0,0,image.width,image.height);
-  return image;
-}
-
-async function decodePhoto(file:File,heif:boolean) {
-  let bitmap:ImageBitmap|undefined;
-  try {bitmap=await window.createImageBitmap?.(file,{imageOrientation:'from-image'});}
-  catch { /* Some mobile browsers can decode a camera file through Image only. */ }
-  if(bitmap){
-    try {return drawPhoto(bitmap,bitmap.width,bitmap.height);}
-    finally {bitmap.close();}
-  }
-  const url=URL.createObjectURL(file);
-  try {
-    const source=new Image();
-    await new Promise<void>((resolve,reject)=>{
-      source.onload=()=>resolve();
-      source.onerror=()=>reject(new Error(heif?'This browser could not open the HEIC photo. Take the photo again as a JPG or enter the address manually.'
-        :'The photo could not be opened. Take another photo or enter the address manually.'));
-      source.src=url;
-    });
-    return drawPhoto(source,source.naturalWidth,source.naturalHeight);
-  } finally {URL.revokeObjectURL(url);}
-}
-
 function rotate(original: HTMLCanvasElement, degrees: number) {
   if (!degrees) return original;
   const swap = degrees % 180 !== 0;
