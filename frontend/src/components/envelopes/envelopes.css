@@ -11,6 +11,20 @@
 .envelope-panel :is(input,select,textarea) {min-width:0;max-width:100%;font-size:1rem}
 .envelope-panel input[hidden] {display:none}
 .envelope-row > label {flex:0 1 24rem}
+.envelope-entry-actions {display:flex;flex-wrap:wrap;gap:.5rem;max-inline-size:100%}
+.envelope-entry-actions .envelope-camera {display:none}
+.envelope-entry-actions .envelope-upload {background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.envelope-entry-actions .envelope-upload:hover {background:var(--accent-hover);border-color:var(--accent-hover);color:var(--on-accent)}
+@media (max-width:760px), (pointer:coarse) {
+ .envelope-entry-actions .envelope-camera {display:inline-flex}
+ .envelope-entry-actions .envelope-upload {background:var(--surface);border-color:var(--border-strong);color:var(--text)}
+ .envelope-entry-actions .envelope-upload:hover {background:var(--subtle);color:var(--text)}
+}
+@media (max-width:460px) {
+ .envelope-entry-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));inline-size:100%}
+ .envelope-entry-actions .envelope-camera {grid-column:1/-1}
+ .envelope-entry-actions button {justify-content:center;padding-inline:.5rem}
+}
 .envelope-details {padding-top:1rem}
 .envelope-sources {margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .envelope-sources li {align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line)}

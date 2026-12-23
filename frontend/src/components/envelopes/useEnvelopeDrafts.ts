@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {newBatch,newRecipient,type Batch,type Source,type SourcePage} from './model';
+import {isUploadedSource,newBatch,newRecipient,type Batch,type Source,type SourcePage} from './model';
 import {readDrafts,saveDrafts,type Drafts} from './storage';
 import type {EnvelopeReader} from './extract';
 import {isPdfSource,PDF_READER_VERSION,unreadablePdfPages} from './draftRecovery';
@@ -70,10 +70,27 @@ export function useEnvelopeDrafts(owner:string) {
     if(!batch||job.current)return;
     updateBatch(batch.id,value=>({...value,sources:sourceId
       ? value.sources.filter(source=>source.id!==sourceId&&source.duplicateOf!==sourceId)
-      : []}));
+      : value.sources.filter(source=>!isUploadedSource(source))}));
   }
   function changePage(sourceId:string,number:number,update:(page:SourcePage)=>SourcePage) {
     if(batch)updateSource(batch.id,sourceId,source=>({...source,pages:source.pages.map(page=>page.number===number ? update(page) : page)}));
+  }
+
+  function addTypedRecipient() {
+    if(!batch)return;
+    const latest=current.current?.batches.find(item=>item.id===batch.id);
+    if(!latest)return;
+    const manual=latest.sources.find(source=>source.kind==='manual');
+    const existing=manual?.pages[0].recipients.find(entry=>!entry.excluded&&!entry.approved
+      &&Object.values(entry.address).every(field=>!field.trim()));
+    if(existing)return existing.id;
+    const entry=newRecipient();
+    if(manual)changePage(manual.id,1,page=>({...page,recipients:[...page.recipients,entry]}));
+    else updateBatch(batch.id,value=>({...value,sources:[...value.sources,{
+      id:crypto.randomUUID(),kind:'manual',file:new File([],'Manual recipients'),hash:'',status:'ready',excluded:false,
+      pages:[{number:1,recipients:[entry],excluded:false}],
+    }]}));
+    return entry.id;
   }
 
   useEffect(()=>{
@@ -133,7 +150,7 @@ export function useEnvelopeDrafts(owner:string) {
     intake.current=intake.current.catch(()=>undefined).then(async()=>{
       const present=current.current?.batches.find(item=>item.id===id);
       if(!present)return;
-      const list=files.slice(0,Math.max(0,60-present.sources.filter(source=>!source.excluded).length));
+      const list=files.slice(0,Math.max(0,60-present.sources.filter(source=>isUploadedSource(source)&&!source.excluded).length));
       const added:Source[]=[];
       for(const file of list) {
         const source:Source={id:crypto.randomUUID(),file,hash:'',status:'queued',pages:[],excluded:false};
@@ -159,5 +176,5 @@ export function useEnvelopeDrafts(owner:string) {
       });
     }).finally(()=>{if(active.current)setInflight(count=>count-1);});
   }
-  return {drafts,batch,storageError,inflight,current,active,job,commit,patch,removeFiles,changePage,addFiles};
+  return {drafts,batch,storageError,inflight,current,active,job,commit,patch,removeFiles,changePage,addFiles,addTypedRecipient};
 }

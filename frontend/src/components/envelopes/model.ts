@@ -6,9 +6,11 @@ export type Recipient = {
   phoneReviewed: boolean; proof?: Blob; priorReadings?: { raw: string; second: string }[];
 };
 export type SourcePage = { number: number; recipients: Recipient[]; excluded: boolean; rotation?: number; selection?: Region; issue?: string; preview?: Blob; proposed?: Recipient[]; proposalPreview?: Blob; proposalRotation?: number };
-export type Source = { id: string; file: File; hash: string; status: 'queued' | 'reading' | 'ready' | 'failed' | 'cancelled'; pages: SourcePage[]; excluded: boolean; duplicateOf?: string; pdfReaderVersion?: number; progress?: string; error?: string };
+export type Source = { id: string; kind?: 'manual'; file: File; hash: string; status: 'queued' | 'reading' | 'ready' | 'failed' | 'cancelled'; pages: SourcePage[]; excluded: boolean; duplicateOf?: string; pdfReaderVersion?: number; progress?: string; error?: string };
 export type LabelLayout = { rows: number; columns: number };
 export type Batch = { id: string; title: string; sender: Address; senderChoice?: string; senderConfirmed: boolean; sources: Source[]; spacious: boolean; labelLayout?: LabelLayout };
+
+export const isUploadedSource = (source:Source) => source.kind!=='manual';
 
 export const blankAddress = (): Address => ({name:'', street:'', city:'', district:'', state:'', pin:'', phones:''});
 export const newRecipient = (raw = '', second = '', region?: Region): Recipient => ({

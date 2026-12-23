@@ -16,7 +16,12 @@ export async function fileKind(file: Blob) {
   if ((bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
     || (bytes[0] === 137 && header.slice(1,8) === 'PNG\r\n\x1a\n')
     || (header.startsWith('RIFF') && header.slice(8,12) === 'WEBP')) return 'image';
-  throw new Error('Choose a genuine JPG, PNG, WebP or PDF.');
+  if(header.slice(4,8)==='ftyp') {
+    const boxSize=Math.min(bytes.length,new DataView(bytes.buffer).getUint32(0));
+    const brands=[header.slice(8,12),...(header.slice(16,boxSize).match(/.{4}/g)??[])];
+    if(brands.some(brand=>/^(?:heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(brand)))return 'heif';
+  }
+  throw new Error('Choose a JPG, PNG, WebP, HEIC or PDF file.');
 }
 
 function canvas(width: number, height: number) {
@@ -29,10 +34,39 @@ function canvas(width: number, height: number) {
 }
 function resize(original: HTMLCanvasElement, limit: number) {
   const scale = Math.min(1,limit / Math.max(original.width,original.height));
-  const {image,context} = canvas(Math.round(original.width*scale),Math.round(original.height*scale));
+  const {image,context} = canvas(Math.max(1,Math.round(original.width*scale)),Math.max(1,Math.round(original.height*scale)));
   context.drawImage(original,0,0,image.width,image.height);
   return image;
 }
+function drawPhoto(source:CanvasImageSource,width:number,height:number) {
+  if(!width||!height||width*height>60_000_000)throw new Error('Choose a photo up to 60 megapixels.');
+  const scale=Math.min(1,2400/Math.max(width,height));
+  const {image,context}=canvas(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));
+  context.drawImage(source,0,0,image.width,image.height);
+  return image;
+}
+
+async function decodePhoto(file:File,heif:boolean) {
+  let bitmap:ImageBitmap|undefined;
+  try {bitmap=await window.createImageBitmap?.(file,{imageOrientation:'from-image'});}
+  catch { /* Some mobile browsers can decode a camera file through Image only. */ }
+  if(bitmap){
+    try {return drawPhoto(bitmap,bitmap.width,bitmap.height);}
+    finally {bitmap.close();}
+  }
+  const url=URL.createObjectURL(file);
+  try {
+    const source=new Image();
+    await new Promise<void>((resolve,reject)=>{
+      source.onload=()=>resolve();
+      source.onerror=()=>reject(new Error(heif?'This browser could not open the HEIC photo. Take the photo again as a JPG or enter the address manually.'
+        :'The photo could not be opened. Take another photo or enter the address manually.'));
+      source.src=url;
+    });
+    return drawPhoto(source,source.naturalWidth,source.naturalHeight);
+  } finally {URL.revokeObjectURL(url);}
+}
+
 function rotate(original: HTMLCanvasElement, degrees: number) {
   if (!degrees) return original;
   const swap = degrees % 180 !== 0;
@@ -48,16 +82,32 @@ function crop(original: HTMLCanvasElement, region: Region, padding = 0) {
   context.drawImage(original,region.x*original.width,region.y*original.height,width,height,padding,padding,width,height);
   return image;
 }
+const luminance = (pixels:Uint8ClampedArray,index:number) => pixels[index]*.299+pixels[index+1]*.587+pixels[index+2]*.114;
+
+function balanceLighting(source:HTMLCanvasElement) {
+  const scale=Math.min(1,1800/Math.max(source.width,source.height));
+  const {image,context}=canvas(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)));
+  context.drawImage(resize(source,32),0,0,image.width,image.height);
+  const background=context.getImageData(0,0,image.width,image.height).data;
+  context.drawImage(source,0,0,image.width,image.height);
+  const pixels=context.getImageData(0,0,image.width,image.height);
+  for(let index=0;index<pixels.data.length;index+=4){
+    const value=248*luminance(pixels.data,index)/Math.max(75,luminance(background,index));
+    pixels.data[index]=value;pixels.data[index+1]=value;pixels.data[index+2]=value;
+  }
+  context.putImageData(pixels,0,0);
+  return image;
+}
+
 function threshold(original: HTMLCanvasElement) {
   const {image,context} = canvas(original.width,original.height);
   context.drawImage(original,0,0);
   const pixels = context.getImageData(0,0,image.width,image.height);
-  const luminance = (index: number) => pixels.data[index]*.299 + pixels.data[index+1]*.587 + pixels.data[index+2]*.114;
   let total = 0;
-  for (let index=0; index<pixels.data.length; index+=4) total += luminance(index);
+  for (let index=0; index<pixels.data.length; index+=4) total += luminance(pixels.data,index);
   const cutoff = Math.min(210,Math.max(95,total / (pixels.data.length / 4) * .8));
   for (let index=0; index<pixels.data.length; index+=4) {
-    const value = luminance(index) < cutoff ? 0 : 255;
+    const value = luminance(pixels.data,index) < cutoff ? 0 : 255;
     pixels.data[index] = value; pixels.data[index+1] = value; pixels.data[index+2] = value;
   }
   context.putImageData(pixels,0,0);
@@ -118,8 +168,10 @@ function pageReading(fragments:Positioned[],lines:Positioned[]):PageReading {
   const blocks=recipientBlocks(lines);
   if(blocks.length)return {candidates:blocks,directory:false};
   const ordered=[...lines].filter(line=>line.text.trim()).sort(topLeft);
-  const first=ordered[0];
-  if(ordered.length<3||ordered.length>9||ordered.some(line=>Math.abs(line.region.x-first.region.x)>.04
+  const first=ordered[0], last=ordered.at(-1);
+  if(ordered.length<3||ordered.length>9||!first||!last)return {candidates:[],directory:false};
+  const slope=(last.region.x-first.region.x)/Math.max(.01,last.region.y-first.region.y);
+  if(Math.abs(slope)>.31||ordered.some(line=>Math.abs(line.region.x-first.region.x-slope*(line.region.y-first.region.y))>.04
     ||senderMarker.test(line.text)||toMarker.test(line.text)||documentHeading(line.text)||/^(?:gstin|pan|invoice|statement)\b/i.test(line.text))) {
     return {candidates:[],directory:false};
   }
@@ -167,7 +219,7 @@ export class EnvelopeReader {
     });
     return pageReading(lines.flatMap(line=>line.words.map(position)),lines.map(position));
   }
-  private async readPage(original: HTMLCanvasElement, number: number, positioned:PageReading, retry?: SourcePage): Promise<SourcePage> {
+  private async readPage(original: HTMLCanvasElement, number: number, positioned:PageReading, retry?: SourcePage, photograph=false): Promise<SourcePage> {
     const rotations = retry ? [retry.rotation ?? 0] : [0,90,180,270];
     let image = original, rotation = rotations[0], {candidates,directory} = positioned;
     if (retry?.selection) {
@@ -177,6 +229,10 @@ export class EnvelopeReader {
       candidates=[{raw:cleanCropText(primary.text),region}];
     } else if (!candidates.length || rotation) {
       let best=directory?1:-1;
+      const scoreReading=(reading:PageReading)=>reading.candidates.reduce((sum,item)=>
+        sum+1+(4-missing(parseAddress(item.raw)).length)*2,reading.directory?1:0);
+      const usable=(reading:PageReading)=>reading.candidates.length>0&&(reading.directory
+        ||reading.candidates.every(item=>!missing(parseAddress(item.raw)).length));
       for (const degrees of rotations) {
         const oriented=rotate(original,degrees);
         const first=await this.scanned(oriented,PSM.AUTO);
@@ -184,9 +240,19 @@ export class EnvelopeReader {
           ? await this.scanned(oriented,PSM.SPARSE_TEXT) : first;
         const found=reading.candidates;
         if(positioned.directory&&!reading.directory)continue;
-        const score=found.reduce((sum,item)=>sum+1+(4-missing(parseAddress(item.raw)).length)*2,(first.directory||reading.directory)?1:0);
+        const score=scoreReading({...reading,directory:first.directory||reading.directory});
         if(score>best){best=score; image=oriented; rotation=degrees; candidates=found; directory=first.directory||reading.directory;}
-        if(found.length&&(reading.directory||found.every(item=>!missing(parseAddress(item.raw)).length)))break;
+        if(usable(reading))break;
+      }
+      if(photograph&&!usable({candidates,directory})) {
+        const enhanced=balanceLighting(original);
+        const angles=!retry&&!candidates.length?[rotation,(rotation+180)%360]:[rotation];
+        for(const degrees of angles){
+          const reading=await this.scanned(rotate(enhanced,degrees),PSM.AUTO);
+          const score=scoreReading(reading);
+          if(score>best){best=score;rotation=degrees;image=rotate(original,degrees);candidates=reading.candidates;directory=reading.directory;}
+          if(usable(reading))break;
+        }
       }
     }
     const recipients: Recipient[] = [];
@@ -203,20 +269,15 @@ export class EnvelopeReader {
     return {number,rotation,selection:retry?.selection,preview:await preview(image),recipients,excluded:false,
       issue:!recipients.length ? directory
         ? 'The directory headings were found, but the rows could not be separated safely. Enter the recipients manually.'
+        : photograph?'We couldn’t read this photo. Use the image to enter the address, or remove the file and take another photo.'
         : 'No clear address block or directory table. Enter the address manually.' : undefined};
   }
   async read(file: File, acceptPage: (page: SourcePage,total: number)=>void, retry?: SourcePage) {
     const kind = await fileKind(file);
-    if (kind === 'image') {
+    if (kind!=='pdf') {
       this.signal.throwIfAborted();
-      const bitmap = await createImageBitmap(file,{imageOrientation:'from-image'});
-      try {
-        if (bitmap.width*bitmap.height > 60_000_000) throw new Error('This image exceeds 60 megapixels.');
-        const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
-        const {image,context}=canvas(Math.max(1,Math.round(bitmap.width*scale)),Math.max(1,Math.round(bitmap.height*scale)));
-        context.drawImage(bitmap,0,0,image.width,image.height);
-        acceptPage(await this.readPage(image,1,{candidates:[],directory:false},retry),1);
-      } finally { bitmap.close(); }
+      const image=await decodePhoto(file,kind==='heif');
+      acceptPage(await this.readPage(image,1,{candidates:[],directory:false},retry,true),1);
       return;
     }
     const pdf=await openPdf(new Uint8Array(await file.arrayBuffer()));

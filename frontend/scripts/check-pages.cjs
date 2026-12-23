@@ -15,7 +15,7 @@ const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,
 if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
 const envelopeIssuer={...draft.snapshot.issuer,name:'Example Chambers',businessName:'Example Chambers',officeAddress:'8 Synthetic Lane, Meerut, UP - 250002',mobile:'0121 2345678'};
 const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',
- issuer:process.argv.includes('--envelope-labels')?envelopeIssuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
+ issuer:(process.argv.includes('--envelope-labels')||process.argv.includes('--envelope-camera'))?envelopeIssuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
 const petitionDetail=process.argv.includes('--petition-detail');
 let detailMode='empty';
 const detailFixture=()=>cases.caseSchema.parse({...petition,...(detailMode==='empty'?{hearings:[],notes:'',arbitrationNotes:''}:{clientName:'Example Manufacturing and Publishing Private Limited',oppositeParty:'Example Distribution and Educational Supplies Private Limited',notes:'Saved client note. '.repeat(100),arbitrationNotes:'Saved arbitration note. '.repeat(80),hearings:[...petition.hearings,{...petition.hearings[0],id:'second-hearing',date:'2027-01-04',note:'Saved second order. '.repeat(80)}],totalOverride:'1300.00',total:'1300.00'})});
@@ -30,7 +30,9 @@ let gatedRequest;
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
-const context=await browser.newContext();
+const context=await browser.newContext(process.argv.includes('--envelope-camera')?{
+ viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2,
+}:{});
 await context.addInitScript(({client})=>{
   const username='synthetic-user',prefix='CognitoIdentityServiceProvider.'+client+'.',now=Math.floor(Date.now()/1000);
   const token=kind=>btoa(JSON.stringify({alg:'none'}))+'.'+btoa(JSON.stringify({sub:username,aud:client,token_use:kind,iat:now,exp:now+3600}))+'.synthetic';
@@ -508,7 +510,7 @@ if (process.argv.includes('--address-directory')) {
   const picker=review.getByLabel('Recipient',{exact:true});
   await picker.getByRole('option',{name:'Demo Shop · review'}).waitFor({state:'attached',timeout:120000});
   await picker.getByRole('option',{name:'Edited Office · approved'}).waitFor({state:'attached'});
-  await page.getByRole('region',{name:'Upload files'}).getByText('Reading your files…',{exact:true}).waitFor({state:'hidden'});
+  await page.getByRole('region',{name:'Add recipients'}).getByText('Reading your files…',{exact:true}).waitFor({state:'hidden'});
   await page.reload({waitUntil:'domcontentloaded'});
   await picker.getByRole('option',{name:'Example Trade Distribution · review'}).waitFor({state:'attached',timeout:30000});
   await picker.getByRole('option',{name:'Edited Office · approved'}).waitFor({state:'attached'});
@@ -588,6 +590,112 @@ if (process.argv.includes('--address-directory')) {
  return;
 }
 
+
+if (process.argv.includes('--envelope-camera')) {
+ await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ const cameraPanel=page.getByRole('region',{name:'Add recipients'});
+ const review=page.getByRole('region',{name:'Recipient review'});
+ const sender=page.getByRole('region',{name:'Envelope PDF'});
+ const preview=page.getByRole('dialog',{name:'Envelope labels preview'});
+ const manual=cameraPanel.getByRole('button',{name:'Add manually',exact:true});
+ const takePhoto=cameraPanel.getByRole('button',{name:'Take photo',exact:true});
+ const previewButton=sender.getByRole('button',{name:'Preview PDF',exact:true});
+ const field=label=>review.getByRole('textbox',{name:new RegExp('^'+label)});
+ const approve=review.getByRole('button',{name:'Approve',exact:true});
+ for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await assertFits('Envelope recipient intake '+width+'x'+height);
+  const buttonsFit=await cameraPanel.locator('.envelope-entry-actions').evaluate(group=>[...group.querySelectorAll('button')].every(button=>{
+   const box=button.getBoundingClientRect();return box.width===0||(box.left>=0&&box.right<=innerWidth&&box.height>=44);
+  }));
+  if(!buttonsFit)throw Error('Envelope camera or entry controls do not fit at '+width+'x'+height);
+ }
+ await page.setViewportSize({width:390,height:844});
+ await screenshot('envelope-camera-entry-390');
+ await manual.tap();
+ await field('Name').waitFor();
+ if(!await field('Name').evaluate(input=>input===document.activeElement))throw Error('Manual entry did not focus the name field');
+ await field('Name').fill('Manual Camera Workflow');
+ await field('Street, locality and landmark').fill('14 Synthetic Avenue');
+ await field('City or post office').fill('Sample Town');
+ await field('State or UT').fill('Uttar Pradesh');
+ await field('PIN').fill('250008');
+ await approve.tap();
+ await review.getByText('1 label ready · 0 to review',{exact:true}).waitFor();
+ if(await cameraPanel.getByRole('list',{name:'Uploaded files'}).count())throw Error('Manual entry should require no file');
+ await previewButton.tap();
+ await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
+ await preview.getByRole('button',{name:'Close dialog'}).tap();
+ await page.reload({waitUntil:'domcontentloaded'});
+ await review.getByText('1 label ready · 0 to review',{exact:true}).waitFor();
+
+ const jpeg=await page.evaluate(()=>{
+  const letter=document.createElement('canvas');letter.width=1200;letter.height=1000;
+  const ctx=letter.getContext('2d');
+  const shade=ctx.createLinearGradient(0,0,letter.width,letter.height);
+  shade.addColorStop(0,'#848277');shade.addColorStop(.42,'#c9c6b7');shade.addColorStop(1,'#fff9e8');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,letter.width,letter.height);
+  ctx.translate(155,225);ctx.rotate(4*Math.PI/180);
+  ctx.font='bold 45px Arial';ctx.fillStyle='#211f1a';
+  ['Camera Sample Store','24 Synthetic Road','Sample Town - 250005','Uttar Pradesh','Ph. 0123 4567890']
+   .forEach((row,i)=>ctx.fillText(row,0,i*63));
+  const raw=document.createElement('canvas');raw.width=letter.height;raw.height=letter.width;
+  const rotated=raw.getContext('2d');
+  rotated.translate(raw.width/2,raw.height/2);rotated.rotate(-Math.PI/2);
+  rotated.drawImage(letter,-letter.width/2,-letter.height/2);
+  return raw.toDataURL('image/jpeg',.9).split(',')[1];
+ });
+ const raster=Buffer.from(jpeg,'base64');
+ // EXIF orientation 6 restores the phone's rotated stored JPEG to its intended view.
+ const orientation=Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000','hex');
+ const cameraBytes=Buffer.concat([raster.subarray(0,2),orientation,raster.subarray(2)]);
+ await page.evaluate(()=>{
+  const decode=window.createImageBitmap.bind(window);
+  window.createImageBitmap=(source,...options)=>source instanceof File&&source.name==='synthetic-camera-exif.jpg'
+   ? Promise.reject(new Error('Synthetic bitmap decoding fallback')) : decode(source,...options);
+ });
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),takePhoto.tap()]);
+ if(await chooser.element().getAttribute('capture')!=='environment'||chooser.isMultiple())throw Error('The camera button did not open rear-facing single-photo capture');
+ await chooser.setFiles({name:'synthetic-camera-exif.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
+ const recipient=review.getByLabel('Recipient',{exact:true});
+ const cameraOption=recipient.getByRole('option',{name:/Camera Sample Store · review/i});
+ await cameraOption.waitFor({state:'attached',timeout:120000});
+ await recipient.selectOption({label:await cameraOption.textContent()});
+ for(const [label,value] of [['Street, locality and landmark','24 Synthetic Road'],['City or post office','Sample Town'],
+  ['PIN','250005'],['State or UT','Uttar Pradesh'],['Phone numbers','0123 4567890']]){
+  if(await field(label).inputValue()!==value)throw Error('Camera extraction mismatch for '+label);
+ }
+ await approve.tap();
+ await review.getByText('2 labels ready · 0 to review',{exact:true}).waitFor();
+ await previewButton.tap();
+ await waitForPdf('.envelope-preview');
+ await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
+ await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
+ for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await assertFits('Envelope camera and PDF preview '+width+'x'+height);
+  const size=await preview.evaluate(dialog=>({
+   overflow:dialog.scrollWidth>dialog.clientWidth+1,
+   small:[...dialog.querySelectorAll('select,button')].some(control=>control.getBoundingClientRect().height<24)
+  }));
+  if(size.overflow||size.small)throw Error('Camera preview controls do not fit at '+width+'x'+height);
+ }
+ const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).tap()]);
+ await download.saveAs(path.join(output,'envelope-camera-audit.pdf'));
+ await preview.getByRole('button',{name:'Close dialog'}).tap();
+ await cameraPanel.locator('input[type=file][multiple]').setInputFiles({name:'duplicate-camera.jpg',mimeType:'image/jpeg',buffer:cameraBytes});
+ await cameraPanel.getByText('Duplicate file',{exact:true}).waitFor();
+ await cameraPanel.getByRole('button',{name:'Clear files',exact:true}).tap();
+ await page.getByRole('dialog',{name:'Clear uploaded files?'}).getByRole('button',{name:'Clear files',exact:true}).tap();
+ await cameraPanel.getByRole('list',{name:'Uploaded files'}).waitFor({state:'hidden'});
+ await review.getByText('1 label ready · 0 to review',{exact:true}).waitFor();
+ await previewButton.tap();
+ await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
+ if(await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).count())throw Error('Removed photo was still present in the PDF');
+ if(errors.length)throw Error(errors.join(' | '));
+ console.log('Touch capture input, rotated JPEG EXIF and decoder fallback, standalone manual entry, persistence, mixed PDF and five viewport sizes passed.');
+ return;
+}
 if (process.argv.includes('--envelope-labels')) {
  if(process.argv.includes('--envelope-audit')){
   for(const width of [1280,320]){
@@ -702,8 +810,8 @@ if (process.argv.includes('--envelope-labels')) {
 
  if(process.argv.includes('--envelope-audit')){
   const review=page.getByRole('region',{name:'Recipient review'});
-  const upload=page.getByRole('region',{name:'Upload files'});
-  const input=upload.locator('input[type=file]');
+  const upload=page.getByRole('region',{name:'Add recipients'});
+  const input=upload.locator('input[type=file][multiple]');
   await upload.getByRole('button',{name:'Clear files',exact:true}).click();
   await page.getByRole('dialog',{name:'Clear uploaded files?'}).getByRole('button',{name:'Clear files',exact:true}).click();
   await review.waitFor({state:'hidden'});

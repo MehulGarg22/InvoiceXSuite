@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {Eye,Plus,Upload} from 'lucide-react';
+import {Camera,Eye,Plus,Upload} from 'lucide-react';
 import {useWorkspace} from '../invoices/Workspace';
 import {Dialog} from '../invoices/Controls';
 import {useDefaultProfile} from '../invoices/defaultProfile';
-import {missing,newBatch,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
+import {isUploadedSource,missing,newBatch,newRecipient,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
 import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
@@ -20,7 +20,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const store=useEnvelopeDrafts(owner);
   const {profile,loading:loadingProfile,failure:profileFailure}=useDefaultProfile(owner);
   const profileSender=useMemo(()=>senderFromProfile(profile),[profile]);
-  const {drafts,batch,storageError,inflight,job,commit,patch,removeFiles,changePage,addFiles}=store;
+  const {drafts,batch,storageError,inflight,job,commit,patch,removeFiles,changePage,addFiles,addTypedRecipient}=store;
   const defaultSender=drafts?.defaultSender??profileSender;
   const [selectedId,setSelectedId]=useState('');
   const [uploadNotice,setUploadNotice]=useState('');
@@ -30,6 +30,8 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const [deleteOpen,setDeleteOpen]=useState(false);
   const [fileRemoval,setFileRemoval]=useState<Source|'all'>();
   const upload=useRef<HTMLInputElement>(null);
+  const camera=useRef<HTMLInputElement>(null);
+  const nameInput=useRef<HTMLInputElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
   const previewButton=useRef<HTMLButtonElement>(null);
   const sources=batch?.sources;
@@ -47,8 +49,8 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const blocked=processing||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
   const problemSources=batch?.sources.filter(source=>!source.excluded&&result?.issues.some(issue=>issue.id===source.id)
     &&!source.pages.some(page=>page.proposed))??[];
-  const uploadedFiles=batch?.sources.filter(source=>!source.excluded)??[];
-  const hasSources=uploadedFiles.length>0;
+  const uploadedFiles=batch?.sources.filter(source=>isUploadedSource(source)&&!source.excluded)??[];
+  const hasFiles=uploadedFiles.length>0;
   const removingCopies=!!fileRemoval&&fileRemoval!=='all'&&uploadedFiles.some(source=>source.duplicateOf===fileRemoval.id);
   const isDownloaded=!!batch&&downloadedId===batch.id;
   const senderChoice=batch?.senderChoice??(batch&&hasSender(batch.sender)?'custom':'default');
@@ -65,7 +67,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
 
   function pick(files:File[]) {
     if(!files.length)return;
-    setUploadNotice(batch&&files.length+batch.sources.filter(source=>!source.excluded).length>60?'This draft can hold up to 60 files. Extra files were left out.':'');
+    setUploadNotice(batch&&files.length+uploadedFiles.length>60?'This draft can hold up to 60 files. Extra files were left out.':'');
     setPdfStatus('');
     addFiles(files);
   }
@@ -89,13 +91,23 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
       });
     }
   }
-  function addManualRecipient() {
+  function openRecipientEntry(id:string) {
+    setSelectedId(id);
+    setPdfStatus('');
+    requestAnimationFrame(()=>{
+      nameInput.current?.focus({preventScroll:true});
+      nameInput.current?.scrollIntoView({block:'nearest'});
+    });
+  }
+  function enterAddress() {
+    const id=addTypedRecipient();
+    if(id)openRecipientEntry(id);
+  }
+  function addFromSourcePage() {
     if(!manualPage||processing)return;
     const entry=newRecipient();
     changePage(manualPage.source.id,manualPage.page.number,page=>({...page,recipients:[...page.recipients,entry]}));
-    setSelectedId(entry.id);
-    setPdfStatus('');
-    requestAnimationFrame(()=>heading.current?.focus());
+    openRecipientEntry(entry.id);
   }
   function setSender(sender:Address) {
     patch({sender,senderChoice:'custom',senderConfirmed:false});setPdfStatus('');
@@ -138,16 +150,21 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
     {storageError&&<p role="alert">{storageError}</p>}
     {!drafts&&!storageError&&<p role="status">Opening your draft…</p>}
     {drafts&&batch&&result&&<>
-      <section className="panel envelope-panel stack" aria-label="Upload files"
+      <section className="panel envelope-panel stack" aria-labelledby="envelope-intake-title"
         onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();pick(Array.from(event.dataTransfer.files));}}>
         <div className="envelope-row">
-          <div><h2>Upload files</h2><p className="muted">PDF, JPG, PNG or WebP · up to 16 MiB per file</p></div>
-          <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={onUpload}/>
-          <button type="button" className="primary" onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
+          <div><h2 id="envelope-intake-title">Add recipients</h2><p className="muted">PDF or photos · up to 16 MiB per file</p></div>
+          <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" onChange={onUpload}/>
+          <input hidden ref={camera} type="file" accept="image/*" capture="environment" onChange={onUpload}/>
+          <div className="envelope-entry-actions">
+            <button type="button" className="envelope-camera primary" onClick={()=>camera.current?.click()}><Camera size={17}/>Take photo</button>
+            <button type="button" className="envelope-upload" onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
+            <button type="button" onClick={enterAddress}><Plus size={17}/>Add manually</button>
+          </div>
         </div>
         {uploadNotice&&<p role="status">{uploadNotice}</p>}
         {processing&&<div className="envelope-processing" role="status"><progress aria-label="Document processing"/><span>Reading your files…</span></div>}
-        {hasSources&&<ul className="envelope-sources" aria-label="Uploaded files">
+        {hasFiles&&<ul className="envelope-sources" aria-label="Uploaded files">
           {uploadedFiles.map(source=>{
             const problem=problemSources.includes(source)&&!processing;
             return <li key={source.id}>
@@ -171,21 +188,21 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
           {(recipients.length>1||!pending.length)&&<label>Recipient<select aria-label="Recipient" value={selected?.entry.id??''}
             onChange={event=>setSelectedId(event.target.value)}>
             <option value="">Choose a recipient</option>
-            {recipients.map(({entry,duplicate})=><option key={entry.id} value={entry.id}>
-              {entry.address.name||'Unreadable address'} · {entry.excluded?'removed':duplicate?'duplicate':pendingIds.has(entry.id)?'review':'approved'}
+            {recipients.map(({entry,duplicate,source})=><option key={entry.id} value={entry.id}>
+              {entry.address.name||(source.kind==='manual'?'New recipient':'Unreadable address')} · {entry.excluded?'removed':duplicate?'duplicate':pendingIds.has(entry.id)?'review':'approved'}
             </option>)}
           </select></label>}
         </div>
-        {selected&&<RecipientForm key={selected.entry.id} item={selected}
+        {selected&&<RecipientForm key={selected.entry.id} item={selected} nameInput={nameInput}
           similar={recipients.find(item=>selected.similar.includes(item.entry.id))?.entry}
           update={address=>editRecipient(entry=>({...entry,address,approved:false,checked:false,phoneReviewed:false,keepBoth:false}))}
           approve={()=>editRecipient(entry=>({...entry,approved:true,excluded:false,checked:true,phoneReviewed:true}),true)}
           remove={()=>editRecipient(entry=>({...entry,excluded:true,approved:false}),true)}/>}
-        {canAddManually&&<div className="actions"><button type="button" disabled={processing} onClick={addManualRecipient}>
+        {canAddManually&&<div className="actions"><button type="button" disabled={processing} onClick={addFromSourcePage}>
           <Plus size={17}/>Add another recipient from this page
         </button></div>}
       </section>}
-      {hasSources&&<section className="panel envelope-panel stack" aria-label="Envelope PDF">
+      {(hasFiles||recipients.length>0)&&<section className="panel envelope-panel stack" aria-label="Envelope PDF">
         <h2>Envelope PDF</h2>
         <label>Sender<select aria-label="Sender" value={senderChoice} onChange={event=>changeSender(event.target.value)}>
           <option value="default" disabled={!defaultSender&&senderChoice!=='default'}>
@@ -234,7 +251,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
       }}/>}
     {fileRemoval&&<Dialog title={fileRemoval==='all'?'Clear uploaded files?':'Remove uploaded file?'} close={()=>setFileRemoval(undefined)}>
       {fileRemoval!=='all'&&<p><strong>{fileRemoval.file.name}</strong></p>}
-      <p>{fileRemoval==='all'?'This removes all uploaded files and their recipients from this draft.'
+      <p>{fileRemoval==='all'?'This clears the uploaded files and their recipients. Manually entered recipients stay in the draft.'
         :removingCopies?'This removes the file, its duplicate copies and its recipients from this draft.'
         :'This removes the file and its recipients from this draft.'}</p>
       <div className="actions">
