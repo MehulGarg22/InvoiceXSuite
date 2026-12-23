@@ -3,7 +3,7 @@ import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
+import { Menu, MenuButton, MenuHeading, MenuItem, MenuItems, MenuSection } from '@headlessui/react';
 import { Check, ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Move, Paintbrush, PencilLine, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
@@ -57,8 +57,6 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
   const [layoutMode,setLayoutMode] = useState(false);
-  const [showBillActions, setShowBillActions] = useState(false);
-  const billActionsToggle = useRef<HTMLButtonElement>(null);
   const editorArea = useRef<HTMLDivElement>(null);
   const actionDock = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -184,36 +182,82 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       if (!busy && !dialog && !inspector && !assetKind) save();
     }
   }}>
-    <div className="heading editor-heading" onKeyDown={event => {
-      if (event.key === 'Escape' && showBillActions && billActionsToggle.current?.getClientRects().length) {
-        setShowBillActions(false);
-        billActionsToggle.current.focus();
-      }
-    }}>
-      <div>
-        <div className="title-row"><h1 aria-label={state.draft.name || 'Untitled document'}><InlineText label="Document name" value={state.draft.name} maxLength={150} disabled={busy}
-          placeholder="Untitled document" change={name => draft.change(current => ({...current,name}))} /></h1><span className="document-status-pair"><Status value={snapshot.metadata.status} /><span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></span></div>
+    <header className="bill-editor-toolbar" role="group" aria-label="Bill toolbar">
+      <div className="bill-editor-identity">
+        <h1 aria-label={state.draft.name || 'Untitled document'}>
+          <InlineText label="Document name" value={state.draft.name} maxLength={150} disabled={busy}
+            placeholder="Untitled document" change={name=>draft.change(current=>({...current,name}))} />
+        </h1>
+        <div className="bill-editor-state">
+          <span className="document-status-pair">
+            <Status value={snapshot.metadata.status} />
+            <span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online."
+              data-state={draft.dirty || draft.conflict || draft.offline ? 'pending' : 'saved'} role="status">{status}</span>
+          </span>
+          <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
+        </div>
       </div>
-      <button ref={billActionsToggle} type="button" className="bill-actions-toggle"
-        aria-expanded={showBillActions} aria-controls="bill-document-actions" onClick={() => setShowBillActions(open => !open)}>
-        Bill actions <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      <div className="actions" id="bill-document-actions" data-expanded={showBillActions}>
-        <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
-        <button className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
-        <button data-guide="import" disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>
-        <button disabled={busy} onClick={() => { setFailure(''); setDialog('status'); }}><SlidersHorizontal size={17} />Status</button>
-        <button data-guide="history" disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
-        <button disabled={busy} title="Duplicate saved document" onClick={() => void run(async () => {
-          const copy = await invoices.duplicate(invoiceId);
-          copyLocalLayout(copy.id,state.record.snapshot);
-          navigate('/invoices/' + copy.id);
-        })}><Copy size={17} />Duplicate</button>
-        <button disabled={busy || draft.saving} className="danger" title="Move bill to Trash" onClick={() => setDialog('delete')}>
-          <Trash2 size={17} />Move to Trash
-        </button>
+      <div className="bill-editor-controls">
+        <div className="bill-editor-modes" role="group" aria-label="Document view">
+          <button type="button" id="workspace-pane-tab-editor" aria-pressed={!showPdf&&!layoutMode} onClick={()=>{setShowPdf(false);setLayoutMode(false);}}>
+            <PencilLine size={16} aria-hidden="true" />Edit Bill
+          </button>
+          <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf}
+            onClick={()=>{setShowPdf(true);setLayoutMode(false);}}>
+            <Eye size={16} aria-hidden="true" />Preview PDF
+          </button>
+          {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
+            onClick={()=>setLayoutMode(value=>!value)}>
+            {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
+            {layoutMode?'Done':'Edit Layout'}
+          </button>}
+        </div>
+        <div className="bill-editor-undo" role="group" aria-label="Edit history">
+          <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}>
+            <Undo2 size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}>
+            <Redo2 size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <Menu as="div" className="bill-options">
+          <MenuButton id="bill-more-options" type="button">More options <ChevronDown size={16} aria-hidden="true" /></MenuButton>
+          <MenuItems modal={false} anchor="bottom end" className="bill-options-menu">
+            <MenuSection>
+              <MenuHeading>Customize &amp; check</MenuHeading>
+              {tools.map(({value,label,Icon})=><MenuItem key={value} disabled={busy}>
+                <button type="button" aria-haspopup="dialog" onClick={()=>setInspector(value)}><Icon size={16} aria-hidden="true" />{label}</button>
+              </MenuItem>)}
+              {layoutMode&&<MenuItem disabled={busy}>
+                <button type="button" onClick={()=>setSnapshot(resetTemplateLayout(snapshot))}>
+                  <RotateCcw size={16} aria-hidden="true" />Reset layout
+                </button>
+              </MenuItem>}
+            </MenuSection>
+            <MenuSection>
+              <MenuHeading>Document actions</MenuHeading>
+              <MenuItem disabled={busy}><button type="button" aria-haspopup="dialog" onClick={()=>setDialog('import')}>
+                <FileInput size={16} aria-hidden="true" />Import
+              </button></MenuItem>
+              <MenuItem disabled={busy}><button type="button" aria-haspopup="dialog" onClick={()=>{setFailure('');setDialog('status');}}>
+                <SlidersHorizontal size={16} aria-hidden="true" />Status
+              </button></MenuItem>
+              <MenuItem disabled={busy}><button type="button" aria-haspopup="dialog" onClick={()=>setDialog('history')}>
+                <History size={16} aria-hidden="true" />History
+              </button></MenuItem>
+              <MenuItem disabled={busy}><button type="button" title="Duplicate saved document" onClick={()=>void run(async ()=>{
+                const copy=await invoices.duplicate(invoiceId);
+                copyLocalLayout(copy.id,state.record.snapshot);
+                navigate('/invoices/'+copy.id);
+              })}><Copy size={16} aria-hidden="true" />Duplicate</button></MenuItem>
+              <MenuItem disabled={busy || draft.saving}><button type="button" className="danger" aria-haspopup="dialog" onClick={()=>setDialog('delete')}>
+                <Trash2 size={16} aria-hidden="true" />Move to Trash
+              </button></MenuItem>
+            </MenuSection>
+          </MenuItems>
+        </Menu>
       </div>
-    </div>
+    </header>
     {!dialog && !inspector && !assetKind && (failure || draft.failure || notice || draft.notice) && (
       <div className="toast-stack">
         {(failure || draft.failure) && (
@@ -237,33 +281,6 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <span>This document changed elsewhere. Your edits are still available.</span>
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
-    <div className="bill-editor-toolbar" role="group" aria-label="Editor tools">
-      <div className="bill-editor-modes" role="group" aria-label="Document view">
-        <button type="button" id="workspace-pane-tab-editor" aria-pressed={!showPdf} onClick={() => setShowPdf(false)}>
-          <PencilLine size={16} />Edit Bill</button>
-        <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf} onClick={() => { setShowPdf(true); setLayoutMode(false); }}>
-          <Eye size={16} />Preview PDF</button>
-        <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
-        {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
-          onClick={()=>setLayoutMode(value=>!value)}>
-          {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
-          {layoutMode?'Done':'Edit Layout'}
-        </button>}
-      </div>
-      <Menu as="div" className="bill-options">
-        <MenuButton id="bill-more-options" type="button">More options <ChevronDown size={16} aria-hidden="true" /></MenuButton>
-        <MenuItems modal={false} anchor="bottom end" className="bill-options-menu">
-          {tools.map(({value,label,Icon})=><MenuItem key={value} disabled={busy}>
-            <button type="button" aria-haspopup="dialog" onClick={()=>setInspector(value)}><Icon size={16} aria-hidden="true" />{label}</button>
-          </MenuItem>)}
-          {layoutMode&&!showPdf&&<MenuItem disabled={busy}>
-            <button type="button" onClick={()=>setSnapshot(resetTemplateLayout(snapshot))}>
-              <RotateCcw size={16} aria-hidden="true" />Reset layout
-            </button>
-          </MenuItem>}
-        </MenuItems>
-      </Menu>
-    </div>
     <div ref={editorArea} className="bill-editor-workspace">
       {!showPdf&&<BillDetails value={snapshot} change={setSnapshot} busy={busy} />}
       <div className="bill-sheet-scroll" hidden={showPdf}>
@@ -271,7 +288,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <fieldset disabled={busy} className="bill-sheet-fields">
           <BillLayoutEditor enabled={layoutMode&&!showPdf} snapshot={snapshot} change={setSnapshot}>
             <DocumentCanvas owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot}
-              images={branding.images} editBranding={setAssetKind} layoutMode={layoutMode&&!showPdf} />
+              images={branding.images} editBranding={setAssetKind} layoutMode={layoutMode&&!showPdf}
+              onClientNotice={(message,kind)=>{ if(kind==='error') setFailure(message); else setNotice(message); }} />
           </BillLayoutEditor>
         </fieldset>
       </div>

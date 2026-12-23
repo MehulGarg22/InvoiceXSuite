@@ -9,6 +9,13 @@ import { Fields } from './Fields';
 jest.mock('./Workspace', () => ({ templateNames: {} }));
 
 beforeAll(() => {
+  if (typeof ResizeObserver === 'undefined') {
+    global.ResizeObserver = class {
+      observe = jest.fn();
+      unobserve = jest.fn();
+      disconnect = jest.fn();
+    };
+  }
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open',''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 });
@@ -67,12 +74,14 @@ test('adds a column at the table and keeps values when renamed or hidden',() => 
 test.each(['Example Contact',''])('clears the contact name while keeping company details (%s)',clientName => {
   render(<Page initial={snapshotSchema.parse({recipient:{clientName,name:'Legacy Contact',
     organization:'Example Company',email:'office@example.test',addressLines:['12 Example Road']}})} />);
-  fireEvent.click(screen.getByRole('button',{name:'Clear contact name'}));
+  fireEvent.click(screen.getByRole('button',{name:'Edit client'}));
+  fireEvent.click(screen.getByRole('menuitem',{name:'Clear contact name'}));
   expect(screen.queryByLabelText('Contact person (optional)')).toBeNull();
   expect((screen.getByLabelText('Client or company name') as HTMLTextAreaElement).value).toBe('Example Company');
   expect(snapshot().recipient).toMatchObject({clientName:'',name:'',organization:'Example Company',
     email:'office@example.test',addressLines:['12 Example Road']});
-  fireEvent.click(screen.getByRole('button',{name:'Add contact person'}));
+  fireEvent.click(screen.getByRole('button',{name:'Edit client'}));
+  fireEvent.click(screen.getByRole('menuitem',{name:'Add contact person'}));
   fireEvent.change(screen.getByLabelText('Contact person (optional)'),{target:{value:'New Contact'}});
   expect(snapshot().recipient).toMatchObject({clientName:'New Contact',name:'New Contact'});
 });
@@ -153,7 +162,9 @@ test('shows the saved company once, skips removed fields and preserves old recor
   expect(screen.queryByLabelText('Contact person (optional)')).toBeNull();
   for(const label of ['Issuer tax ID','Client tax ID','Reference code','Currency code','Notes','Terms','Amount in words'])
     expect(screen.queryByLabelText(label)).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Choose saved client'}));
+  fireEvent.click(screen.getByRole('button',{name:'Edit client'}));
+  expect(screen.queryByRole('menuitem',{name:'Save client'})).toBeNull();
+  fireEvent.click(screen.getByRole('menuitem',{name:'Switch saved client'}));
   expect(screen.getByRole('dialog',{name:'Choose saved client'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:company}));
   expect(screen.queryByRole('dialog',{name:'Choose saved client'})).toBeNull();

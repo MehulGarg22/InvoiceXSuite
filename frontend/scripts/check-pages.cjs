@@ -87,7 +87,7 @@ const errors=[];page.on('pageerror',error=>errors.push(error.message));
 const output=path.join(root,'../.invoice-ledger-artifacts/ui');fs.mkdirSync(output,{recursive:true});
 async function assertFits(name){
  const result=await page.evaluate(()=>{
-  const width=innerWidth,items=[...document.querySelectorAll('.app-bar .app-tools > button,.editor-heading .actions > button,.floating-editor-actions button,.floating-register-actions button,dialog[open],.ant-modal-content')];
+  const width=innerWidth,items=[...document.querySelectorAll('.app-bar .app-tools > button,.bill-editor-toolbar button,.bill-details-toggle,.floating-editor-actions button,.floating-register-actions button,dialog[open],.ant-modal-content')];
   const clipped=items.filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden').filter(el=>{const r=el.getBoundingClientRect();return r.right>width+1||r.left< -1;}).map(el=>el.getAttribute('aria-label')||el.textContent.trim().slice(0,70));
   return {width,scroll:document.documentElement.scrollWidth,clipped};
  });
@@ -253,12 +253,14 @@ if(process.argv.includes('--editor-layout')){
   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
   const form=page.locator('.bill-sheet-scroll');
   await form.waitFor();
-  const details=page.locator('.bill-details-bar'),detailsToggle=details.getByRole('button',{name:'Bill details',exact:true});
+  const details=page.locator('.bill-details-bar'),detailsToggle=details.locator('.bill-details-toggle');
+  const compact=await detailsToggle.getAttribute('aria-expanded')==='false';
   const field=name=>(name==='Document number'?details:form).getByRole('textbox',{name,exact:true});
   const dates=['Issue date','Due date'].map(name=>details.getByLabel(name,{exact:true}));
   const longName=invoice.snapshot.recipient.organization;
   if(await field('Client or company name').inputValue()!==longName||await field('Contact person (optional)').count())throw Error('Client name was repeated');
-  await form.getByRole('button',{name:'Choose saved client',exact:true}).click();
+  await form.getByRole('button',{name:'Edit client',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Switch saved client',exact:true}).click();
   const chooser=page.getByRole('dialog',{name:'Choose saved client',exact:true});
   const option=chooser.getByRole('button',{name:longName,exact:true});
   if(!await option.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1))throw Error('Client name did not wrap at '+viewport.width);
@@ -286,17 +288,17 @@ if(process.argv.includes('--editor-layout')){
    ['Cover note','Reviewed cover note'],['Particular','Reviewed bill entry'],['Amount override','1200.10'],
    ['Total override','1250.20'],['Notes','Reviewed notes'],['Terms','Reviewed terms'],['Bank details','Reviewed bank account'],
   ]){
-   if(name==='Document number'&&await detailsToggle.isVisible())await detailsToggle.click();
+   if(name==='Document number'&&compact)await detailsToggle.click();
    await field(name).fill(value);
-   if(name==='Document number'&&await detailsToggle.isVisible())await detailsToggle.click();
+   if(name==='Document number'&&compact)await detailsToggle.click();
   }
   const title=page.getByRole('textbox',{name:'Document name',exact:true});
   await title.fill('Reviewed synthetic bill');
-  if(await detailsToggle.isVisible())await detailsToggle.click();
+  if(compact)await detailsToggle.click();
   await dates[0].fill('2026-12-24');
   await dates[1].fill('2026-12-31');
   for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=112&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
-  if(await detailsToggle.isVisible())await detailsToggle.click();
+  if(compact)await detailsToggle.click();
   await form.getByRole('button',{name:'Add row',exact:true}).click();
   await field('Particular').nth(1).fill('Second row');
   await form.getByRole('button',{name:'Move row 2 up',exact:true}).click();
@@ -387,18 +389,33 @@ if(process.argv.includes('--bill-layout-controls')){
   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
   const paper=page.locator('.bill-sheet'), sheet=page.locator('.bill-sheet-scroll'), details=page.locator('.bill-details-bar');
   await paper.waitFor();
-  const toggle=details.getByRole('button',{name:'Bill details',exact:true});
+  const toggle=details.locator('.bill-details-toggle');
+  const compact=viewport.width<=600||viewport.height<=570;
+  if((await toggle.getAttribute('aria-expanded')==='true')===compact)throw Error(windowName+' Bill details opened in the wrong state');
+  const toolbar=page.getByRole('group',{name:'Bill toolbar'});
+  for(const name of ['Edit Bill','Preview PDF','Edit Layout','Undo','Redo','More options'])
+   if(!await toolbar.getByRole('button',{name,exact:true}).isVisible())throw Error(windowName+' missing toolbar button '+name);
   const pin=await rect(details);
   await sheet.evaluate(el=>{el.scrollTop=400;});
   if(Math.abs((await rect(details)).top-pin.top)>1||await sheet.locator('.bill-details-bar').count())
    throw Error(windowName+' Bill details scrolls with the bill');
-  if(await toggle.isVisible())await toggle.click();
+  if(compact)await toggle.click();
+  if(!compact||viewport.width>760){
+   const bar=await rect(details);
+   const items=await details.locator('.bill-tracking-fields').evaluate(el=>[...el.children].map(child=>child.getBoundingClientRect().toJSON()));
+   if(bar.height>52||!items.every(item=>Math.abs((item.top+item.bottom)/2-(items[0].top+items[0].bottom)/2)<3))
+    throw Error(windowName+' Bill details is not one compact row '+JSON.stringify({bar,items}));
+  }
   await details.getByRole('textbox',{name:'Document number',exact:true}).fill('LAYOUT-42');
-  if(await toggle.isVisible())await toggle.click();
+  await toggle.click();
+  if(await details.getByRole('textbox',{name:'Document number',exact:true}).isVisible())throw Error(windowName+' details did not collapse');
+  if(!compact)await toggle.click();
   await button('More options').click();
-  for(const name of ['Style & Template','Page options','Logo & Stamp','Check Bill']){
+  await page.getByRole('group',{name:'Customize & check'}).waitFor();
+  await page.getByRole('group',{name:'Document actions'}).waitFor();
+  for(const name of ['Style & Template','Page options','Logo & Stamp','Check Bill','Import','Status','History','Duplicate','Move to Trash']){
    const item=page.getByRole('menuitem',{name,exact:true});
-   await item.waitFor();
+   await item.scrollIntoViewIfNeeded();
    const box=await rect(item);
    if(box.height<44||box.left<0||box.right>viewport.width+1||box.top<0||box.bottom>viewport.height+1)
     throw Error(windowName+' clipped menu item '+name);
@@ -407,6 +424,29 @@ if(process.argv.includes('--bill-layout-controls')){
   await check.click();
   await page.getByRole('dialog',{name:'Check Bill',exact:true}).waitFor();
   await closeDialog();
+  const recipient=paper.getByRole('region',{name:'Recipient'});
+  if(await recipient.getByRole('button').count()!==1)throw Error(windowName+' populated recipient still has a button row');
+  if(viewport.width===320||viewport.width===1440){
+   const editClient=recipient.getByRole('button',{name:'Edit client',exact:true});
+   await editClient.click();
+   if(await page.getByRole('menuitem',{name:'Save client',exact:true}).count())throw Error('Unchanged client offers Save client');
+   await page.getByRole('menuitem',{name:'Switch saved client',exact:true}).click();
+   const chooser=page.getByRole('dialog',{name:'Choose saved client',exact:true});
+   await chooser.getByRole('searchbox').fill('Example');
+   await chooser.getByRole('button',{name:'Example Company',exact:true}).click();
+   await page.locator('.studio-toast').getByText('Saved client applied.',{exact:true}).waitFor();
+   if(await paper.getByText('Saved client applied.',{exact:true}).count())throw Error('Client toast is inside the paper');
+   await editClient.click();
+   await page.getByRole('menuitem',{name:'Client details',exact:true}).click();
+   await page.getByRole('dialog',{name:'Client details',exact:true}).getByLabel('Client mobile').fill(viewport.width===320?'12345':'67890');
+   await closeDialog();
+   await editClient.click();
+   await page.getByRole('menuitem',{name:'Save client',exact:true}).click();
+   await page.locator('.studio-toast').getByText('Client details saved on this device.',{exact:true}).waitFor();
+   await editClient.click();
+   if(await page.getByRole('menuitem',{name:'Save client',exact:true}).count())throw Error('Saved client still offers Save client');
+   await page.keyboard.press('Escape');
+  }
   await button('Edit Layout').click();
   const active=paper.locator('[data-layout-block=closing]');
   await active.getByRole('button',{name:'Position Signature and closing',exact:true}).click();
@@ -488,8 +528,13 @@ if(process.argv.includes('--bill-layout-controls')){
   if(await saved.getAttribute('data-layout-align'))throw Error(windowName+' reset did not restore the template layout');
   await page.keyboard.press('Control+s');
   await page.getByText('Changes saved.',{exact:true}).waitFor();
-  console.log('Checked pinned details, menu, layout, preview and save at '+windowName);
+  console.log('Checked unified toolbar, pinned details, client controls, layout and preview at '+windowName);
  }
+ invoice.snapshot.recipient=model.recipientSchema.parse({});
+ await page.reload({waitUntil:'domcontentloaded'});
+ const empty=page.locator('.bill-sheet .bill-recipient');
+ await empty.getByRole('button',{name:'Choose saved client',exact:true}).waitFor();
+ if(await empty.getByRole('button').count()!==1)throw Error('Blank recipient offers more than the quick pick');
  if(errors.length)throw Error(errors.join(' | '));
  await touch.detach();
  return;
@@ -530,16 +575,6 @@ if(process.argv.includes('--editor-templates-mobile')){
    await paper.getByRole('heading',{name:'Bill to',exact:true}).waitFor();
    const edit=name=>paper.getByRole('textbox',{name,exact:true});
    const button=name=>paper.getByRole('button',{name,exact:true});
-   const billActions=page.getByRole('button',{name:'Bill actions',exact:true});
-   if(await billActions.isVisible()){
-    await billActions.click();
-    const history=page.locator('#bill-document-actions').getByRole('button',{name:'History',exact:true});
-    await controlFits(history,label+' History',{touchTarget:true});
-    await history.focus();
-    await page.keyboard.press('Escape');
-    if(await billActions.getAttribute('aria-expanded')!=='false'||await history.isVisible())
-     throw Error(label+' bill actions did not close');
-   }
    const addColumn=button('Add column');
    await controlFits(addColumn,label+' Add column',{touchTarget:true});
    await addColumn.click();

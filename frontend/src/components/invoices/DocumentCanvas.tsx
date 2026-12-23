@@ -1,14 +1,14 @@
-import { Contact, ImagePlus, Plus, Settings2, X, UserRoundPlus, UserRoundSearch, UserRoundX } from 'lucide-react';
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
+import { Contact, ImagePlus, PencilLine, Plus, Settings2, X, UserRoundPlus, UserRoundSearch, UserRoundX } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { assetFields, assetSizeFields, type AssetKind, type Snapshot } from '../../models/invoice';
 import { BillEntries } from './BillEntries';
 import { LayoutBlocks } from './BillLayout';
 import { companyKey, saveClient, type SavedClient } from './clientDirectory';
-import { DeleteDialog, Dialog, Notice } from './Controls';
-import { adjustedSize, advocate, billDate, billNumber, blockAlignment, coverText, footerCopy, frame, issuerName, profiles, role, stackedLayout, stampLines } from './documentLayout';
+import { DeleteDialog, Dialog } from './Controls';
+import { adjustedSize, advocate, billAddresses, billDate, billNumber, blockAlignment, coverText, footerCopy, frame, issuerName, profiles, role, stackedLayout, stampLines } from './documentLayout';
 import { InlineText } from './InlineText';
 import type { BrandingImages } from './pdf';
-import { useTimedMessage } from './useTimedMessage';
 
 type Props = {
   owner?: string;
@@ -19,12 +19,13 @@ type Props = {
   images: BrandingImages;
   editBranding: (kind: AssetKind) => void;
   layoutMode?: boolean;
+  onClientNotice?: (message: string, kind?: 'error') => void;
 };
 
 const optionalSections = {notes:'Notes',terms:'Terms',bankDetails:'Bank details'};
 type OptionalSection = keyof typeof optionalSections;
 
-export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, change, images, editBranding, layoutMode }: Props) {
+export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, change, images, editBranding, layoutMode, onClientNotice }: Props) {
   const {design, fields, issuer, metadata: meta, template} = s;
   const [openedSections,setOpenedSections] = useState<Partial<Record<OptionalSection,boolean>>>({});
   const [removeBank,setRemoveBank] = useState(false);
@@ -116,7 +117,7 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
   </div>;
   const addressee = <div className={grid?'bill-advocate-recipient':'bill-address-and-meta'} data-stacked={stackedLayout(s,'addressee')}>
     <LayoutBlocks value={s} group="addressee" items={{
-      recipient:<ClientBlock owner={owner} clients={clients} clientFailure={clientFailure} value={s} change={change} />,
+      recipient:<ClientBlock owner={owner} clients={clients} clientFailure={clientFailure} value={s} change={change} onClientNotice={onClientNotice} />,
       metadata:!grid && <section className="bill-modern-meta" aria-label="Bill dates and reference">
         {meta.issueDate&&<p>Issued: {billDate(meta.issueDate)}</p>}
         {fields.dueDate&&meta.dueDate&&<p>Due: {billDate(meta.dueDate)}</p>}
@@ -191,20 +192,44 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
   </article>;
 }
 
-function ClientBlock({ owner, clients, clientFailure, value: s, change }: Omit<Props, 'images' | 'editBranding'> & {clients:SavedClient[]}) {
+function directoryDetails(recipient: Snapshot['recipient']) {
+  const name = recipient.clientName.trim() || recipient.name.trim();
+  const organization = recipient.organization.trim();
+  return {
+    company: organization || name,
+    contact: organization && companyKey(name)!==companyKey(organization) ? name : '',
+    address: (recipient.addressLines.length ? recipient.addressLines.join('\n') : recipient.address).trim(),
+    email: recipient.email.trim(), mobile: recipient.mobile.trim(), taxId: recipient.taxId.trim(),
+    referenceCode: recipient.referenceCode.trim(),
+  };
+}
+
+function ClientBlock({ owner, clients, clientFailure, value: s, change, onClientNotice }: Omit<Props, 'images' | 'editBranding'> & {clients:SavedClient[]}) {
   const {recipient,fields} = s;
   const [showClients,setShowClients] = useState(false);
   const [editingContact,setEditingContact] = useState(false);
   const [query,setQuery] = useState('');
   const [addingContact,setAddingContact] = useState(false);
   const [editingCompany,setEditingCompany] = useState(false);
-  const [notice,setNotice] = useTimedMessage();
-  const [error,setError] = useTimedMessage();
   const storedName = recipient.clientName.trim() || recipient.name.trim();
   const hasCompany = !!recipient.organization.trim();
   const useOrganization = hasCompany || editingCompany;
   const company = useOrganization ? recipient.organization : recipient.clientName || recipient.name;
   const distinctContact = useOrganization && !!storedName && companyKey(storedName) !== companyKey(company);
+  const hasRecipient = !!(company.trim() || billAddresses(s).some(line=>line.trim()));
+  const savedClient = clients.find(client=>companyKey(client.name)===companyKey(company));
+  const canSave = !!owner && !!company.trim()
+    && (!savedClient || JSON.stringify(directoryDetails(savedClient.recipient))!==JSON.stringify(directoryDetails(recipient)));
+  const openPicker=()=>{setQuery('');setShowClients(true);};
+  function saveToDirectory() {
+    if (!owner || !canSave) return;
+    try {
+      saveClient(owner,{...recipient,clientName:recipient.clientName || recipient.name});
+      onClientNotice?.('Client details saved on this device.');
+    } catch (error) {
+      onClientNotice?.(error instanceof Error ? error.message : 'Client details could not be saved.','error');
+    }
+  }
   const matchingClients = clients.filter(client => companyKey(client.name).includes(companyKey(query)));
   const update = (patch: Partial<Snapshot['recipient']>) => change({...s,recipient:{...recipient,...patch}});
   const contact = (label: string, key: 'email' | 'mobile') =>
@@ -218,9 +243,34 @@ function ClientBlock({ owner, clients, clientFailure, value: s, change }: Omit<P
   }
 
   return <section className="bill-recipient" aria-label="Recipient">
-    <h3>{advocate(s) ? 'To,' : 'Bill to'}</h3>
+    <div className="bill-recipient-heading">
+      <h3>{advocate(s) ? 'To,' : 'Bill to'}</h3>
+      {hasRecipient&&<Menu as="div" className="bill-recipient-menu">
+        <MenuButton type="button" className="bill-chip" aria-label="Edit client" title="Edit client">
+          <PencilLine size={16} aria-hidden="true" />
+        </MenuButton>
+        <MenuItems modal={false} anchor="bottom end" className="bill-options-menu">
+          {owner&&<MenuItem><button type="button" aria-haspopup="dialog" onClick={openPicker}>
+            <UserRoundSearch size={16} aria-hidden="true" />Switch saved client
+          </button></MenuItem>}
+          <MenuItem><button type="button" aria-haspopup="dialog" onClick={()=>setEditingContact(true)}>
+            <Settings2 size={16} aria-hidden="true" />Client details
+          </button></MenuItem>
+          {(distinctContact || addingContact)
+            ? <MenuItem><button type="button" onClick={()=>{update({clientName:'',name:''});setAddingContact(false);}}>
+              <UserRoundX size={16} aria-hidden="true" />Clear contact name
+            </button></MenuItem>
+            : !!company.trim()&&<MenuItem><button type="button" onClick={()=>{
+              update({organization:company,clientName:'',name:''});setAddingContact(true);
+            }}><UserRoundPlus size={16} aria-hidden="true" />Add contact person</button></MenuItem>}
+          {canSave&&<MenuItem><button type="button" onClick={saveToDirectory}>
+            <Contact size={16} aria-hidden="true" />Save client
+          </button></MenuItem>}
+        </MenuItems>
+      </Menu>}
+    </div>
     <div className="bill-recipient-print" data-has-contact={distinctContact || addingContact}>
-    {(distinctContact || addingContact) && <InlineText className="bill-recipient-contact" label="Contact person (optional)" value={recipient.clientName || recipient.name}
+    {(distinctContact || addingContact) && <InlineText className="bill-recipient-contact" label="Contact person (optional)" value={recipient.clientName || recipient.name} autoFocus={addingContact&&!distinctContact}
       onBlur={() => { if (!distinctContact) setAddingContact(false); }} change={value => {
         setAddingContact(true);
         update({organization:company,clientName:value,name:value});
@@ -232,41 +282,25 @@ function ClientBlock({ owner, clients, clientFailure, value: s, change }: Omit<P
         const lines = value ? value.split('\n') : [];
         update({address:value,addressLines:lines.length <= 10 && lines.every(line => Array.from(line).length <= 300) ? lines : []});
       }} />
-    {fields.recipientContact && recipient.email && contact('Client email','email')}
+    {fields.recipientContact && recipient.email && <p>{recipient.email}</p>}
     {!advocate(s) && fields.taxIds && recipient.taxId && <p>Tax ID: {recipient.taxId}</p>}
     </div>
-    <div className="bill-client-actions">
-      <button type="button" className="bill-chip" aria-haspopup="dialog" onClick={() => setEditingContact(true)}><Settings2 size={15} />Client details</button>
-      {owner && <>
-        <button type="button" className="bill-chip" aria-haspopup="dialog" onClick={() => {setQuery('');setShowClients(true);}}><UserRoundSearch size={15} />Choose saved client</button>
-        <button type="button" className="bill-chip" disabled={!company.trim()} onClick={() => {
-          setError('');
-          try { saveClient(owner,{...recipient,clientName:recipient.clientName || recipient.name}); setNotice('Client details saved on this device.'); }
-          catch (error) { setError(error instanceof Error ? error.message : 'Client details could not be saved.'); }
-        }}><Contact size={15} />Save client</button>
-      </>}
-      {(distinctContact || addingContact)
-        ? <button type="button" className="bill-chip" onClick={() => {update({clientName:'',name:''});setAddingContact(false);}}><UserRoundX size={15} />Clear contact name</button>
-        : !!company.trim() && <button type="button" className="bill-chip" onClick={() => {
-          update({organization:company,clientName:'',name:''});
-          setAddingContact(true);
-        }}><UserRoundPlus size={15} />Add contact person</button>}
-    </div>
-    {clientFailure && <p className="muted">{clientFailure}</p>}
-    <Notice message={notice} onDismiss={() => setNotice('')} />
-    <Notice kind="error" message={error} onDismiss={() => setError('')} />
+    {!hasRecipient&&owner&&<button type="button" className="bill-chip bill-choose-client" aria-haspopup="dialog" onClick={openPicker}>
+      <UserRoundSearch size={16} aria-hidden="true" />Choose saved client
+    </button>}
     {editingContact && <Dialog title="Client details" close={() => setEditingContact(false)} className="bill-inspector">
       <div className="field-grid">{contact('Client email','email')}{contact('Client mobile','mobile')}</div>
     </Dialog>}
     {showClients && <Dialog title="Choose saved client" close={() => setShowClients(false)} className="bill-client-chooser">
       <label>Find a client<input type="search" value={query} onChange={event => setQuery(event.target.value)} autoFocus /></label>
+      {clientFailure&&<p className="muted">{clientFailure}</p>}
       <ul className="bill-client-list">
         {matchingClients.map(client => <li key={client.key}>
           <button type="button" onClick={() => {
             change({...s,recipient:{...client.recipient,addressLines:[...client.recipient.addressLines]}});
             setAddingContact(false);
             setShowClients(false);
-            setNotice('Saved client applied.');
+            onClientNotice?.('Saved client applied.');
           }}>{client.name}</button>
         </li>)}
       </ul>
