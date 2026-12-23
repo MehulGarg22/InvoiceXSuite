@@ -1,0 +1,242 @@
+import {useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
+import {Eye,Upload} from 'lucide-react';
+import {useWorkspace} from '../invoices/Workspace';
+import {Dialog} from '../invoices/Controls';
+import {useDefaultProfile} from '../invoices/defaultProfile';
+import {missing,newBatch,review,suspiciousPhones,type Address,type Recipient,type Source} from './model';
+import {EnvelopePdfPreview} from './EnvelopePdfPreview';
+import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
+import {AddressFields,RecipientForm} from './Review';
+import {hasSender,senderFromProfile} from './sender';
+import {useEnvelopeDrafts} from './useEnvelopeDrafts';
+import './envelopes.css';
+
+export function EnvelopeLabels() {
+  const {owner}=useWorkspace();
+  return <EnvelopeWorkspace key={owner} owner={owner}/>;
+}
+
+function EnvelopeWorkspace({owner}:{owner:string}) {
+  const store=useEnvelopeDrafts(owner);
+  const {profile,loading:loadingProfile,failure:profileFailure}=useDefaultProfile(owner);
+  const profileSender=useMemo(()=>senderFromProfile(profile),[profile]);
+  const {drafts,batch,storageError,inflight,job,commit,patch,removeFiles,changePage,addFiles}=store;
+  const defaultSender=drafts?.defaultSender??profileSender;
+  const [selectedId,setSelectedId]=useState('');
+  const [uploadNotice,setUploadNotice]=useState('');
+  const [pdfStatus,setPdfStatus]=useState('');
+  const [downloadedId,setDownloadedId]=useState('');
+  const [previewOpen,setPreviewOpen]=useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
+  const [fileRemoval,setFileRemoval]=useState<Source|'all'>();
+  const upload=useRef<HTMLInputElement>(null);
+  const heading=useRef<HTMLHeadingElement>(null);
+  const sources=batch?.sources;
+  const result=useMemo(()=>sources&&review({sources}),[sources]);
+  const recipients=result?.items??[];
+  const pending=recipients.filter(item=>!item.entry.excluded&&(item.page.proposed||(!item.entry.approved&&!item.duplicate)
+    ||result?.issues.some(issue=>issue.id===item.entry.id)));
+  const selected=recipients.find(item=>item.entry.id===selectedId)??pending[0];
+  const senderMissing=batch?missing(batch.sender,true):[];
+  const senderPhoneIssue=!!batch&&suspiciousPhones(batch.sender.phones);
+  const processing=!!inflight||!!job.current||!!batch?.sources.some(source=>!source.excluded&&source.status==='queued');
+  const blocked=processing||!!senderMissing.length||senderPhoneIssue||!!result?.issues.length||!result?.printed.length;
+  const problemSources=batch?.sources.filter(source=>!source.excluded&&result?.issues.some(issue=>issue.id===source.id)
+    &&!source.pages.some(page=>page.proposed))??[];
+  const uploadedFiles=batch?.sources.filter(source=>!source.excluded)??[];
+  const hasSources=uploadedFiles.length>0;
+  const removingCopies=!!fileRemoval&&fileRemoval!=='all'&&uploadedFiles.some(source=>source.duplicateOf===fileRemoval.id);
+  const isDownloaded=!!batch&&downloadedId===batch.id;
+  const senderChoice=batch?.senderChoice??(batch&&hasSender(batch.sender)?'custom':'default');
+  const showSenderFields=senderChoice==='custom'||(!loadingProfile&&!!senderMissing.length)||senderPhoneIssue;
+  const defaultName=(senderChoice==='default'&&batch?.sender.name)||defaultSender?.name;
+  const envelopeDefault=!!drafts?.defaultSender;
+  const layout=batch?.labelLayout??(batch?.spacious?{rows:2,columns:2}:DEFAULT_LABEL_LAYOUT);
+
+  useEffect(()=>{
+    if(batch&&!batch.senderChoice&&!hasSender(batch.sender)&&defaultSender){
+      patch({sender:{...defaultSender},senderChoice:'default',senderConfirmed:false});
+    }
+  },[batch,defaultSender,patch]);
+
+  function pick(files:File[]) {
+    if(!files.length)return;
+    setUploadNotice(batch&&files.length+batch.sources.filter(source=>!source.excluded).length>60?'This draft can hold up to 60 files. Extra files were left out.':'');
+    setPdfStatus('');
+    addFiles(files);
+  }
+  function onUpload(event:ChangeEvent<HTMLInputElement>) {
+    if(event.target.files)pick(Array.from(event.target.files));
+    event.target.value='';
+  }
+  function editRecipient(update:(entry:Recipient)=>Recipient,finish=false) {
+    if(!selected)return;
+    changePage(selected.source.id,selected.page.number,page=>({...page,
+      recipients:page.recipients.map(entry=>entry.id===selected.entry.id?update(entry):entry),
+      ...(finish?{proposed:undefined,proposalPreview:undefined,proposalRotation:undefined}:{})}));
+    setPdfStatus('');
+    if(finish){
+      setSelectedId('');
+      requestAnimationFrame(()=>{heading.current?.scrollIntoView({block:'start'});heading.current?.focus({preventScroll:true});});
+    }
+  }
+  function setSender(sender:Address) {
+    patch({sender,senderChoice:'custom',senderConfirmed:false});setPdfStatus('');
+  }
+  function changeSender(choice:string) {
+    if(!batch)return;
+    const sender=choice==='default'?defaultSender
+      : choice==='profile'?profileSender
+      : choice==='custom'?batch.sender
+      : drafts?.profiles.find(item=>'saved:'+item.id===choice)?.address;
+    if(!sender)return;
+    patch({sender:{...sender},senderChoice:choice,senderConfirmed:false});
+    setPdfStatus('');
+  }
+  function saveDefaultSender() {
+    if(!batch||senderMissing.length||senderPhoneIssue)return;
+    commit(value=>({...value,defaultSender:{...batch.sender},batches:value.batches.map(item=>
+      item.id===batch.id?{...item,senderChoice:'default'}:item)}));
+    setPdfStatus('Default sender saved for Envelope Labels.');
+  }
+  function selectDraft(id:string) {
+    commit(value=>({...value,current:id}));setSelectedId('');setUploadNotice('');setPdfStatus('');
+  }
+  function newDraft() {
+    if(!batch||!drafts)return;
+    const next={...newBatch(),title:'Envelope labels · '+(drafts.batches.length+1)};
+    commit(value=>({...value,batches:[next,...value.batches],current:next.id}));
+    setSelectedId('');setUploadNotice('');setPdfStatus('');
+  }
+  function confirmFileRemoval() {
+    if(!fileRemoval||processing)return;
+    const sourceId=fileRemoval==='all'?undefined:fileRemoval.id;
+    removeFiles(sourceId);
+    if(!sourceId||selected?.source.id===sourceId||selected?.source.duplicateOf===sourceId)setSelectedId('');
+    setPreviewOpen(false);setFileRemoval(undefined);setUploadNotice('');setPdfStatus('');
+  }
+
+  return <main id="main" className="page envelope-page" tabIndex={-1}>
+    <header className="heading"><h1>Envelope Labels</h1></header>
+    {storageError&&<p role="alert">{storageError}</p>}
+    {!drafts&&!storageError&&<p role="status">Opening your draft…</p>}
+    {drafts&&batch&&result&&<>
+      <section className="panel envelope-panel stack" aria-label="Upload files"
+        onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();pick(Array.from(event.dataTransfer.files));}}>
+        <div className="envelope-row">
+          <div><h2>Upload files</h2><p className="muted">Choose a PDF or select several photos.</p></div>
+          <input hidden ref={upload} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={onUpload}/>
+          <button type="button" className="primary" onClick={()=>upload.current?.click()}><Upload size={17}/>Add files</button>
+        </div>
+        {uploadNotice&&<p role="status">{uploadNotice}</p>}
+        {processing&&<p role="status">Reading your files…</p>}
+        {hasSources&&<ul className="envelope-sources" aria-label="Uploaded files">
+          {uploadedFiles.map(source=>{
+            const problem=problemSources.includes(source)&&!processing;
+            return <li key={source.id}>
+              <div><strong>{source.file.name}</strong>
+                {problem&&<p>{source.error||'This file could not be read. Remove it to continue.'}</p>}
+                {source.duplicateOf&&!problem&&<p className="muted">Duplicate file</p>}
+              </div>
+              <button type="button" aria-label={'Remove '+source.file.name} disabled={processing}
+                onClick={()=>setFileRemoval(source)}>Remove</button>
+            </li>;
+          })}
+        </ul>}
+        {uploadedFiles.length>1&&<div className="actions">
+          <button type="button" disabled={processing} onClick={()=>setFileRemoval('all')}>Clear files</button>
+        </div>}
+      </section>
+      {recipients.length>0&&<section className="panel envelope-panel stack" aria-label="Recipient review">
+        <div className="envelope-row">
+          <div><h2 ref={heading} tabIndex={-1}>Review recipients</h2>
+            <p role="status">{result.printed.length} labels ready · {pending.length} to review</p></div>
+          {(recipients.length>1||!pending.length)&&<label>Recipient<select aria-label="Recipient" value={selected?.entry.id??''}
+            onChange={event=>setSelectedId(event.target.value)}>
+            <option value="">Choose a recipient</option>
+            {recipients.map(({entry,duplicate})=><option key={entry.id} value={entry.id}>
+              {entry.address.name||'Unreadable address'} · {entry.excluded?'removed':duplicate?'duplicate':entry.approved?'approved':'review'}
+            </option>)}
+          </select></label>}
+        </div>
+        {selected&&<RecipientForm key={selected.entry.id} item={selected}
+          similar={recipients.find(item=>selected.similar.includes(item.entry.id))?.entry}
+          update={address=>editRecipient(entry=>({...entry,address,approved:false,checked:false,phoneReviewed:false,keepBoth:false}))}
+          approve={()=>editRecipient(entry=>({...entry,approved:true,excluded:false,checked:true,phoneReviewed:true}),true)}
+          remove={()=>editRecipient(entry=>({...entry,excluded:true,approved:false}),true)}/>}
+      </section>}
+      {hasSources&&<section className="panel envelope-panel stack" aria-label="Envelope PDF">
+        <h2>Envelope PDF</h2>
+        <label>Sender<select aria-label="Sender" value={senderChoice} onChange={event=>changeSender(event.target.value)}>
+          <option value="default" disabled={!defaultSender&&senderChoice!=='default'}>
+            {defaultName ? defaultName+(envelopeDefault?' · Default sender':' · Default profile') : loadingProfile?'Loading default profile…':'My Default Profile'}
+          </option>
+          {envelopeDefault&&profileSender&&<option value="profile">My Default Profile</option>}
+          <option value="custom">Custom sender</option>
+          {drafts.profiles.map(item=><option key={item.id} value={'saved:'+item.id}>{item.label}</option>)}
+        </select></label>
+        {profileFailure&&senderChoice==='default'&&!hasSender(batch.sender)&&<p role="status">Your default profile could not be loaded. Choose Custom sender to enter the address.</p>}
+        {!showSenderFields&&hasSender(batch.sender)&&<p className="muted">{[batch.sender.street,batch.sender.city,batch.sender.state,batch.sender.pin,batch.sender.phones].filter(Boolean).join(' · ')}</p>}
+        {showSenderFields&&<>
+          <AddressFields value={batch.sender} sender update={setSender}/>
+          {!!senderMissing.length&&<p className="muted">Sender required · {senderMissing.join(', ')}</p>}
+          {senderPhoneIssue&&<p className="muted">Check the sender’s phone number or leave it blank.</p>}
+          {senderChoice==='custom'&&<div className="actions"><button type="button" disabled={!!senderMissing.length||senderPhoneIssue} onClick={saveDefaultSender}>Save as default sender</button></div>}
+        </>}
+        <div className="actions">
+          <button type="button" className="primary" disabled={blocked} onClick={()=>setPreviewOpen(true)}>
+            <Eye size={17}/>Preview PDF
+          </button>
+        </div>
+        {!processing&&!!result.issues.length&&<p className="muted">Finish reviewing the remaining addresses and files before creating the PDF.</p>}
+        {!processing&&!result.issues.length&&!result.printed.length&&<p className="muted">Approve at least one recipient to preview the PDF.</p>}
+        {pdfStatus&&<p role="status">{pdfStatus}</p>}
+      </section>}
+      {(isDownloaded||drafts!.batches.length>1)&&<details className="envelope-drafts">
+        <summary>Saved drafts</summary>
+        <div className="envelope-row envelope-details">
+          {drafts!.batches.length>1&&<label>Draft<select value={batch.id} disabled={processing} onChange={event=>selectDraft(event.target.value)}>
+            {drafts!.batches.map(value=><option key={value.id} value={value.id}>{value.title==='New batch'?'Envelope labels':value.title}</option>)}
+          </select></label>}
+          <div className="actions">
+            <button type="button" disabled={processing} onClick={newDraft}>New batch</button>
+            <button type="button" disabled={processing} className="danger" onClick={()=>setDeleteOpen(true)}>Delete draft</button>
+          </div>
+        </div>
+      </details>}
+    </>}
+    {previewOpen&&batch&&result&&!blocked&&<EnvelopePdfPreview key={batch.id}
+      sender={batch.sender} entries={result.printed} layout={layout} changeLayout={labelLayout=>patch({labelLayout})}
+      close={()=>setPreviewOpen(false)} downloaded={()=>{
+        setDownloadedId(batch.id);
+        setPdfStatus('PDF downloaded.');
+        if(!batch.senderConfirmed)patch({senderConfirmed:true});
+      }}/>}
+    {fileRemoval&&<Dialog title={fileRemoval==='all'?'Clear uploaded files?':'Remove uploaded file?'} close={()=>setFileRemoval(undefined)}>
+      {fileRemoval!=='all'&&<p><strong>{fileRemoval.file.name}</strong></p>}
+      <p>{fileRemoval==='all'?'This removes all uploaded files and their recipients from this draft.'
+        :removingCopies?'This removes the file, its duplicate copies and its recipients from this draft.'
+        :'This removes the file and its recipients from this draft.'}</p>
+      <div className="actions">
+        <button type="button" onClick={()=>setFileRemoval(undefined)}>Cancel</button>
+        <button type="button" className="danger" disabled={processing} onClick={confirmFileRemoval}>
+          {fileRemoval==='all'?'Clear files':'Remove file'}
+        </button>
+      </div>
+    </Dialog>}
+    {deleteOpen&&batch&&<Dialog title="Delete envelope draft?" close={()=>setDeleteOpen(false)}>
+      <p>This removes the draft and its source files from this browser.</p>
+      <div className="actions">
+        <button type="button" onClick={()=>setDeleteOpen(false)}>Cancel</button>
+        <button type="button" className="danger" onClick={()=>{
+          commit(value=>{
+            const remaining=value.batches.filter(item=>item.id!==batch.id);
+            const batches=remaining.length?remaining:[newBatch()];
+            return {...value,batches,current:batches[0].id};
+          });
+          setPreviewOpen(false);setDeleteOpen(false);setSelectedId('');setPdfStatus('');
+        }}>Delete draft</button>
+      </div>
+    </Dialog>}
+  </main>;
+}

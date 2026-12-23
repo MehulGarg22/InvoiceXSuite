@@ -1,6 +1,17 @@
-const { copyFileSync } = require('node:fs');
-const { resolve } = require('node:path');
+const { copyFileSync, mkdirSync } = require('node:fs');
+const { dirname, resolve } = require('node:path');
 copyFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'), resolve(__dirname, '../public/pdf.worker.min.mjs'));
+
+const ocr = resolve(__dirname, '../public/envelope-ocr');
+mkdirSync(ocr, {recursive:true});
+copyFileSync(require.resolve('tesseract.js/dist/worker.min.js'), resolve(ocr, 'worker.min.js'));
+const core = dirname(require.resolve('tesseract.js-core/package.json'));
+for (const name of ['tesseract-core-lstm.wasm.js','tesseract-core-simd-lstm.wasm.js']) {
+  copyFileSync(resolve(core, name), resolve(ocr, name));
+}
+const english = dirname(require.resolve('@tesseract.js-data/eng/package.json'));
+copyFileSync(resolve(english, '4.0.0_best_int/eng.traineddata.gz'), resolve(ocr, 'eng.traineddata.gz'));
+copyFileSync(resolve(core, 'LICENSE'), resolve(ocr, 'LICENSE'));
 
 /* Published react-text-gradients maps refer to sources absent from its package. */
 {

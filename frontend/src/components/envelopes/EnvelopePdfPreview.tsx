@@ -1,0 +1,61 @@
+import {useEffect,useMemo,useState} from 'react';
+import {Download} from 'lucide-react';
+import {downloadBlob} from '../../services/files';
+import {Dialog,Notice} from '../invoices/Controls';
+import {PdfViewer} from '../invoices/preview';
+import {LABEL_COLUMNS,LABEL_ROWS,makeLabels,sheetCount,verifyLabels} from './labelsPdf';
+import type {Address,LabelLayout,Recipient} from './model';
+import {reason} from './useEnvelopeDrafts';
+
+export function EnvelopePdfPreview({sender,entries,layout,changeLayout,close,downloaded}: {
+  sender: Address;
+  entries: Recipient[];
+  layout: LabelLayout;
+  changeLayout: (layout: LabelLayout) => void;
+  close: () => void;
+  downloaded: () => void;
+}) {
+  const {rows,columns}=layout;
+  const request=useMemo(()=>({sender,entries,rows,columns}),[sender,entries,rows,columns]);
+  const [output,setOutput]=useState<{request: typeof request; blob?: Blob; error?: string}>();
+  const current=output?.request===request?output:undefined;
+
+  useEffect(()=>{
+    let cancelled=false;
+    async function generate() {
+      try {
+        const pdf=await makeLabels(request.sender,request.entries,request);
+        if(cancelled)return;
+        await verifyLabels(pdf.bytes,pdf.expected);
+        if(!cancelled)setOutput({request,blob:new Blob([Uint8Array.from(pdf.bytes)],{type:'application/pdf'})});
+      } catch(error) {
+        if(!cancelled)setOutput({request,error:reason(error)});
+      }
+    }
+    const timer=window.setTimeout(()=>void generate(),150);
+    return ()=>{cancelled=true;window.clearTimeout(timer);};
+  },[request]);
+
+  const sheets=sheetCount(entries.length,layout);
+
+  return <Dialog title="Envelope labels preview" close={close} className="envelope-preview">
+    <div className="envelope-layout">
+      <label>Columns per sheet<select value={columns} onChange={event=>changeLayout({rows,columns:Number(event.target.value)})}>
+        {LABEL_COLUMNS.map(count=><option key={count} value={count}>{count}</option>)}
+      </select></label>
+      <label>Rows per sheet<select value={rows} onChange={event=>changeLayout({rows:Number(event.target.value),columns})}>
+        {LABEL_ROWS.map(count=><option key={count} value={count}>{count}</option>)}
+      </select></label>
+      <p className="muted envelope-layout-count" role="status">{rows*columns} labels per sheet · {sheets} {sheets===1?'sheet':'sheets'}</p>
+    </div>
+    {current?.error?<Notice message={current.error} kind="error"/>:<PdfViewer blob={current?.blob} pending={!current}/>}
+    <div className="envelope-preview-footer">
+      <p className="muted">Print on A4 landscape at Actual Size / 100%.</p>
+      <button type="button" className="primary" disabled={!current?.blob} onClick={()=>{
+        if(!current?.blob)return;
+        downloadBlob(current.blob,'envelope-labels.pdf');
+        downloaded();
+      }}><Download size={17}/>Download PDF</button>
+    </div>
+  </Dialog>;
+}

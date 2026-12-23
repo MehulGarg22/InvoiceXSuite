@@ -12,3 +12,6 @@ __pycache__/
 runtime-config.json
 test-results/
 playwright-report/
+
+# Installed local OCR runtime and language model
+/frontend/public/envelope-ocr/

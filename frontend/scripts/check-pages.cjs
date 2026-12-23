@@ -13,7 +13,9 @@ draft.snapshot.lineItems=[model.lineItemSchema.parse({id:'entry-one',serialLabel
 recovery.clientName=petition.clientName;
 const invoice=model.invoiceSchema.parse({...draft,id:'synthetic-bill',version:1,createdAt:'2026-12-13T00:00:00Z',updatedAt:'2026-12-13T00:00:00Z'});
 if(process.argv.includes('--empty-entry'))invoice.snapshot.lineItems=[];
-const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',issuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
+const envelopeIssuer={...draft.snapshot.issuer,name:'Example Chambers',businessName:'Example Chambers',officeAddress:'8 Synthetic Lane, Meerut, UP - 250002',mobile:'0121 2345678'};
+const preset=model.presetSchema.parse({id:'synthetic-profile',name:'InvoiceLedger — My Default Profile',
+ issuer:process.argv.includes('--envelope-labels')?envelopeIssuer:draft.snapshot.issuer,createdAt:'2026-12-13T00:00:00Z'});
 const petitionDetail=process.argv.includes('--petition-detail');
 let detailMode='empty';
 const detailFixture=()=>cases.caseSchema.parse({...petition,...(detailMode==='empty'?{hearings:[],notes:'',arbitrationNotes:''}:{clientName:'Example Manufacturing and Publishing Private Limited',oppositeParty:'Example Distribution and Educational Supplies Private Limited',notes:'Saved client note. '.repeat(100),arbitrationNotes:'Saved arbitration note. '.repeat(80),hearings:[...petition.hearings,{...petition.hearings[0],id:'second-hearing',date:'2027-01-04',note:'Saved second order. '.repeat(80)}],totalOverride:'1300.00',total:'1300.00'})});
@@ -459,6 +461,238 @@ if (process.argv.includes('--loading-pages')) {
  if(errors.length)throw Error(errors.join(' | '));
  return;
 }
+if (process.argv.includes('--address-directory')) {
+ const {PDFDocument,StandardFonts}=require('pdf-lib');
+ const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);
+ const add=(sheet,rows)=>rows.forEach(([x,y,text])=>sheet.drawText(text,{x,y,font,size:12}));
+ add(pdf.addPage([600,800]),[
+  [45,744,'Synthetic directory'],[45,725,'Issuer phone 0199 9876543'],
+  [50,675,'No.'],[96,675,'Customer Name'],[240,675,'Address'],[445,675,'Phone No.'],
+  [55,644,'1'],[96,644,'Example Trade'],[96,629,'Distribution'],[240,644,'9/12 Sample Road'],
+  [240,629,'Sample Town - 181102'],[240,614,'Jammu & Kashmir'],[445,644,'0123 4567890,'],[445,629,'+91 98765 43210'],
+  [55,580,'2'],[96,580,'Demo Shop'],[240,580,'19 Demo Lane'],[240,565,'Sample Town - 250002'],[240,550,'Uttar Pradesh'],
+  [45,532,'Total unique customer entries: 2 (no duplicate directory rows are included in this synthetic sample).'],[500,35,'Page 1 of 2'],
+ ]);
+ add(pdf.addPage([600,800]),[
+  [60,707,'Mobile No.'],[195,707,'Mailing Address'],[435,707,'Party Name'],
+  [60,670,'09876543210'],[195,670,'42 Example Lane'],[195,655,'Demo Town - 250003'],
+  [195,640,'Uttar Pradesh'],[435,670,'Reordered Office'],
+ ]);
+ if(process.argv.includes('--address-directory-recovery')){
+  const seedUrl=base+'/__seed-envelope-recovery';
+  await page.route(seedUrl,route=>route.fulfill({contentType:'text/html',body:'<html><title>Draft fixture</title></html>'}));
+  await page.goto(seedUrl);
+  await page.evaluate(bytes=>new Promise((resolve,reject)=>{
+   const request=indexedDB.open('nyaydesk-envelope-labels',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('owners');
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{
+    const db=request.result,transaction=db.transaction('owners','readwrite');
+    const address={name:'',street:'',city:'',district:'',state:'',pin:'',phones:''};
+    const blank={id:'blank',address,raw:'',second:'',checked:false,phoneReviewed:false,excluded:false,approved:false,keepBoth:false,copies:1};
+    const edited={...blank,id:'edited',checked:true,approved:true,address:{...address,name:'Edited Office',street:'47 Synthetic Road',city:'Test Town',state:'Uttar Pradesh',pin:'250004'}};
+    const file=new File([new Uint8Array(bytes)],'synthetic-saved-directory.pdf',{type:'application/pdf'});
+    const batch={id:'legacy',title:'Saved directory',sender:address,senderConfirmed:false,spacious:false,sources:[
+     {id:'pdf',file,hash:'synthetic',status:'ready',excluded:false,pages:[
+      {number:1,issue:'No clear address block or directory table.',excluded:false,recipients:[blank]},
+      {number:2,excluded:false,recipients:[edited]},
+     ]},
+    ]};
+    transaction.objectStore('owners').put({current:batch.id,batches:[batch],profiles:[]},'synthetic-user');
+    transaction.oncomplete=()=>{db.close();resolve();};
+    transaction.onerror=()=>{db.close();reject(transaction.error);};
+   };
+  }),Array.from(await pdf.save()));
+  await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+  const review=page.getByRole('region',{name:'Recipient review'});
+  const picker=review.getByLabel('Recipient',{exact:true});
+  await picker.getByRole('option',{name:'Demo Shop · review'}).waitFor({state:'attached',timeout:120000});
+  await picker.getByRole('option',{name:'Edited Office · approved'}).waitFor({state:'attached'});
+  await page.getByRole('region',{name:'Upload files'}).getByText('Reading your files…',{exact:true}).waitFor({state:'hidden'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await picker.getByRole('option',{name:'Example Trade Distribution · review'}).waitFor({state:'attached',timeout:30000});
+  await picker.getByRole('option',{name:'Edited Office · approved'}).waitFor({state:'attached'});
+  if(errors.length)throw Error(errors.join(' | '));
+  console.log('Saved blank directory page recovered automatically and the approved edit on the other page was preserved.');
+  return;
+ }
+ await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Add files'}).click()]);
+ await chooser.setFiles({name:'synthetic-address-directory.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+ const review=page.getByRole('region',{name:'Recipient review'}), picker=review.getByLabel('Recipient',{exact:true});
+ await picker.getByRole('option',{name:'Reordered Office · review'}).waitFor({state:'attached',timeout:120000});
+ const actual=await picker.locator('option').allTextContents();
+ if(actual.length!==4)throw Error('Expected exactly three independently reviewable directory rows '+JSON.stringify(actual));
+ for(const [name,expectedPhone,expectedPin] of [
+  ['Example Trade Distribution','0123 4567890\n+91 98765 43210','181102'],
+  ['Demo Shop','','250002'],['Reordered Office','09876543210','250003'],
+ ]){
+  await picker.selectOption({label:name+' · review'});
+  if(await review.getByLabel('Phone numbers',{exact:false}).inputValue()!==expectedPhone ||
+     await review.getByRole('textbox',{name:/^PIN/}).inputValue()!==expectedPin)throw Error('A phone number or PIN crossed a directory row');
+ }
+ await picker.selectOption({label:'Demo Shop · review'});
+ await review.getByRole('button',{name:'Remove',exact:true}).click();
+ await picker.getByRole('option',{name:'Demo Shop · removed'}).waitFor({state:'attached'});
+ if(!(await picker.inputValue()))throw Error('Remove did not advance to another recipient');
+ if(errors.length)throw Error(errors.join(' | '));
+ console.log('Add files imported a two-page PDF directory with wrapped names, two phones on one row, an empty phone, and reordered headings.');
+ if(process.argv.includes('--address-directory-scan')){
+  const pixels=await page.evaluate(()=>{
+   const image=document.createElement('canvas');image.width=1050;image.height=950;
+   const context=image.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,image.width,image.height);
+   context.font='26px Arial';context.fillStyle='#000';
+   const lines=[[60,80,'Synthetic Directory'],[60,130,'Issuer phone 0199 9876543'],
+    [60,240,'No.'],[135,240,'Customer Name'],[415,240,'Address'],[810,240,'Phone No.'],
+    [65,310,'1'],[135,310,'Scan Sample Office'],[415,310,'27 Sample Road'],[810,310,'01234567890'],
+    [415,346,'Sample Town - 250004'],[415,382,'Uttar Pradesh']];
+   for(const [x,y,text] of lines)context.fillText(text,x,y);
+   return image.toDataURL('image/png').split(',')[1];
+  });
+  const scanned=await PDFDocument.create(),sheet=scanned.addPage([600,543]);
+  const image=await scanned.embedPng(Buffer.from(pixels,'base64'));
+  sheet.drawImage(image,{x:0,y:0,width:600,height:543});
+  const [scanChooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Add files'}).click()]);
+  await scanChooser.setFiles({name:'synthetic-scanned-directory.pdf',mimeType:'application/pdf',buffer:Buffer.from(await scanned.save())});
+  await picker.getByRole('option',{name:/Scan Sample Office/i}).waitFor({state:'attached',timeout:120000});
+  await picker.selectOption({label:await picker.getByRole('option',{name:/Scan Sample Office/i}).textContent()});
+  if(await review.getByLabel('Phone numbers',{exact:false}).inputValue()!=='01234567890' ||
+     await review.getByRole('textbox',{name:/^City or post office/}).inputValue()!=='Sample Town' ||
+     await review.getByRole('textbox',{name:/^PIN/}).inputValue()!=='250004')throw Error('Scanned directory address or phone did not match its row');
+  console.log('Real local OCR recovered the recipient city, PIN and phone from an image-only directory PDF.');
+  const uploads=page.getByRole('list',{name:'Uploaded files'});
+  await uploads.getByRole('button',{name:'Remove synthetic-address-directory.pdf',exact:true}).click();
+  let removal=page.getByRole('dialog',{name:'Remove uploaded file?'});
+  await removal.getByRole('button',{name:'Cancel',exact:true}).click();
+  await uploads.getByText('synthetic-address-directory.pdf',{exact:true}).waitFor();
+  await uploads.getByRole('button',{name:'Remove synthetic-address-directory.pdf',exact:true}).click();
+  await removal.getByRole('button',{name:'Remove file',exact:true}).click();
+  await uploads.getByText('synthetic-address-directory.pdf',{exact:true}).waitFor({state:'hidden'});
+  if(await review.getByText(/Example Trade Distribution|Reordered Office/).count())throw Error('Removed file recipients still appear');
+  await review.getByRole('textbox',{name:/^Name/}).waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await uploads.getByText('synthetic-scanned-directory.pdf',{exact:true}).waitFor();
+  if(await uploads.getByText('synthetic-address-directory.pdf',{exact:true}).count())throw Error('Removed file returned after refresh');
+  const [replacement]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Add files'}).click()]);
+  await replacement.setFiles({name:'replacement-directory.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await picker.getByRole('option',{name:'Reordered Office · review'}).waitFor({state:'attached',timeout:120000});
+  await page.getByRole('button',{name:'Clear files',exact:true}).click();
+  removal=page.getByRole('dialog',{name:'Clear uploaded files?'});
+  await removal.getByRole('button',{name:'Clear files',exact:true}).click();
+  await uploads.waitFor({state:'hidden'});
+  await review.waitFor({state:'hidden'});
+  if(await page.getByRole('button',{name:'Preview PDF',exact:true}).count())throw Error('A cleared batch can still preview old recipients');
+  console.log('Removing a file preserved the other file, persisted after reload, and allowed a fresh upload. Clear files removed all recipients.');
+ }
+
+ return;
+}
+
+if (process.argv.includes('--envelope-labels')) {
+ await page.goto(base+'/envelope-labels',{waitUntil:'domcontentloaded',timeout:60000});
+ const photo=degrees=>page.evaluate(degrees=>{
+   const art=document.createElement('canvas');art.width=1000;art.height=1050;
+   const ctx=art.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1000,1050);
+   ctx.fillStyle='black';ctx.font='32px Arial';
+   const rows=[['EXAMPLE LEDGER COMPANY',90],['Issuer phone: 011 99990000',139],['Issuer PAN: AAAAA9999A',186],
+    ['To,',278],['ROHTA STAIONERS',324],['7/8A Synthetic Road',370],['Example Town (Example Town) - 250002',416],
+    ['Uttar Pradesh',462],['Ph. 0121 2345678, +91 98765 43210',508],
+    ['Document No.   Posting Date   Narration',628],['998877          2026-01-01      Opening balance',675]];
+   for(const [text,y] of rows)ctx.fillText(text,90,y);
+   const image=document.createElement('canvas');image.width=degrees%180?art.height:art.width;image.height=degrees%180?art.width:art.height;
+   const rotated=image.getContext('2d');rotated.translate(image.width/2,image.height/2);rotated.rotate(degrees*Math.PI/180);rotated.drawImage(art,-art.width/2,-art.height/2);
+   return image.toDataURL('image/png').split(',')[1];
+ },degrees);
+ const png=await photo(180);
+ const welcome=page.getByRole('button',{name:'Dismiss welcome',exact:true});
+ if(await welcome.isVisible())await welcome.click();
+ await page.setViewportSize({width:320,height:850});
+ await page.locator('input[type=file][multiple]').setInputFiles([
+  {name:'synthetic-ledger-180.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')},
+  {name:'identical-copy.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')},
+  {name:'invalid-page.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid fixture')}
+ ]);
+ const recipients=page.getByRole('region',{name:'Recipient review'});
+ await recipients.getByRole('textbox',{name:/^Name/}).waitFor({timeout:120000});
+ await page.getByRole('button',{name:'Remove invalid-page.jpg'}).click({timeout:60000});
+ await page.getByRole('dialog',{name:'Remove uploaded file?'}).getByRole('button',{name:'Remove file',exact:true}).click();
+ const field=label=>recipients.getByLabel(label,{exact:false});
+ const name=await field('Name').inputValue(),street=await field('Street, locality and landmark').inputValue(),pin=await field('PIN').inputValue(),phones=await field('Phone numbers').inputValue();
+ if(name!=='ROHTA STAIONERS'||!street.includes('7/8A')||pin!=='250002'||!phones.includes('0121 2345678')||!phones.includes('98765 43210')||phones.includes('99990000')){
+   throw Error('Real OCR recipient mismatch '+JSON.stringify({name,street,pin,phones}));
+ }
+ await recipients.getByRole('heading',{name:'Review recipients'}).evaluate(el=>el.scrollIntoView({block:'start'}));
+ await assertFits('Envelope review on a 320px phone');
+ await screenshot('envelope-recipient-320');
+ const actions=await recipients.getByRole('button').allTextContents();
+ if(actions.join(',')!=='Approve,Remove'||await recipients.getByRole('checkbox').count())throw Error('Extra recipient controls are visible');
+ await recipients.getByRole('button',{name:'Approve',exact:true}).click();
+ const sender=page.getByRole('region',{name:'Envelope PDF'});
+ const senderSelect=sender.getByLabel('Sender',{exact:true});
+ await senderSelect.getByRole('option',{name:'Example Chambers · Default profile'}).waitFor({state:'attached'});
+ await sender.getByText(/8 Synthetic Lane.*Meerut.*Uttar Pradesh.*250002/).waitFor();
+ if(await senderSelect.inputValue()!=='default')throw Error('The sender did not default to the workspace profile');
+ let downloads=0;
+ page.on('download',()=>downloads++);
+ await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ const preview=page.getByRole('dialog',{name:'Envelope labels preview'});
+ await preview.locator('canvas').first().waitFor();
+ await assertFits('Envelope PDF preview on a 320px phone');
+ if(downloads!==0||await sender.getByRole('button',{name:'Download PDF',exact:true}).count())throw Error('PDF downloaded before review or exposed Download outside the preview');
+ const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).click()]);
+ await download.saveAs(path.join(output,'envelope-labels-synthetic.pdf'));
+ await preview.getByRole('button',{name:'Close dialog'}).click();
+ await senderSelect.selectOption('custom');
+ const nameInput=sender.getByLabel('Name',{exact:true});
+ if(await nameInput.inputValue()!=='Example Chambers')throw Error('Custom sender did not start from the existing details');
+ await nameInput.fill('Custom Synthetic Sender');
+ await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ await preview.getByText('Custom Synthetic Sender',{exact:true}).waitFor();
+ if(downloads!==1)throw Error('Reopening the preview downloaded another PDF');
+ await preview.getByRole('button',{name:'Close dialog'}).click();
+ await senderSelect.selectOption('default');
+ await sender.getByText(/8 Synthetic Lane.*Meerut.*Uttar Pradesh.*250002/).waitFor();
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.getByText('1 labels ready · 0 to review',{exact:true}).waitFor({timeout:30000});
+
+ const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const downloaded=await pdfjs.getDocument({data:new Uint8Array(fs.readFileSync(path.join(output,'envelope-labels-synthetic.pdf'))),isEvalSupported:false,
+  standardFontDataUrl:path.join(root,'node_modules/pdfjs-dist/standard_fonts').replace(/\\/g,'/')+'/'}).promise;
+ try {
+  const sheet=await downloaded.getPage(1);
+  const text=(await sheet.getTextContent()).items.filter(item=>item.str?.trim());
+  const recipient=text.filter(item=>item.transform[4]>175 && item.transform[4]<422).map(item=>item.str.trim());
+  const senderText=text.filter(item=>item.transform[4]<160).map(item=>item.str.trim());
+  if(downloaded.numPages!==1 || !recipient.includes('ROHTA STAIONERS') || !recipient.includes('7/8A Synthetic Road')
+    || !recipient.includes('Ph. 0121 2345678, +91 98765 43210') || !recipient.some(line=>line.endsWith('250002'))
+    || !senderText.includes('Example Chambers') || text.some(item=>item.str.includes('99990000'))) {
+   throw Error('Independent PDF region check did not match the approved recipient and sender');
+  }
+ } finally {await downloaded.destroy();}
+ if(process.argv.includes('--envelope-rotations')){
+  const {PDFDocument,StandardFonts}=require('pdf-lib');
+  const digital=await PDFDocument.create(),sheet=digital.addPage([600,720]);
+  const font=await digital.embedFont(StandardFonts.Helvetica);
+  const lines=['Example Ledger Issuer','Issuer phone 011 99990000','To,','SYNTHETIC DIGITAL RECIPIENT','29/4 Example Road','Meerut - 250002','Uttar Pradesh','Document No.  Posting Date  Narration'];
+  lines.forEach((text,index)=>sheet.drawText(text,{x:40,y:[670,640,554,524,494,464,434,366][index],font,size:20}));
+  await page.locator('input[type=file][multiple]').setInputFiles([
+   {name:'synthetic-ledger-0.png',mimeType:'image/png',buffer:Buffer.from(await photo(0),'base64')},
+   {name:'synthetic-ledger-90.png',mimeType:'image/png',buffer:Buffer.from(await photo(90),'base64')},
+   {name:'synthetic-ledger-270.png',mimeType:'image/png',buffer:Buffer.from(await photo(270),'base64')},
+   {name:'synthetic-positioned.pdf',mimeType:'application/pdf',buffer:Buffer.from(await digital.save())}
+  ]);
+  await page.getByRole('option',{name:/SYNTHETIC DIGITAL RECIPIENT/}).waitFor({state:'attached',timeout:120000});
+  const options=await page.getByRole('region',{name:'Recipient review'}).getByLabel('Recipient').locator('option').allTextContents();
+  if(options.filter(value=>value==='ROHTA STAIONERS · duplicate').length!==3)throw Error('Rotated copies did not match: '+JSON.stringify({options,sources:await page.locator('.envelope-sources li').allTextContents()}));
+  await page.getByRole('region',{name:'Recipient review'}).getByLabel('Recipient').selectOption({label:'SYNTHETIC DIGITAL RECIPIENT · review'});
+  if(await page.getByRole('region',{name:'Recipient review'}).getByLabel('Phone numbers',{exact:false}).inputValue())throw Error('Issuer phone leaked into the recipient');
+  console.log('Real local OCR on 0°, 90° and 270° copies, and positioned PDF extraction without recipient phones passed');
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ console.log('Real local OCR on an upside-down ledger, exact-file dedupe, failed-source exclusion, mobile review, checked PDF download and draft reopening passed');
+ return;
+}
+
 if (process.argv.includes('--help-guide')) {
  for (const [width,height,theme] of [[320,852,'light'],[375,852,'dark'],[768,1024,'light'],[844,390,'dark'],[1280,900,'dark'],[1440,900,'light']]) {
   previewTheme=theme;

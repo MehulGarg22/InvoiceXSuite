@@ -12,7 +12,7 @@ import type { PageKind } from './ContentLoading';
 import { useTimedMessage } from './useTimedMessage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, CircleHelp, Banknote, FileBarChart2, Home, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
+import { Mail, Menu, CircleHelp, Banknote, FileBarChart2, Home, FolderOpen, LogOut, Monitor, Moon, Sun, Archive, FilePenLine, ArrowUpRight, UserRound, UsersRound } from 'lucide-react';
 import type { Settings, TemplateId } from '../../models/invoice';
 import { development, errorText, settings } from '../../services/api';
 import { useAuth } from '../loginAuth/authContext';
@@ -140,6 +140,7 @@ export function Workspace() {
         <Link to="/cases" aria-current={route.pathname === '/cases' ? 'page' : undefined}><NyayDeskMark size={19} />MSME Petitions</Link>
         <Link to="/recoveries" aria-current={route.pathname === '/recoveries' ? 'page' : undefined}><Banknote size={19} />MSME Recovery</Link>
         <Link to="/reports" aria-current={route.pathname === '/reports' ? 'page' : undefined}><FileBarChart2 size={19} />Client Reports</Link>
+        <Link to="/envelope-labels" aria-current={route.pathname === "/envelope-labels" ? "page" : undefined}><Mail size={19} />Envelope Labels</Link>
         <Link className="sidebar-clients" data-guide="clients" to="/dashboard?action=clients" aria-haspopup="dialog"><UsersRound size={19} />Saved Company Clients</Link>
       </nav>
       <div className="sidebar-bottom">
