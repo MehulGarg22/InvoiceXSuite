@@ -376,7 +376,7 @@ if(process.argv.includes('--editor-templates-mobile')){
   if(!state.inside||!state.clear||!state.hit||(touchTarget&&state.height<44))
    throw Error(description+' is clipped or obscured: '+JSON.stringify(state));
  }
- for(const viewport of [{width:320,height:852},{width:844,height:390}]){
+ for(const viewport of [{width:320,height:568},{width:320,height:852},{width:844,height:390}]){
   await page.setViewportSize(viewport);
   for(const template of model.templateIds.filter(value=>value!=='advocate-expense-bill')){
    invoice.snapshot.template=template;
@@ -386,6 +386,16 @@ if(process.argv.includes('--editor-templates-mobile')){
    await paper.getByRole('heading',{name:'Bill to',exact:true}).waitFor();
    const edit=name=>paper.getByRole('textbox',{name,exact:true});
    const button=name=>paper.getByRole('button',{name,exact:true});
+   const billActions=page.getByRole('button',{name:'Bill actions',exact:true});
+   if(await billActions.isVisible()){
+    await billActions.click();
+    const history=page.locator('#bill-document-actions').getByRole('button',{name:'History',exact:true});
+    await controlFits(history,label+' History',{touchTarget:true});
+    await history.focus();
+    await page.keyboard.press('Escape');
+    if(await billActions.getAttribute('aria-expanded')!=='false'||await history.isVisible())
+     throw Error(label+' bill actions did not close');
+   }
    const addColumn=button('Add column');
    await controlFits(addColumn,label+' Add column',{touchTarget:true});
    await addColumn.click();
@@ -422,7 +432,12 @@ if(process.argv.includes('--editor-templates-mobile')){
    const clear=await page.locator('.bill-pdf-preview').evaluate(el=>{
     const workspace=el.querySelector('.viewer-workspace'),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
     const view=workspace.getBoundingClientRect();
-    return workspace.clientHeight>=48&&(view.bottom<=dock.top+1||view.right<=dock.left+1)
+    const actions=[...document.querySelectorAll('.floating-editor-actions button')];
+    return actions.length===2&&actions.every(control=>{
+      const box=control.getBoundingClientRect();
+      const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+      return box.top>=0&&box.bottom<=innerHeight+1&&control.contains(hit);
+    })&&workspace.clientHeight>=48&&(view.bottom<=dock.top+1||view.right<=dock.left+1)
       &&[...el.querySelectorAll('.viewer-bar button,.viewer-bar select')].every(control=>{
         const box=control.getBoundingClientRect();
         return box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1;

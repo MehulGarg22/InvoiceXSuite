@@ -3,7 +3,7 @@ import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Copy, Download, Eye, FileInput, History, Image, ListChecks, Paintbrush, PencilLine, Redo2, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
+import { ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Paintbrush, PencilLine, Redo2, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { envelopeSenderPresetName } from '../../models/invoice';
@@ -51,6 +51,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
+  const [showBillActions, setShowBillActions] = useState(false);
+  const billActionsToggle = useRef<HTMLButtonElement>(null);
   const editorArea = useRef<HTMLDivElement>(null);
   const actionDock = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -170,12 +172,21 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       if (!busy && !dialog && !inspector && !assetKind) save();
     }
   }}>
-    <div className="heading editor-heading">
+    <div className="heading editor-heading" onKeyDown={event => {
+      if (event.key === 'Escape' && showBillActions && billActionsToggle.current?.getClientRects().length) {
+        setShowBillActions(false);
+        billActionsToggle.current.focus();
+      }
+    }}>
       <div>
         <div className="title-row"><h1 aria-label={state.draft.name || 'Untitled document'}><InlineText label="Document name" value={state.draft.name} maxLength={150} disabled={busy}
           placeholder="Untitled document" change={name => draft.change(current => ({...current,name}))} /></h1><span className="document-status-pair"><Status value={snapshot.metadata.status} /><span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online." data-state={draft.dirty || draft.conflict || draft.offline ? "pending" : "saved"} role="status">{status}</span></span></div>
       </div>
-      <div className="actions">
+      <button ref={billActionsToggle} type="button" className="bill-actions-toggle"
+        aria-expanded={showBillActions} aria-controls="bill-document-actions" onClick={() => setShowBillActions(open => !open)}>
+        Bill actions <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <div className="actions" id="bill-document-actions" data-expanded={showBillActions}>
         <button className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}><Undo2 size={18} /></button>
         <button className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}><Redo2 size={18} /></button>
         <button data-guide="import" disabled={busy} onClick={() => setDialog('import')}><FileInput size={17} />Import</button>

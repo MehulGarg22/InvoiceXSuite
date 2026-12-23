@@ -268,7 +268,7 @@ Page options replaces Show / Hide Fields and contains document visibility settin
 
 ### Mobile bill editing and closing line (24 December 2026)
 
-On narrow portrait screens, the bill editor scrolls above the Save and Export dock. In short landscape layouts it scrolls beside the dock. The closing line stays editable in place and carries an accessible Sign-off label.
+On narrow portrait screens, the bill editor and PDF preview sit above a dedicated Save and Export row. Short portrait screens group the secondary header controls under Bill actions. In short landscape layouts, the editor and preview sit beside the dock. The closing line stays editable in place and carries an accessible Sign-off label.
 
 ### Envelope Labels
 
