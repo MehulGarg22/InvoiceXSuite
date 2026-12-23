@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {PRINT_TEXT_SIZES} from './model';
+import {LABEL_PAPER_SIZES,PRINT_TEXT_SIZES} from './model';
 import type {Drafts} from './storage';
 
 const signature=new TextEncoder().encode('NYAYDESK-ENVELOPES/1\n');
@@ -30,7 +30,10 @@ const source=z.strictObject({
 });
 const batch=z.strictObject({
   id,title:text,sender:address,senderChoice:text.optional(),senderConfirmed:z.boolean(),sources:z.array(source),
-  spacious:z.boolean(),labelLayout:z.strictObject({rows:integer.min(1).max(4),columns:integer.min(1).max(3),fontSize:z.union(PRINT_TEXT_SIZES.map(size=>z.literal(size))).optional()}).optional(),
+  spacious:z.boolean(),labelLayout:z.strictObject({
+    rows:integer.min(1).max(4),columns:integer.min(1).max(3),
+    fontSize:z.union(PRINT_TEXT_SIZES.map(size=>z.literal(size))).optional(),paperSize:z.enum(LABEL_PAPER_SIZES).optional(),
+  }).optional(),
 });
 const manifest=z.strictObject({
   batches:z.array(batch).min(1),profiles:z.array(z.strictObject({id,label:text,address})),

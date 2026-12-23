@@ -9,7 +9,9 @@ export type SourcePage = { number: number; recipients: Recipient[]; excluded: bo
 export type Source = { id: string; kind?: 'manual'; file: File; hash: string; status: 'queued' | 'reading' | 'ready' | 'failed' | 'cancelled'; pages: SourcePage[]; excluded: boolean; duplicateOf?: string; pdfReaderVersion?: number; progress?: string; error?: string };
 export const PRINT_TEXT_SIZES = [10,12,14,16] as const;
 export type PrintTextSize = typeof PRINT_TEXT_SIZES[number];
-export type LabelLayout = { rows: number; columns: number; fontSize?: PrintTextSize };
+export const LABEL_PAPER_SIZES = ['a4','envelope-4x9'] as const;
+export type LabelPaperSize = typeof LABEL_PAPER_SIZES[number];
+export type LabelLayout = { rows: number; columns: number; fontSize?: PrintTextSize; paperSize?: LabelPaperSize };
 export type Batch = { id: string; title: string; sender: Address; senderChoice?: string; senderConfirmed: boolean; sources: Source[]; spacious: boolean; labelLayout?: LabelLayout };
 
 export const isUploadedSource = (source:Source) => source.kind!=='manual';

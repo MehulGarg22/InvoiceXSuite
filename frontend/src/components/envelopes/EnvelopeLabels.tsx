@@ -9,7 +9,7 @@ import {isUploadedSource,missing,newRecipient,review,suspiciousPhones,type Addre
 import {EnvelopePhotoCrop} from './EnvelopePhotoCrop';
 import {isPhotoFile} from './photo';
 import {EnvelopePdfPreview} from './EnvelopePdfPreview';
-import {DEFAULT_LABEL_LAYOUT} from './labelsPdf';
+import {DEFAULT_ENVELOPE_LAYOUT} from './labelsPdf';
 import {AddressFields,RecipientForm} from './Review';
 import {envelopeSenderRequest,hasSender,sameSender,selectEnvelopeSender,senderFromProfile} from './sender';
 import {useEnvelopeDrafts} from './useEnvelopeDrafts';
@@ -65,7 +65,7 @@ function EnvelopeWorkspace({owner}:{owner:string}) {
   const showSenderFields=senderChoice==='custom'||(!loadingProfile&&!!senderMissing.length)||senderPhoneIssue;
   const defaultName=(senderChoice==='default'&&batch?.sender.name)||defaultSender?.name;
   const envelopeDefault=!!(savedSender??cloudSender??drafts?.defaultSender);
-  const layout=batch?.labelLayout??(batch?.spacious?{rows:2,columns:2}:DEFAULT_LABEL_LAYOUT);
+  const layout={...DEFAULT_ENVELOPE_LAYOUT,...(batch?.labelLayout??(batch?.spacious?{rows:2,columns:2}:undefined))};
 
   useEffect(()=>{
     if(batch&&defaultSender&&(batch.senderChoice==='default'||(!batch.senderChoice&&!hasSender(batch.sender)))

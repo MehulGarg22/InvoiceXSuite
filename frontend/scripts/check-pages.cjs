@@ -642,6 +642,19 @@ if(process.argv.includes('--envelope-print-settings')){
  if(await page.evaluate(()=>document.documentElement.dataset.textSize)!=='larger')throw Error('App text size did not persist');
  await assertFits('Envelope Labels at 320px with extra-large app text');
  await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ if(await preview.getByRole('combobox',{name:'Print on',exact:true}).inputValue()!=='envelope-4x9')throw Error('Direct envelope printing did not default');
+ if(await preview.getByLabel('Rows per sheet').isVisible())throw Error('Sheet grid controls appeared in the direct envelope layout');
+ await waitForPdf('.envelope-preview');
+ await assertFits('4 by 9 inch envelope preview at 320px');
+ const [directDownload]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).click()]);
+ const {PDFDocument,PrintScaling}=require('pdf-lib');
+ const directPdf=await PDFDocument.load(fs.readFileSync(await directDownload.path()));
+ const directPage=directPdf.getPage(0);
+ if(directPdf.getPageCount()!==1||directPage.getWidth()!==648||directPage.getHeight()!==288
+  ||directPdf.catalog.getOrCreateViewerPreferences().getPrintScaling()!==PrintScaling.None){
+  throw Error('The direct PDF did not match the 4 by 9 inch envelope at actual size');
+ }
+ await preview.getByRole('combobox',{name:'Print on',exact:true}).selectOption('a4');
  await preview.getByLabel('Rows per sheet').selectOption('2');
  await preview.getByLabel('Print text size').selectOption('16');
  await waitForPdf('.envelope-preview');
@@ -654,6 +667,7 @@ if(process.argv.includes('--envelope-print-settings')){
   standardFontDataUrl:path.join(root,'node_modules/pdfjs-dist/standard_fonts').replace(/\\/g,'/')+'/'}).promise;
  try {
   const sheet=await pdf.getPage(1);
+  if(Math.abs(sheet.view[2]-841.89)>.1||Math.abs(sheet.view[3]-595.28)>.1)throw Error('A4 sheet size was not retained');
   const lines=(await sheet.getTextContent()).items;
   for(const expected of ['Envelope Sender','From,','To,']){
    const line=lines.find(item=>item.str===expected);
@@ -662,6 +676,7 @@ if(process.argv.includes('--envelope-print-settings')){
  } finally {await pdf.destroy();}
  await preview.getByRole('button',{name:'Close dialog'}).click();
  await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
+ if(await preview.getByRole('combobox',{name:'Print on',exact:true}).inputValue()!=='a4')throw Error('A4 print choice was not retained');
  if(await preview.getByLabel('Print text size').inputValue()!=='16')throw Error('Print size choice was not retained');
  await page.setViewportSize({width:1440,height:900});
  await assertFits('16 pt label preview at 1440px');
@@ -821,7 +836,7 @@ if (process.argv.includes('--envelope-camera')) {
  }
  await touch.detach();
  await screenshot('envelope-camera-crop-390');
- await crop.getByRole('button',{name:'Save edit',exact:true}).tap();
+ await crop.getByRole('button',{name:'Save edit',exact:true}).click();
  await crop.waitFor({state:'hidden'}).catch(async error=>{
   console.error('Camera crop stayed open:',await crop.innerText(),errors);
   throw error;
@@ -839,8 +854,11 @@ if (process.argv.includes('--envelope-camera')) {
  await review.getByText('2 labels ready · 0 to review',{exact:true}).waitFor();
  await previewButton.tap();
  await waitForPdf('.envelope-preview');
- await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
+ await preview.getByText('2 envelopes · One per page',{exact:true}).waitFor();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
+ await preview.getByRole('button',{name:'Next page'}).click();
+ await preview.locator('.page-count').getByText('2 / 2',{exact:true}).waitFor();
+ await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  for(const [width,height] of [[320,700],[390,844],[768,1024],[844,390],[1440,900]]){
   await page.setViewportSize({width,height});
   await assertFits('Envelope camera and PDF preview '+width+'x'+height);
@@ -850,8 +868,14 @@ if (process.argv.includes('--envelope-camera')) {
   }));
   if(size.overflow||size.small)throw Error('Camera preview controls do not fit at '+width+'x'+height);
  }
- const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).tap()]);
+ const [download]=await Promise.all([page.waitForEvent('download'),preview.getByRole('button',{name:'Download PDF'}).click()]);
  await download.saveAs(path.join(output,'envelope-camera-audit.pdf'));
+ const {PDFDocument,PrintScaling}=require('pdf-lib');
+ const envelopes=await PDFDocument.load(fs.readFileSync(await download.path()));
+ if(envelopes.getPageCount()!==2||envelopes.getPages().some(sheet=>sheet.getWidth()!==648||sheet.getHeight()!==288)
+  ||envelopes.catalog.getOrCreateViewerPreferences().getPrintScaling()!==PrintScaling.None){
+  throw Error('The downloaded PDF did not contain two 9 by 4 inch envelopes at actual size');
+ }
  await preview.getByRole('button',{name:'Close dialog'}).tap();
  const launchDrafts=page.getByRole('button',{name:'Manage drafts',exact:true});
  const draftManager=page.getByRole('dialog',{name:'Manage envelope drafts'});
@@ -909,10 +933,11 @@ if (process.argv.includes('--envelope-camera')) {
  await draftManager.getByRole('button',{name:'Close dialog'}).tap();
  await review.getByText('2 labels ready · 0 to review',{exact:true}).waitFor();
  await previewButton.tap();
- await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  await preview.locator('.textLayer').getByText('Manual Camera Workflow',{exact:true}).waitFor();
+ await preview.getByRole('button',{name:'Next page'}).click();
+ await preview.locator('.textLayer').getByText('Camera Sample Store',{exact:true}).waitFor();
  if(errors.length)throw Error(errors.join(' | '));
- console.log('Keyboard, touch and mouse crop, excluded text, desktop photo cancellation, rotated JPEG OCR, PDF, private backup confirmations and draft management passed at five viewport sizes.');
+ console.log('Keyboard, touch and mouse crop, excluded text, desktop photo cancellation, rotated JPEG OCR, exact 4 by 9 inch envelope PDF, private backup confirmations and draft management passed at five viewport sizes.');
  return;
 }
 if (process.argv.includes('--envelope-labels')) {
@@ -974,6 +999,7 @@ if (process.argv.includes('--envelope-labels')) {
  page.on('download',()=>downloads++);
  await sender.getByRole('button',{name:'Preview PDF',exact:true}).click();
  const preview=page.getByRole('dialog',{name:'Envelope labels preview'});
+ await preview.getByRole('combobox',{name:'Print on',exact:true}).selectOption('a4');
  await preview.locator('canvas').first().waitFor();
  await assertFits('Envelope PDF preview on a 320px phone');
  if(downloads!==0||await sender.getByRole('button',{name:'Download PDF',exact:true}).count())throw Error('PDF downloaded before review or exposed Download outside the preview');

@@ -1,5 +1,6 @@
 import {blankAddress,differentFields,missing,newBatch,parseAddress,review,suspiciousPhones,type Address,type Batch,type Recipient,type Source} from './model';
-import {makeLabels,sheetCount} from './labelsPdf';
+import {PDFDocument,PrintScaling} from 'pdf-lib';
+import {DEFAULT_ENVELOPE_LAYOUT,makeLabels,sheetCount} from './labelsPdf';
 
 const sender:Address={...blankAddress(),name:'Example Chambers',street:'8 Synthetic Lane',city:'Meerut',state:'Uttar Pradesh',pin:'250002',phones:'0121 2345678'};
 const raw='ROHTA STAIONERS\n7/8A Synthetic Road\nExample Town (Example Town) - 250002\nUttar Pradesh\nPh. 0121 2345678, +91 98765 43210';
@@ -53,6 +54,22 @@ test.each([[0,0],[1,1],[6,1],[7,2],[12,2],[13,3],[30,5]])('paginates %i labels a
   expect(pdf.expected).toHaveLength(sheets);
   expect(pdf.expected.flat().filter(line=>line.text==='To,')).toHaveLength(copies);
   expect(pdf.expected.flat().filter(line=>line.text===sender.name)).toHaveLength(copies);
+});
+test('prints one recipient copy per exact 9 by 4 inch envelope at actual size',async()=>{
+  const recipients=[entry(1),entry(1),entry(2)];
+  const {bytes,expected}=await makeLabels(sender,recipients,DEFAULT_ENVELOPE_LAYOUT);
+  const document=await PDFDocument.load(bytes);
+  expect(document.getPageCount()).toBe(sheetCount(recipients.length,DEFAULT_ENVELOPE_LAYOUT));
+  expect(document.catalog.getOrCreateViewerPreferences().getPrintScaling()).toBe(PrintScaling.None);
+  document.getPages().forEach((page,index)=>{
+    expect(page.getSize()).toEqual({width:648,height:288});
+    expect(expected[index].filter(line=>line.text.startsWith('Synthetic Office')).map(line=>line.text))
+      .toEqual([recipients[index].address.name]);
+    const from=expected[index].find(line=>line.text==='From,')!;
+    const to=expected[index].find(line=>line.text==='To,')!;
+    expect(from.x).toBeLessThan(to.x);
+    expect(from.y).toBeGreaterThan(to.y);
+  });
 });
 test('blocks an overlong sender instead of clipping it',async ()=>{
   await expect(makeLabels({...sender,street:Array(28).fill(sender.street).join('\n')},[entry(1)])).rejects.toThrow('too tall');

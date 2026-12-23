@@ -18,13 +18,15 @@ function fixture():Drafts {
   return {batches:[batch],profiles:[],defaultSender:sender,current:batch.id};
 }
 
-test('round-trips drafts, approvals, sender, layout, source bytes and original filename',async()=>{
+test.each([undefined,'envelope-4x9','a4'] as const)('round-trips drafts and print format %s',async paperSize=>{
   const source=fixture();
+  const layout={rows:2,columns:1,fontSize:16 as const,...(paperSize&&{paperSize})};
+  source.batches[0].labelLayout=layout;
   const restored=await readEnvelopeBackup(createEnvelopeBackup(source));
   expect(restored).toMatchObject({current:source.current,defaultSender:source.defaultSender});
   const [batch]=restored.batches;
   const [upload]=batch.sources;
-  expect(batch.labelLayout).toEqual({rows:2,columns:1,fontSize:16});
+  expect(batch.labelLayout).toEqual(layout);
   expect(upload.pages[0].recipients[0]).toMatchObject({approved:true,address:{pin:'110001'}});
   expect(upload.file).toMatchObject({name:'camera.jpg',type:'image/jpeg',lastModified:42});
   expect(await upload.file.text()).toBe('synthetic original');
