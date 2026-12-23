@@ -90,3 +90,19 @@ test('does not print headings for empty optional sections while retaining popula
   expect(container.textContent).toContain('Terms:Test terms');
   expect(container.textContent).toContain('Bank Details:Test account');
 });
+
+test.each(templateIds)('uses edited layout order in the %s PDF', template => {
+  const snapshot = newDraft(template).snapshot;
+  snapshot.metadata.coverNote = 'Test position cover';
+  snapshot.metadata.sectionHeading = 'Test position heading';
+  snapshot.metadata.notes = 'Test position note';
+  snapshot.issuer.signOffText = 'Test position closing';
+  snapshot.design.blockLayouts = {[template]:{
+    align:{closing:'right',cover:'center'},
+    order:{header:['section','cover'],footer:['closing','notes']},
+  }};
+  const {container} = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+  const content=container.textContent ?? '';
+  expect(content).toMatch(/Test position headingTest position cover/);
+  expect(content.indexOf('Test position closing')).toBeLessThan(content.indexOf('Test position note'));
+});

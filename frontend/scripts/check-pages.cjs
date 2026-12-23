@@ -32,6 +32,7 @@ async function extractedPdf(file){const{fork}=require('node:child_process');cons
 let previewTheme='system';
 let envelopePreset;
 let gatedRequest;
+let layoutSave;
 (async()=>{
 const browser=await chromium.launch({channel:'msedge',headless:true});
 try{
@@ -57,7 +58,13 @@ await context.route('**/*',async route=>{
  let data;
  if(resource==='/api/session')data={owner:'synthetic-user'};
  else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({theme:previewTheme});
- else if(resource==='/api/invoices/synthetic-bill')data=invoice;
+ else if(resource==='/api/invoices/synthetic-bill'){
+  if(process.argv.includes('--bill-layout-controls')&&route.request().method()==='PUT'){
+   layoutSave=route.request().postDataJSON();
+   Object.assign(invoice,model.invoiceSchema.parse({...invoice,...layoutSave.draft,version:invoice.version+1}));
+  }
+  data=invoice;
+ }
  else if(resource==='/api/invoices')data=page([invoice]);
  else if(resource==='/api/presets'){
   if(route.request().method()==='POST'&&process.argv.includes('--envelope-print-settings')){
@@ -246,8 +253,9 @@ if(process.argv.includes('--editor-layout')){
   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
   const form=page.locator('.bill-sheet-scroll');
   await form.waitFor();
-  const field=name=>form.getByRole('textbox',{name,exact:true});
-  const dates=['Issue date','Due date'].map(name=>form.getByLabel(name,{exact:true}));
+  const details=page.locator('.bill-details-bar'),detailsToggle=details.getByRole('button',{name:'Bill details',exact:true});
+  const field=name=>(name==='Document number'?details:form).getByRole('textbox',{name,exact:true});
+  const dates=['Issue date','Due date'].map(name=>details.getByLabel(name,{exact:true}));
   const longName=invoice.snapshot.recipient.organization;
   if(await field('Client or company name').inputValue()!==longName||await field('Contact person (optional)').count())throw Error('Client name was repeated');
   await form.getByRole('button',{name:'Choose saved client',exact:true}).click();
@@ -277,12 +285,18 @@ if(process.argv.includes('--editor-layout')){
    ['Client or company name','Reviewed Sample Company'],['Recipient address','14 Example Road\nExample City'],
    ['Cover note','Reviewed cover note'],['Particular','Reviewed bill entry'],['Amount override','1200.10'],
    ['Total override','1250.20'],['Notes','Reviewed notes'],['Terms','Reviewed terms'],['Bank details','Reviewed bank account'],
-  ])await field(name).fill(value);
+  ]){
+   if(name==='Document number'&&await detailsToggle.isVisible())await detailsToggle.click();
+   await field(name).fill(value);
+   if(name==='Document number'&&await detailsToggle.isVisible())await detailsToggle.click();
+  }
   const title=page.getByRole('textbox',{name:'Document name',exact:true});
   await title.fill('Reviewed synthetic bill');
+  if(await detailsToggle.isVisible())await detailsToggle.click();
   await dates[0].fill('2026-12-24');
   await dates[1].fill('2026-12-31');
-  for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=145&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
+  for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=112&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
+  if(await detailsToggle.isVisible())await detailsToggle.click();
   await form.getByRole('button',{name:'Add row',exact:true}).click();
   await field('Particular').nth(1).fill('Second row');
   await form.getByRole('button',{name:'Move row 2 up',exact:true}).click();
@@ -345,6 +359,136 @@ if(process.argv.includes('--editor-layout')){
   if(!previewClear)throw Error('PDF preview has no usable space above the dock at '+viewport.width);
   await screenshot('editor-layout-'+viewport.width);
   console.log('Edited and previewed bill at '+viewport.width+'x'+viewport.height);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
+ return;
+}
+
+
+if(process.argv.includes('--bill-layout-controls')){
+ const touch=await context.newCDPSession(page);
+ invoice.name='Sample bill layout';
+ invoice.snapshot.metadata.notes='Layout note';
+ invoice.snapshot.metadata.coverNote='Layout cover line';
+ invoice.snapshot.metadata.sectionHeading='Layout entries';
+ invoice.snapshot.issuer.designation='Advocate';
+ invoice.snapshot.recipient={...invoice.snapshot.recipient,clientName:'Example Company',organization:'Example Company'};
+ invoice.snapshot.lineItems=[model.lineItemSchema.parse({id:'layout-row',particular:'Sample services',amount:'2500'})];
+ page.setDefaultTimeout(10000);
+ const rect=async el=>el.evaluate(node=>node.getBoundingClientRect().toJSON());
+ const button=name=>page.getByRole('button',{name,exact:true});
+ let lastViewport;
+ for(const viewport of [{width:320,height:568},{width:375,height:812},{width:768,height:1024},{width:1280,height:800},{width:1440,height:900},{width:844,height:390}]){
+  lastViewport=viewport;
+  const windowName=viewport.width+'x'+viewport.height;
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:viewport.width<=844,maxTouchPoints:1});
+  await page.setViewportSize(viewport);
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const paper=page.locator('.bill-sheet'), sheet=page.locator('.bill-sheet-scroll'), details=page.locator('.bill-details-bar');
+  await paper.waitFor();
+  const toggle=details.getByRole('button',{name:'Bill details',exact:true});
+  const pin=await rect(details);
+  await sheet.evaluate(el=>{el.scrollTop=400;});
+  if(Math.abs((await rect(details)).top-pin.top)>1||await sheet.locator('.bill-details-bar').count())
+   throw Error(windowName+' Bill details scrolls with the bill');
+  if(await toggle.isVisible())await toggle.click();
+  await details.getByRole('textbox',{name:'Document number',exact:true}).fill('LAYOUT-42');
+  if(await toggle.isVisible())await toggle.click();
+  await button('More options').click();
+  for(const name of ['Style & Template','Page options','Logo & Stamp','Check Bill']){
+   const item=page.getByRole('menuitem',{name,exact:true});
+   await item.waitFor();
+   const box=await rect(item);
+   if(box.height<44||box.left<0||box.right>viewport.width+1||box.top<0||box.bottom>viewport.height+1)
+    throw Error(windowName+' clipped menu item '+name);
+  }
+  const check=page.getByRole('menuitem',{name:'Check Bill',exact:true});
+  await check.click();
+  await page.getByRole('dialog',{name:'Check Bill',exact:true}).waitFor();
+  await closeDialog();
+  await button('Edit Layout').click();
+  const active=paper.locator('[data-layout-block=closing]');
+  await active.getByRole('button',{name:'Position Signature and closing',exact:true}).click();
+  await active.getByRole('group',{name:'Signature and closing position'}).getByRole('button',{name:'Right',exact:true}).click();
+  const sign=paper.locator('[data-layout-block=signOff]');
+  if(await sign.getAttribute('data-layout-align')!=='right')throw Error(windowName+' closing alignment is missing');
+  const cover=paper.locator('[data-layout-block=cover]');
+  const heading=paper.locator('[data-layout-block=section]');
+  await cover.getByRole('button',{name:'Position Cover note',exact:true}).click();
+  const coverControls=cover.getByRole('group',{name:'Cover note position'});
+  await coverControls.getByRole('button',{name:'Center',exact:true}).click();
+  await coverControls.getByRole('button',{name:'Down',exact:true}).click();
+  if(!await heading.evaluate((el,selector)=>el.compareDocumentPosition(document.querySelector(selector))&Node.DOCUMENT_POSITION_FOLLOWING,
+   '.bill-sheet [data-layout-block=cover]'))throw Error(windowName+' cover was not reordered');
+  const signature=paper.locator('[data-layout-block=signature]');
+  const handle=signature.getByRole('button',{name:'Position Signature',exact:true});
+  await handle.click();
+  await signature.getByRole('group',{name:'Signature position'}).getByRole('button',{name:'Left',exact:true}).click();
+  if(await signature.getAttribute('data-layout-align')!=='left')throw Error(windowName+' signature placement was not applied');
+  if(viewport.width===1440){
+   await button('Undo').click();
+   if(await signature.getAttribute('data-layout-align')!=='right')throw Error('Undo did not restore inherited signature alignment');
+   await button('Redo').click();
+   if(await signature.getAttribute('data-layout-align')!=='left')throw Error('Redo did not reapply signature placement');
+   // Start from a visible handle. A horizontal pointer drag snaps the text onto the right lane.
+   const noteHandle=paper.getByRole('button',{name:'Position Notes',exact:true});
+   await noteHandle.evaluate(el=>el.scrollIntoView({block:'center'}));
+   const start=await rect(noteHandle), bounds=await rect(paper);
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+   await page.mouse.down();
+   await page.mouse.move(bounds.x+bounds.width*.8,start.y+start.height/2,{steps:12});
+   await page.mouse.up();
+   if(await paper.locator('[data-layout-block=notes]').getAttribute('data-layout-align')!=='right')
+    throw Error('Pointer drag did not snap Notes to the right');
+  }
+  await button('Done').click();
+  if(await paper.getByRole('button',{name:/^Position /}).count())throw Error(windowName+' layout controls stayed visible');
+  const fit=await sheet.evaluate(el=>({h:el.clientHeight,w:el.clientWidth,scroll:el.scrollWidth,
+   chrome:[...document.querySelectorAll('.workspace-content > *,main.editor > *,.bill-editor-workspace > *')].map(item=>[item.className,item.offsetTop,item.offsetHeight])}));
+  if(fit.h<80||fit.scroll>fit.w+1)throw Error(windowName+' bill workspace has insufficient space '+JSON.stringify(fit));
+  await assertFits(windowName+' editor');
+  await button('Preview PDF').click();
+  await waitForPdf('.bill-pdf-preview');
+  const layer=page.locator('.bill-pdf-preview .textLayer');
+  const signOff=layer.getByText('Thank you.',{exact:true});
+  await signOff.waitFor();
+  const coverBox=await rect(layer.getByText('Layout cover line',{exact:true}));
+  const sectionBox=await rect(layer.getByText('Layout entries',{exact:true}));
+  const signBox=await rect(signOff);
+  const view=await rect(layer.last());
+  if(!(coverBox.top>sectionBox.top&&coverBox.x+coverBox.width/2>view.x+view.width*.35&&signBox.x>view.x+view.width*.65))
+   throw Error(windowName+' PDF layout differs from editor');
+  if(await page.getByText(/Blank PDF pages:/).count())throw Error(windowName+' has a blank page');
+  const dock=await rect(page.locator('.floating-editor-actions')), workspace=await rect(page.locator('.viewer-workspace'));
+  if(workspace.height<48||!(workspace.bottom<=dock.top+1||workspace.right<=dock.left+1))throw Error(windowName+' preview collides with Save and Export');
+  await assertFits(windowName+' preview');
+  await button('Save').click();
+  await page.getByText('Changes saved.',{exact:true}).waitFor();
+  if(!layoutSave||Object.hasOwn(layoutSave.draft.snapshot.design,'blockLayouts')||
+    layoutSave.draft.snapshot.design.signaturePlacement!=='left')throw Error(windowName+' layout wire gate or image placement failed');
+  if(viewport.width===1440){
+   await button('Export').click();
+   await page.getByRole('dialog',{name:'Export PDF',exact:true}).waitFor();
+   const downloadEvent=page.waitForEvent('download');
+   await page.getByRole('button',{name:'Download PDF',exact:true}).click();
+   const download=await downloadEvent;
+   const exported=await extractedPdf(await download.path());
+   if(!/Layout entries[\s\S]*Layout cover line/.test(exported)||!exported.includes('Thank you.'))
+    throw Error('Downloaded PDF did not retain the edited order and closing line');
+   await closeDialog();
+  }
+  await page.reload({waitUntil:'domcontentloaded'});
+  const saved=paper.locator('[data-layout-block=signOff]');
+  await saved.waitFor();
+  if(await saved.getAttribute('data-layout-align')!=='right')throw Error(windowName+' saved local layout did not reopen');
+  await button('Edit Layout').click();
+  await button('More options').click();
+  await page.getByRole('menuitem',{name:'Reset layout',exact:true}).click();
+  if(await saved.getAttribute('data-layout-align'))throw Error(windowName+' reset did not restore the template layout');
+  await page.keyboard.press('Control+s');
+  await page.getByText('Changes saved.',{exact:true}).waitFor();
+  console.log('Checked pinned details, menu, layout, preview and save at '+windowName);
  }
  if(errors.length)throw Error(errors.join(' | '));
  await touch.detach();
@@ -466,15 +610,16 @@ if(process.argv.includes('--editor-templates')){
  }
  await checkEditorContrast();
  for(const [template,title] of [['classic-tax','Tax Invoice'],['modern-saas','Invoice'],['minimalist','Invoice'],['compact-freelance','Invoice'],['detailed-ledger','Itemized Invoice']]){
-  await page.getByRole('button',{name:'Style & Template',exact:true}).click();
+  await page.getByRole('button',{name:'More options',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Style & Template',exact:true}).click();
   const style=page.getByRole('dialog',{name:'Style & Template',exact:true});
   await style.getByRole('combobox',{name:'Template',exact:true}).selectOption(template);
   await style.getByRole('combobox',{name:'Bill or invoice',exact:true}).selectOption('invoice');
   await closeDialog();
   await paper.getByRole('heading',{name:title,exact:true}).waitFor();
   await paper.getByRole('heading',{name:'Bill to',exact:true}).waitFor();
-  await paper.getByLabel('Issue date',{exact:true}).fill('2026-12-24');
-  await paper.getByLabel('Document number',{exact:true}).fill('INVOICE-42');
+  await page.locator('.bill-details-bar').getByLabel('Issue date',{exact:true}).fill('2026-12-24');
+  await page.locator('.bill-details-bar').getByLabel('Document number',{exact:true}).fill('INVOICE-42');
   await paper.getByLabel('Cover note',{exact:true}).fill('Template PDF sample');
   await assertFits(template+' editor');
   if(template==='modern-saas')await checkEditorContrast();
@@ -1527,7 +1672,7 @@ for(const viewport of viewports){
    await waitForPdf('.preview-panel');await assertFits('Rendered bill preview '+width);
    const editorTab=page.getByRole('button',{name:'Edit Bill',exact:true});
    if(await editorTab.isVisible())await editorTab.click();
-   if(width===320||width===1440)for(const label of ['Style & Template','Page options','Logo & Stamp','Check Bill']){await page.getByRole('button',{name:label,exact:true}).click();await page.getByRole('dialog',{name:label,exact:true}).waitFor();await assertFits('Editor '+label+' '+width);await closeDialog();}
+   if(width===320||width===1440)for(const label of ['Style & Template','Page options','Logo & Stamp','Check Bill']){await page.getByRole('button',{name:'More options',exact:true}).click();await page.getByRole('menuitem',{name:label,exact:true}).click();await page.getByRole('dialog',{name:label,exact:true}).waitFor();await assertFits('Editor '+label+' '+width);await closeDialog();}
   }
   await assertFits(route+' '+width);
   if(process.argv.includes('--badge')){

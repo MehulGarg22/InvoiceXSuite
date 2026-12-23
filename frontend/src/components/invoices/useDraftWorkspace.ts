@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftSchema, invoiceSchema, type Draft, type Invoice } from '../../models/invoice';
 import { ApiError, errorText, invoices } from '../../services/api';
 import { invoiceDraft } from './Controls';
+import { cloudLayoutEnabled, readLocalLayout, wireLayout, withLayout, writeLocalLayout } from '../../services/layoutWire';
 
 const limit = 50;
 export const draftKey = (owner: string, id: string) => 'invoice-ledger:draft:' + owner + ':' + id;
@@ -32,6 +33,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
   useEffect(() => {
     let active = true;
     const cached = readCached(key);
+    const local = readLocalLayout(owner,invoiceId);
     const connected = () => setOffline(false);
     const disconnected = () => setOffline(true);
     window.addEventListener('online', connected);
@@ -39,7 +41,10 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     invoices.get(invoiceId).then(record => {
       if (!active) return;
       if (cached && cached.version !== record.version) setConflict(record);
-      setState({ ...newHistory(cached?.record ?? record, cached?.draft), baseVersion: cached?.version ?? record.version });
+      const base = cached?.record ?? record;
+      const saved = !cloudLayoutEnabled && local ? {...base,snapshot:withLayout(base.snapshot,local)} : base;
+      const draft = cached?.draft ?? (local ? {...invoiceDraft(saved),snapshot:withLayout(saved.snapshot,local)} : undefined);
+      setState({ ...newHistory(saved,draft), baseVersion: cached?.version ?? record.version });
       if (cached) setNotice('Recovered your local edits.');
     }).catch(error => {
       if (!active) return;
@@ -50,7 +55,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     return () => {
       active = false; window.removeEventListener('online', connected); window.removeEventListener('offline', disconnected);
     };
-  }, [invoiceId, key, setNotice]);
+  }, [invoiceId, key, owner, setNotice]);
 
   const dirty = !!state && JSON.stringify(state.draft) !== JSON.stringify(invoiceDraft(state.record));
   useEffect(() => {
@@ -60,6 +65,22 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
       else localStorage.removeItem(key);
     } catch { /* Browser storage is optional. */ }
   }, [dirty, key, state]);
+
+  const localLayout = state?.draft.snapshot.design.blockLayouts;
+  const savedLayout = state?.record.snapshot.design.blockLayouts;
+  const loaded = !!state;
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      const stored = readLocalLayout(owner,invoiceId);
+      if (!cloudLayoutEnabled && (localLayout || stored)) writeLocalLayout(owner,invoiceId,localLayout ?? {});
+      if (cloudLayoutEnabled && stored && JSON.stringify(localLayout ?? {}) === JSON.stringify(savedLayout ?? {})) {
+        writeLocalLayout(owner,invoiceId,undefined);
+      }
+    } catch {
+      setFailure('This browser could not store the bill layout. Check your browser storage before leaving.');
+    }
+  }, [owner,invoiceId,loaded,localLayout,savedLayout]);
 
   function change(updater: (draft: Draft) => Draft) {
     setNotice('');
@@ -81,7 +102,11 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     } : current);
   }
   function accept(record: Invoice, keepEdits = false) {
-    setState(current => newHistory(record, keepEdits && current ? current.draft : invoiceDraft(record)));
+    setState(current => {
+      const retained = current?.draft.snapshot.design.blockLayouts;
+      const saved = !cloudLayoutEnabled && current ? {...record,snapshot:withLayout(record.snapshot,retained)} : record;
+      return newHistory(saved, keepEdits && current ? current.draft : invoiceDraft(saved));
+    });
     setConflict(null); setOffline(false);
   }
   const saveDraft = useCallback(async (updater?: (draft: Draft) => Draft): Promise<Invoice> => {
@@ -91,18 +116,23 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     if (currentConflict.current) throw new Error('Resolve the save conflict before saving or exporting.');
     const targetDraft = updater ? updater(current.draft) : current.draft;
     const payload = draftSchema.parse(targetDraft);
-    if (!updater && JSON.stringify(payload) === JSON.stringify(invoiceDraft(current.record))) return current.record;
-    if (!navigator.onLine) throw new Error('You are offline. Your edits are kept locally. Connect to save or export them.');
+    const savedDraft = draftSchema.parse(invoiceDraft(current.record));
+    if (!updater && JSON.stringify(payload) === JSON.stringify(savedDraft)) return current.record;
+    const localOnly = !cloudLayoutEnabled && JSON.stringify({...payload,snapshot:wireLayout(payload.snapshot)}) ===
+      JSON.stringify({...savedDraft,snapshot:wireLayout(savedDraft.snapshot)});
+    if (!localOnly && !navigator.onLine) throw new Error('You are offline. Your edits are kept locally. Connect to save or export them.');
     const request = (async () => {
       try {
-        const record = await invoices.update(invoiceId, current.record.version, payload);
+        const returned = localOnly ? current.record : await invoices.update(invoiceId,current.record.version,payload);
+        const record = cloudLayoutEnabled ? returned : {...returned,snapshot:withLayout(returned.snapshot,payload.snapshot.design.blockLayouts)};
         const active = latest.current;
         if (active) {
           const next = { ...active, record, baseVersion: record.version,
             draft: active.draft === current.draft ? invoiceDraft(record) : active.draft };
           latest.current = next; setState(next);
         }
-        setNotice('Changes saved.'); setOffline(false);
+        setNotice(localOnly ? 'Layout saved on this device.' : 'Changes saved.');
+        if (!localOnly) setOffline(false);
         return record;
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {

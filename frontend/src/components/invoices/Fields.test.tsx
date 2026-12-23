@@ -3,6 +3,7 @@ import type { SavedClient } from './clientDirectory';
 import { useState } from 'react';
 import { lineItemSchema, newDraft, snapshotSchema, templateIds, type Snapshot } from '../../models/invoice';
 import { DocumentCanvas } from './DocumentCanvas';
+import { BillDetails } from './BillDetails';
 import { Fields } from './Fields';
 
 jest.mock('./Workspace', () => ({ templateNames: {} }));
@@ -21,6 +22,7 @@ function Page({ initial = newDraft().snapshot, changed, options, design, editBra
   return <>
     {options && <Fields {...controls} value={value} change={change} tab="options" />}
     {design && <Fields {...controls} value={value} change={change} tab="design" />}
+    <BillDetails value={value} change={change} busy={false} />
     <DocumentCanvas owner={clients ? "synthetic-owner" : undefined} clients={clients} images={{}} value={value} change={change} editBranding={editBranding} />
     <output data-testid="snapshot">{JSON.stringify(value)}</output>
   </>;

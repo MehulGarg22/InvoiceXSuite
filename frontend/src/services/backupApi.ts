@@ -3,6 +3,17 @@ import {all,record,pathId} from './apiClient';
 import {invoiceSchema,revisionSchema,exportSchema,originalSchema,assetSchema,presetSchema,settingsSchema,backupSchema,originalRequestSchema,exportRequestSchema,type Backup} from '../models/invoice';
 import {uploadSchema,sendFileForVerification} from './files';
 
+import {cloudLayoutEnabled,wireLayout} from './layoutWire';
+
+function wireBackup(backup: Backup): Backup {
+  if (cloudLayoutEnabled) return backup;
+  return {...backup,
+    invoices:backup.invoices.map(invoice=>({...invoice,snapshot:wireLayout(invoice.snapshot)})),
+    revisions:backup.revisions.map(revision=>({...revision,snapshot:wireLayout(revision.snapshot)})),
+    presets:backup.presets.map(wireLayout),
+  };
+}
+
 const backupCollections = {
   invoices: invoiceSchema, revisions: revisionSchema, exports: exportSchema,
   originals: originalSchema, assets: assetSchema, presets: presetSchema,
@@ -23,7 +34,7 @@ export const backups = {
   },
   restore: (data: Backup, mode: 'merge' | 'replace') =>
     record(z.strictObject({ restored: z.number().int() }), '/backup/restore', 'POST', {
-      backup: backupSchema.parse(data), confirmed: true, mode,
+      backup: wireBackup(backupSchema.parse(data)), confirmed: true, mode,
     }),
 };
 const maintenanceResult = z.strictObject({ removed: z.number().int(), cursor: z.string().nullable() });

@@ -1,13 +1,13 @@
 import { Document, Image, Link, Page, Text, View, pdf } from '@react-pdf/renderer';
-import { asScaled, safeUrl, type AssetKind, type Snapshot } from '../../models/invoice';
+import { Fragment, type ReactElement } from 'react';
+import { asScaled, safeUrl, type AssetKind, type LayoutAlignment, type LayoutBlock, type LayoutGroup, type Snapshot } from '../../models/invoice';
 import { decimalAmount, lineAmount, totals } from '../../models/amounts';
-import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, columnsFor, coverText, footerCopy, frame, issuerName, profiles, recipientName, role, separateOrganization, stampLines, type Column } from './documentLayout';
+import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, blockAlignment, columnsFor, coverText, footerCopy, frame, issuerName, layoutBlocks, profiles, recipientName, role, separateOrganization, stackedLayout, stampLines, type Column } from './documentLayout';
 import './fonts';
 
 export type BrandingImages = Partial<Record<AssetKind, string>>;
 const bold = { fontWeight: 700 as const };
-const align = (value: Snapshot['design']['logoPlacement'], fallback: 'left' | 'center' | 'right') =>
-  ({ left: 'flex-start', center: 'center', right: 'flex-end' } as const)[value === 'auto' ? fallback : value];
+const align = (value: LayoutAlignment) => ({left:'flex-start',center:'center',right:'flex-end'} as const)[value];
 const emailLink = (value: string) => value && /^[^\s@]+@[^\s@]+$/.test(value) ? 'mailto:' + value : undefined;
 const phoneLink = (value: string) => value && /^[+\d(). -]+$/.test(value) ? 'tel:' + value.replace(/[(). -]/g, '') : undefined;
 
@@ -21,86 +21,91 @@ function Logo({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const diameter = Math.min(size.width, size.height, 104);
   return <Image src={images.logo} style={{ objectFit: 'contain', marginBottom: 6,
     width: advocate(s) ? diameter : Math.min(size.width, 180), height: advocate(s) ? diameter : Math.min(size.height, 104),
-    alignSelf: align(s.design.logoPlacement, advocate(s) ? 'center' : 'left'), borderRadius: advocate(s) ? diameter / 2 : 0 }} />;
+    alignSelf: align(blockAlignment(s,'logo') ?? (advocate(s)?'center':'left')), borderRadius: advocate(s) ? diameter / 2 : 0 }} />;
 }
 
-function AdvocateHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
-  const { issuer, recipient, metadata, fields } = s;
-  const rule = { borderBottomWidth: 1, borderBottomColor: '#171717', paddingBottom: 6, marginBottom: Math.max(4, s.design.sectionGap - 2) };
-  const cover = coverText(s);
-  return <>
-    <View style={{ alignItems: 'center', marginBottom: s.design.sectionGap }}>
-      <Logo s={s} images={images} />
-      <Text style={{ ...bold, fontSize: adjustedSize(s, 18), lineHeight: 1.18, marginBottom: 4, textAlign: 'center' }}>{issuerName(s) || 'Issuer Name'}</Text>
-      {issuer.designation && <Text style={{ marginTop: 3, textAlign: 'center' }}>{role(issuer.designation)}</Text>}
-    </View>
-    {fields.issuerContact && <View style={{ ...rule, flexDirection: 'row', justifyContent: 'space-between' }}>
-      <Text style={{ width: '49%' }}><Text style={bold}>Mobile: </Text><LocalLink value={issuer.mobile} href={phoneLink(issuer.mobile)} /></Text>
-      <Text style={{ width: '49%', textAlign: 'right' }}><Text style={bold}>Email: </Text><LocalLink value={issuer.email} href={emailLink(issuer.email)} /></Text>
-    </View>}
-    {fields.issuerAddress && <View style={rule}>
-      <Text><Text style={bold}>Office: </Text>{issuer.officeAddress || issuer.address}</Text>
-      <Text style={{ marginTop: 3 }}><Text style={bold}>Residence: </Text>{issuer.residenceAddress}</Text>
-    </View>}
-    <Text style={{ marginBottom: 3 }}>To,</Text>
-    <View style={{ marginLeft: 24, marginBottom: s.design.sectionGap }}>
-      <Text style={bold}>{recipientName(s) || 'Recipient Name'}</Text>
-      {separateOrganization(s) && <Text>{recipient.organization.trim()}</Text>}
-      {addresses(s).map((value, index) => <Text key={index}>{value}</Text>)}
-      {fields.recipientContact && recipient.email && <Text><LocalLink value={recipient.email} href={emailLink(recipient.email)} /></Text>}
-    </View>
-    <Text style={{ marginLeft: 24, marginBottom: 10 }}>{cover}</Text>
-    <Text style={{ ...bold, textDecoration: 'underline', textAlign: 'center', fontSize: adjustedSize(s, 13), marginBottom: 7 }}>
-      {metadata.sectionHeading || 'Expenses'}
-    </Text>
-  </>;
+function blocks(s: Snapshot, group: LayoutGroup, items: Partial<Record<LayoutBlock, ReactElement | false>>) {
+  return layoutBlocks(s,group,items).map(({block,content})=><Fragment key={block}>{content}</Fragment>);
 }
 
-function ModernHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
+function DocumentHeader({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const { issuer, recipient, metadata, fields, template } = s;
-  const profile = profiles[template];
+  const grid = advocate(s), profile = profiles[template];
   const accent = s.design.accent === '#18344c' ? profile.accent : s.design.accent;
   const banner = template === 'modern-saas', minimal = template === 'minimalist', compact = template === 'compact-freelance';
-  return <>
-    <View style={{ flexDirection: minimal ? 'column' : 'row', justifyContent: 'space-between',
-      backgroundColor: banner ? accent : profile.shade, color: banner ? '#ffffff' : accent,
-      borderRadius: banner ? 8 : 0, borderTopWidth: template === 'classic-tax' ? 3 : 0, borderTopColor: accent,
-      padding: compact ? 7 : 12, marginBottom: s.design.sectionGap }}>
-      <View style={{ width: minimal ? '100%' : '55%' }}>
-        <Logo s={s} images={images} />
-        <Text style={{ ...bold, fontSize: adjustedSize(s, compact ? 14 : 17), lineHeight: 1.22, marginBottom: 4 }}>{issuerName(s) || 'Issuer Name'}</Text>
-        {issuer.designation && <Text>{issuer.designation}</Text>}
-      </View>
-      <View style={{ textAlign: minimal ? 'left' : 'right' }}>
-        <Text style={{ ...bold, fontSize: adjustedSize(s, compact ? 19 : 24), lineHeight: 1.19, marginBottom: 4 }}>
-          {metadata.documentKind === 'expense-bill' ? 'Expense Bill' : profile.title}
-        </Text>
-        <Text>{number(s) || metadata.currency}</Text>
-        {template === 'detailed-ledger' && <Text>{metadata.status.toUpperCase()} / {metadata.currency}</Text>}
-      </View>
+  const gap = s.design.sectionGap;
+  const rule = { borderBottomWidth: 1, borderBottomColor: '#171717', paddingBottom: 6, marginBottom: Math.max(4,gap-2) };
+  const textAlign = (block: LayoutBlock, fallback: LayoutAlignment = 'left') => blockAlignment(s,block) ?? fallback;
+
+  const logo = <Logo s={s} images={images} />;
+  const issuerText = <View>
+    <Text style={{ ...bold, fontSize: adjustedSize(s,grid?18:compact?14:17), lineHeight:grid?1.18:1.22,
+      marginBottom:4,textAlign:textAlign('issuer',grid?'center':'left') }}>{issuerName(s)||'Issuer Name'}</Text>
+    {issuer.designation&&<Text style={{marginTop:grid?3:0,textAlign:textAlign('issuer',grid?'center':'left')}}>
+      {grid?role(issuer.designation):issuer.designation}
+    </Text>}
+  </View>;
+  const title = <View style={{ width:'100%',textAlign:textAlign('title',minimal?'left':'right') }}>
+    <Text style={{...bold,fontSize:adjustedSize(s,compact?19:24),lineHeight:1.19,marginBottom:4}}>
+      {metadata.documentKind==='expense-bill'?'Expense Bill':profile.title}
+    </Text>
+    <Text>{number(s)||metadata.currency}</Text>
+    {template==='detailed-ledger'&&<Text>{metadata.status.toUpperCase()} / {metadata.currency}</Text>}
+  </View>;
+  const stacked = grid || minimal || stackedLayout(s,'letterhead');
+  const letterhead = <View style={grid ? {marginBottom:gap} : {
+    flexDirection:stacked?'column':'row',justifyContent:'space-between',backgroundColor:banner?accent:profile.shade,
+    color:banner?'#ffffff':accent,borderRadius:banner?8:0,borderTopWidth:template==='classic-tax'?3:0,borderTopColor:accent,
+    padding:compact?7:12,marginBottom:gap,
+  }}>
+    {stacked ? blocks(s,'letterhead',{logo,issuer:issuerText,title:!grid&&title}) : <>
+      <View style={{width:'55%'}}>{logo}{issuerText}</View><View style={{width:'45%'}}>{title}</View>
+    </>}
+  </View>;
+
+  const contactStack = stackedLayout(s,'contacts');
+  const contacts = grid&&fields.issuerContact&&<View style={{...rule,flexDirection:contactStack?'column':'row',justifyContent:'space-between'}}>
+    {blocks(s,'contacts',{
+      mobile:<Text style={{width:contactStack?'100%':'49%',textAlign:textAlign('mobile')}}><Text style={bold}>Mobile: </Text><LocalLink value={issuer.mobile} href={phoneLink(issuer.mobile)} /></Text>,
+      email:<Text style={{width:contactStack?'100%':'49%',textAlign:textAlign('email','right')}}><Text style={bold}>Email: </Text><LocalLink value={issuer.email} href={emailLink(issuer.email)} /></Text>,
+    })}
+  </View>;
+  const officeAddress = grid&&fields.issuerAddress&&<View style={rule}>{blocks(s,'addresses',{
+    office:<Text style={{textAlign:textAlign('office')}}><Text style={bold}>Office: </Text>{issuer.officeAddress||issuer.address}</Text>,
+    residence:<Text style={{marginTop:3,textAlign:textAlign('residence')}}><Text style={bold}>Residence: </Text>{issuer.residenceAddress}</Text>,
+  })}</View>;
+
+  const addressStack = grid || stackedLayout(s,'addressee');
+  const recipientBlock = <View style={{width:addressStack?'100%':'47%', textAlign:textAlign('recipient')}}>
+    <Text style={grid?{marginBottom:3}:{...bold,color:accent}}>{grid?'To,':'Bill to'}</Text>
+    <View style={{marginLeft:grid&&!blockAlignment(s,'recipient')?24:0}}>
+      <Text style={grid?bold:{}}>{recipientName(s)||'Recipient Name'}</Text>
+      {separateOrganization(s)&&<Text>{recipient.organization.trim()}</Text>}
+      {addresses(s).map((value,index)=><Text key={index}>{value}</Text>)}
+      {fields.recipientContact&&recipient.email&&<Text><LocalLink value={recipient.email} href={emailLink(recipient.email)} /></Text>}
+      {!grid&&fields.taxIds&&recipient.taxId&&<Text>Tax ID: {recipient.taxId}</Text>}
     </View>
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 11 }}>
-      <View style={{ width: '47%' }}>
-        <Text style={{ ...bold, color: accent }}>Bill to</Text>
-        <Text>{recipientName(s) || 'Recipient Name'}</Text>
-        {separateOrganization(s) && <Text>{recipient.organization.trim()}</Text>}
-        {addresses(s).map((value, index) => <Text key={index}>{value}</Text>)}
-        {fields.recipientContact && recipient.email && <Text><LocalLink value={recipient.email} href={emailLink(recipient.email)} /></Text>}
-        {fields.taxIds && recipient.taxId && <Text>Tax ID: {recipient.taxId}</Text>}
-      </View>
-      <View style={{ width: '47%', textAlign: 'right' }}>
-        {metadata.issueDate && <Text>Issued: {billDate(metadata.issueDate)}</Text>}
-        {fields.dueDate && metadata.dueDate && <Text>Due: {billDate(metadata.dueDate)}</Text>}
-        {(metadata.reference || recipient.referenceCode) && <Text>Reference: {metadata.reference || recipient.referenceCode}</Text>}
-        {fields.issuerAddress && <Text>{issuer.officeAddress || issuer.address}</Text>}
-        {fields.issuerContact && issuer.website && <Text><LocalLink value={issuer.website} href={safeUrl(issuer.website)} /></Text>}
-        {fields.issuerContact && issuer.email && <Text><LocalLink value={issuer.email} href={emailLink(issuer.email)} /></Text>}
-        {fields.taxIds && issuer.taxId && <Text>Tax ID: {issuer.taxId}</Text>}
-      </View>
-    </View>
-    {metadata.coverNote && <Text style={{ marginBottom: 8 }}>{metadata.coverNote}</Text>}
-    {metadata.sectionHeading && <Text style={{ ...bold, color: accent, marginBottom: 6 }}>{metadata.sectionHeading}</Text>}
-  </>;
+  </View>;
+  const metaBlock = !grid&&<View style={{width:addressStack?'100%':'47%',textAlign:textAlign('metadata','right')}}>
+    {metadata.issueDate&&<Text>Issued: {billDate(metadata.issueDate)}</Text>}
+    {fields.dueDate&&metadata.dueDate&&<Text>Due: {billDate(metadata.dueDate)}</Text>}
+    {(metadata.reference||recipient.referenceCode)&&<Text>Reference: {metadata.reference||recipient.referenceCode}</Text>}
+    {fields.issuerAddress&&<Text>{issuer.officeAddress||issuer.address}</Text>}
+    {fields.issuerContact&&issuer.website&&<Text><LocalLink value={issuer.website} href={safeUrl(issuer.website)} /></Text>}
+    {fields.issuerContact&&issuer.email&&<Text><LocalLink value={issuer.email} href={emailLink(issuer.email)} /></Text>}
+    {fields.taxIds&&issuer.taxId&&<Text>Tax ID: {issuer.taxId}</Text>}
+  </View>;
+  const addressee = <View style={{flexDirection:addressStack?'column':'row',justifyContent:'space-between',marginBottom:grid?gap:11}}>
+    {blocks(s,'addressee',{recipient:recipientBlock,metadata:metaBlock})}
+  </View>;
+  const cover = coverText(s);
+  return <>{blocks(s,'header',{
+    letterhead,contacts,addresses:officeAddress,addressee,
+    cover:!!cover&&<Text style={{marginLeft:grid&&!blockAlignment(s,'cover')?24:0,marginBottom:grid?10:8,textAlign:textAlign('cover')}}>{cover}</Text>,
+    section:(grid||!!metadata.sectionHeading)&&<Text style={grid?
+      {...bold,textDecoration:'underline',textAlign:textAlign('section','center'),fontSize:adjustedSize(s,13),marginBottom:7}:
+      {...bold,color:accent,textAlign:textAlign('section'),marginBottom:6}}>{metadata.sectionHeading||(grid?'Expenses':'')}</Text>,
+  })}</>;
 }
 
 function wrapLines(text: string, limit: number): string[] {
@@ -149,12 +154,17 @@ function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
   const {fields,issuer} = s;
   const {notes,terms,bankDetails} = footerCopy(s);
   const headers = [fields.issuerAddress && (issuer.officeAddress || issuer.address),
-    advocate(s) && fields.issuerAddress && issuer.residenceAddress, ...addresses(s), coverText(s)];
-  const headerHeight = 150 * s.design.fontScale / 100 + 2 * s.design.sectionGap + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
+    advocate(s) && fields.issuerAddress && issuer.residenceAddress, ...addresses(s),coverText(s)];
+  const stackExtra = (stackedLayout(s,'contacts') && fields.issuerContact ? 14 : 0)
+    + (!advocate(s) && stackedLayout(s,'letterhead') ? 45 : 0)
+    + (!advocate(s) && stackedLayout(s,'addressee') ? 52 : 0);
+  const headerHeight = (150 + stackExtra) * s.design.fontScale / 100 + 2 * s.design.sectionGap + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
     + headers.reduce((sum, value) => sum + (value ? wrapLines(value, 70).length * 14 : 0), 0);
   const footerHeight = 90 * s.design.fontScale / 100 + s.design.sectionGap + (fields.signature && images.signature ? Math.min(s.signatureSize?.height ?? 35, 96) : 0)
     + (fields.stamp && images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
     + (terms ? 14 : 0) + (bankDetails ? 14 : 0)
+    + (issuer.signOffText ? Math.max(0,wrapLines(issuer.signOffText,65).length-1)*14 : 0)
+    + (fields.stamp && !images.stamp ? stampLines(s).reduce((sum,line)=>sum+wrapLines(line,45).length*10,0) : 0)
     + [notes, terms, bankDetails]
       .reduce((sum, value) => sum + (value ? wrapLines(value, 65).length * 14 : 0), 0);
   const columns = columnsFor(s), widths = columns.reduce((sum, column) => sum + column.width, 0);
@@ -221,32 +231,33 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const stampText = stampLines(s);
   const {notes,terms,bankDetails} = footerCopy(s);
   const summary = totals(s.lineItems);
-  return <View style={{ marginTop: s.design.sectionGap }}>
-    {!advocate(s) && !summary.missing && s.lineItems.length > 0 && (summary.tax || summary.discount || s.template === 'detailed-ledger') ?
-      <Text style={{ textAlign: 'right', marginBottom: 8 }}>
+  const closing = <View>{blocks(s,'closing',{
+    signOff:!!issuer.signOffText&&<Text style={{marginBottom:7,textAlign:blockAlignment(s,'signOff')}}>{issuer.signOffText}</Text>,
+    signatory:!!issuerName(s)&&<Text style={{...bold,textAlign:blockAlignment(s,'signatory')}}>{issuerName(s)}</Text>,
+    designation:!!issuer.designation&&<Text style={{textAlign:blockAlignment(s,'designation')}}>{role(issuer.designation)}</Text>,
+    signature:!!(fields.signature&&images.signature)&&<Image src={images.signature!} style={{objectFit:'contain',
+      alignSelf:align(blockAlignment(s,'signature')??'left'),width:Math.min(signature.width,220),height:Math.min(signature.height,96),marginTop:4}} />,
+    stamp:fields.stamp&&(images.stamp?<Image src={images.stamp} style={{objectFit:'contain',
+      alignSelf:align(blockAlignment(s,'stamp')??'left'),width:Math.min(stamp.width,220),height:Math.min(stamp.height,96),marginTop:5}} />
+      :stampText.length>0&&<View style={{alignSelf:align(blockAlignment(s,'stamp')??'left'),maxWidth:248,borderWidth:1,padding:6,fontSize:8,marginTop:5}}>
+        {stampText.map((line,i)=><Text key={i}>{line}</Text>)}
+      </View>),
+  })}</View>;
+  return <View style={{marginTop:s.design.sectionGap}}>
+    {!advocate(s)&&!summary.missing&&s.lineItems.length>0&&(summary.tax||summary.discount||s.template==='detailed-ledger')?
+      <Text style={{textAlign:'right',marginBottom:8}}>
         {metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} / Discount {decimalAmount(summary.discount)} / Tax {decimalAmount(summary.tax)}
-      </Text> : null}
-    {notes && <Text style={{ marginBottom: 5 }}>{notes}</Text>}
-    {terms && <View style={{ marginBottom: 5 }}>
-      <Text style={bold} minPresenceAhead={14}>Terms:</Text>
-      <Text>{terms}</Text>
-    </View>}
-    {bankDetails && <View style={{ marginBottom: 5 }}>
-      <Text style={bold} minPresenceAhead={14}>Bank Details:</Text>
-      <Text>{bankDetails}</Text>
-    </View>}
-    <View wrap={false} style={{ alignItems: 'flex-start' }}>
-      {!!issuer.signOffText && <Text style={{ marginBottom: 7 }}>{issuer.signOffText}</Text>}
-      {!!issuerName(s) && <Text style={bold}>{issuerName(s)}</Text>}
-      {!!issuer.designation && <Text>{role(issuer.designation)}</Text>}
-      {fields.signature && images.signature && <Image src={images.signature} style={{ objectFit: 'contain',
-        alignSelf: align(s.design.signaturePlacement, 'left'), width: Math.min(signature.width, 220), height: Math.min(signature.height, 96), marginTop: 4 }} />}
-      {fields.stamp && images.stamp ? <Image src={images.stamp} style={{ objectFit: 'contain',
-        alignSelf: align(s.design.stampPlacement, 'left'), width: Math.min(stamp.width, 220), height: Math.min(stamp.height, 96), marginTop: 5 }} />
-        : fields.stamp && stampText.length > 0 && <View style={{ alignSelf: align(s.design.stampPlacement, 'left'), maxWidth: 248, borderWidth: 1, padding: 6, fontSize: 8, marginTop: 5 }}>
-          {stampText.map((line, i) => <Text key={i}>{line}</Text>)}
-        </View>}
-    </View>
+      </Text>:null}
+    {blocks(s,'footer',{
+      notes:!!notes&&<Text style={{marginBottom:5,textAlign:blockAlignment(s,'notes')}}>{notes}</Text>,
+      terms:!!terms&&<View style={{marginBottom:5,textAlign:blockAlignment(s,'terms')}}>
+        <Text style={bold} minPresenceAhead={14}>Terms:</Text><Text>{terms}</Text>
+      </View>,
+      bank:!!bankDetails&&<View style={{marginBottom:5,textAlign:blockAlignment(s,'bank')}}>
+        <Text style={bold} minPresenceAhead={14}>Bank Details:</Text><Text>{bankDetails}</Text>
+      </View>,
+      closing,
+    })}
   </View>;
 }
 
@@ -258,7 +269,7 @@ export function InvoicePdf({ snapshot: s, images }: { snapshot: Snapshot; images
       paddingLeft: s.design.margins.left, paddingRight: s.design.margins.right, color: s.design.ink,
       fontFamily: s.design.font, fontSize: adjustedSize(s, profile.size), lineHeight: 1.2,
     }}>
-      {i === 0 ? advocate(s) ? <AdvocateHeader s={s} images={images} /> : <ModernHeader s={s} images={images} />
+      {i === 0 ? <DocumentHeader s={s} images={images} />
         : <Text style={{ ...bold, marginBottom: 9 }}>{s.metadata.sectionHeading || profile.title} - Continued</Text>}
       <BillTable s={s} columns={columns} rows={rows} header={i === 0 || s.design.repeatTableHeader} last={i === pages.length - 1} />
       {i === pages.length - 1 && <SignOff s={s} images={images} />}

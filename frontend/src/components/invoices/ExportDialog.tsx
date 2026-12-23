@@ -10,8 +10,8 @@ import type { BrandingImages } from './pdf';
 type ShareChannel = 'gmail' | 'whatsapp';
 type ExportAction = 'download' | 'archive' | ShareChannel;
 
-export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, beforeExport }: {
-  beforeExport: () => Promise<unknown>; invoiceId: string; name: string; snapshot?: Snapshot; images: BrandingImages; ready: boolean; close: () => void;
+export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, beforeExport, preview }: {
+  beforeExport: () => Promise<unknown>; invoiceId: string; name: string; snapshot?: Snapshot; images: BrandingImages; ready: boolean; close: () => void; preview?: Capture;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useTimedMessage();
@@ -24,7 +24,8 @@ export function ExportDialog({ invoiceId, name, snapshot, images, ready, close, 
   async function preparePdf() {
     if (!snapshot) throw new Error('Correct the document values before exporting.');
     await beforeExport();
-    const result = capture.current?.snapshot === snapshot ? capture.current : await capturePdf(snapshot, images);
+    const current = capture.current?.snapshot === snapshot ? capture.current : preview;
+    const result = current?.snapshot === snapshot ? current : await capturePdf(snapshot,images);
     capture.current = result;
     if (result.blankPages.length) throw new Error('Review blank PDF pages before exporting.');
     return { result, filename: pdfName(name) };

@@ -64,3 +64,17 @@ test('new bills start with stamps disabled without changing persisted visibility
   expect(snapshotSchema.parse({ fields: { stamp: true } }).fields.stamp).toBe(true);
   expect(snapshotSchema.parse({ fields: { stamp: false } }).fields.stamp).toBe(false);
 });
+
+test('accepts template-specific layout and rejects invalid or duplicate block ordering', () => {
+  const design = {blockLayouts:{
+    'advocate-expense-bill':{align:{closing:'right'},order:{closing:['signature','signOff']}},
+    'classic-tax':{align:{title:'center'}},
+  }};
+  const value = snapshotSchema.parse({design});
+  expect(snapshotSchema.parse(JSON.parse(JSON.stringify(value)))).toEqual(value);
+  expect(value.design.blockLayouts).toEqual(design.blockLayouts);
+  for (const order of [['signOff','signOff'],['cover']]) {
+    expect(snapshotSchema.safeParse({design:{blockLayouts:{'advocate-expense-bill':{order:{closing:order}}}}}).success).toBe(false);
+  }
+  expect(snapshotSchema.safeParse({design:{blockLayouts:{unknown:{}}}}).success).toBe(false);
+});

@@ -113,7 +113,35 @@ export const fieldsSchema = z.strictObject({
 });
 const placement = z.enum(['auto', 'left', 'center', 'right']).default('auto');
 const margin = (value: number) => z.number().int().min(16).max(80).default(value);
+export const layoutGroups = {
+  header: ['letterhead', 'contacts', 'addresses', 'addressee', 'cover', 'section'],
+  letterhead: ['logo', 'issuer', 'title'],
+  contacts: ['mobile', 'email'],
+  addresses: ['office', 'residence'],
+  addressee: ['recipient', 'metadata'],
+  footer: ['notes', 'terms', 'bank', 'closing'],
+  closing: ['signOff', 'signatory', 'designation', 'signature', 'stamp'],
+} as const;
+export type LayoutGroup = keyof typeof layoutGroups;
+export type LayoutBlock = (typeof layoutGroups)[LayoutGroup][number];
+const layoutAlignment = z.enum(['left', 'center', 'right']);
+const layoutBlock = z.enum(Object.values(layoutGroups).flat());
+const blockOrder = <T extends readonly [string, ...string[]]>(keys: T) => z.array(z.enum(keys)).max(keys.length)
+  .refine(order => new Set(order).size === order.length, 'Each layout block may appear only once.').optional();
+const templateLayoutSchema = z.strictObject({
+  align: z.partialRecord(layoutBlock, layoutAlignment).optional(),
+  order: z.strictObject({
+    header: blockOrder(layoutGroups.header), letterhead: blockOrder(layoutGroups.letterhead),
+    contacts: blockOrder(layoutGroups.contacts), addresses: blockOrder(layoutGroups.addresses),
+    addressee: blockOrder(layoutGroups.addressee), footer: blockOrder(layoutGroups.footer),
+    closing: blockOrder(layoutGroups.closing),
+  }).optional(),
+});
+export const blockLayoutsSchema = z.partialRecord(templateIdSchema, templateLayoutSchema);
+export type LayoutAlignment = z.infer<typeof layoutAlignment>;
+export type TemplateLayout = z.infer<typeof templateLayoutSchema>;
 export const designSchema = z.strictObject({
+  blockLayouts: blockLayoutsSchema.optional(),
   pageSize: z.enum(['A4', 'LETTER']).default('A4'),
   font: z.enum(['Inter', 'Lato', 'Source Sans 3', 'Noto Sans', 'Noto Serif', 'Roboto']).default('Noto Serif'),
   accent: z.string().regex(/^#[a-fA-F0-9]{6}$/).default('#18344c'),

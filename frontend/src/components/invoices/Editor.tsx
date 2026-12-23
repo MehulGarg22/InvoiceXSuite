@@ -3,7 +3,8 @@ import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Paintbrush, PencilLine, Redo2, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
+import { Check, ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Move, Paintbrush, PencilLine, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { envelopeSenderPresetName } from '../../models/invoice';
@@ -14,6 +15,10 @@ import { DeleteDialog, Dialog, Notice, Status, StatusDialog } from './Controls';
 import { ExportDialog } from './ExportDialog';
 import { BrandAssetControls, changeBranding, Fields, kinds, type AssetControlsProps } from './Fields';
 import { DocumentCanvas } from './DocumentCanvas';
+import { BillDetails } from './BillDetails';
+import { BillLayoutEditor } from './BillLayout';
+import { resetTemplateLayout } from './documentLayout';
+import { cloudLayoutEnabled, writeLocalLayout } from '../../services/layoutWire';
 import { InlineText } from './InlineText';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportDialog } from './ImportDialog';
@@ -51,6 +56,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
+  const [layoutMode,setLayoutMode] = useState(false);
   const [showBillActions, setShowBillActions] = useState(false);
   const billActionsToggle = useRef<HTMLButtonElement>(null);
   const editorArea = useRef<HTMLDivElement>(null);
@@ -125,7 +131,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   }
   function applyPreset(preset: Preset) {
     draft.change(current => {
-      let next: typeof current.snapshot = { ...current.snapshot, template: preset.template, design: preset.design,
+      let next: typeof current.snapshot = { ...current.snapshot, template: preset.template, design: {...preset.design,
+          blockLayouts:preset.design.blockLayouts ? {...current.snapshot.design.blockLayouts,...preset.design.blockLayouts} : current.snapshot.design.blockLayouts},
         issuer: preset.issuer ?? current.snapshot.issuer,
         columns: preset.columns, columnLabels: preset.columnLabels, fields: preset.fields,
         logoSize: preset.logoSize, signatureSize: preset.signatureSize, stampSize: preset.stampSize };
@@ -134,6 +141,11 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     });
     setNotice('Brand preset applied.');
   }
+  function copyLocalLayout(id: string, source: Snapshot) {
+    if (cloudLayoutEnabled || !source.design.blockLayouts) return;
+    try { writeLocalLayout(owner,id,source.design.blockLayouts); } catch { /* The cloud copy still exists. */ }
+  }
+
   function save() {
     if (draft.conflict) { setDialog('conflict'); return; }
     void run(async () => { await draft.save(); });
@@ -193,7 +205,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <button disabled={busy} onClick={() => { setFailure(''); setDialog('status'); }}><SlidersHorizontal size={17} />Status</button>
         <button data-guide="history" disabled={busy} onClick={() => setDialog('history')}><History size={17} />History</button>
         <button disabled={busy} title="Duplicate saved document" onClick={() => void run(async () => {
-          const copy = await invoices.duplicate(invoiceId); navigate('/invoices/' + copy.id);
+          const copy = await invoices.duplicate(invoiceId);
+          copyLocalLayout(copy.id,state.record.snapshot);
+          navigate('/invoices/' + copy.id);
         })}><Copy size={17} />Duplicate</button>
         <button disabled={busy || draft.saving} className="danger" title="Move bill to Trash" onClick={() => setDialog('delete')}>
           <Trash2 size={17} />Move to Trash
@@ -227,21 +241,38 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <div className="bill-editor-modes" role="group" aria-label="Document view">
         <button type="button" id="workspace-pane-tab-editor" aria-pressed={!showPdf} onClick={() => setShowPdf(false)}>
           <PencilLine size={16} />Edit Bill</button>
-        <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf} onClick={() => setShowPdf(true)}>
+        <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf} onClick={() => { setShowPdf(true); setLayoutMode(false); }}>
           <Eye size={16} />Preview PDF</button>
         <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
+        {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
+          onClick={()=>setLayoutMode(value=>!value)}>
+          {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
+          {layoutMode?'Done':'Edit Layout'}
+        </button>}
       </div>
-      <div className="bill-editor-settings">
-        {tools.map(({value,label,Icon}) => <button type="button" key={value} id={"document-tab-" + value}
-          aria-haspopup="dialog" disabled={busy} onClick={() => setInspector(value)}><Icon size={16} />{label}</button>)}
-      </div>
+      <Menu as="div" className="bill-options">
+        <MenuButton id="bill-more-options" type="button">More options <ChevronDown size={16} aria-hidden="true" /></MenuButton>
+        <MenuItems modal={false} anchor="bottom end" className="bill-options-menu">
+          {tools.map(({value,label,Icon})=><MenuItem key={value} disabled={busy}>
+            <button type="button" aria-haspopup="dialog" onClick={()=>setInspector(value)}><Icon size={16} aria-hidden="true" />{label}</button>
+          </MenuItem>)}
+          {layoutMode&&!showPdf&&<MenuItem disabled={busy}>
+            <button type="button" onClick={()=>setSnapshot(resetTemplateLayout(snapshot))}>
+              <RotateCcw size={16} aria-hidden="true" />Reset layout
+            </button>
+          </MenuItem>}
+        </MenuItems>
+      </Menu>
     </div>
     <div ref={editorArea} className="bill-editor-workspace">
+      {!showPdf&&<BillDetails value={snapshot} change={setSnapshot} busy={busy} />}
       <div className="bill-sheet-scroll" hidden={showPdf}>
         <Notice message={branding.error ?? ''} kind="error" />
         <fieldset disabled={busy} className="bill-sheet-fields">
-          <DocumentCanvas owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot}
-            images={branding.images} editBranding={setAssetKind} />
+          <BillLayoutEditor enabled={layoutMode&&!showPdf} snapshot={snapshot} change={setSnapshot}>
+            <DocumentCanvas owner={owner} clients={clients} clientFailure={clientFailure} value={snapshot} change={setSnapshot}
+              images={branding.images} editBranding={setAssetKind} layoutMode={layoutMode&&!showPdf} />
+          </BillLayoutEditor>
         </fieldset>
       </div>
       {showPdf && <section className="preview-panel bill-pdf-preview" aria-label="Generated PDF">
@@ -297,7 +328,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     {dialog === 'history' && <HistoryDialog owner={owner} record={state.record} current={snapshot}
       close={() => setDialog()} restored={record => draft.accept(record)} />}
     {dialog === 'export' && <ExportDialog invoiceId={invoiceId} name={state.draft.name}
-      beforeExport={draft.save} snapshot={validated?.data} images={branding.images} ready={branding.ready} close={() => setDialog()} />}
+      beforeExport={draft.save} preview={finalPreview} snapshot={validated?.data} images={branding.images} ready={branding.ready} close={() => setDialog()} />}
     {dialog === 'conflict' && draft.conflict && <Dialog title="Resolve save conflict" close={() => setDialog()} busy={busy}>
       <div className="stack">
         <p>The server has version {draft.conflict.version} of {draft.conflict.name}.</p>
@@ -307,6 +338,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <button onClick={() => void run(async () => {
           const copy = await invoices.create(draftSchema.parse({ ...state.draft, archived: false,
             name: state.draft.name.slice(0, 145) + ' copy' } satisfies Draft));
+          copyLocalLayout(copy.id,state.draft.snapshot);
           navigate('/invoices/' + copy.id);
         })}>Save my edits as a copy</button>
         <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />
