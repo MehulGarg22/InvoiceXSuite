@@ -59,7 +59,7 @@ await context.route('**/*',async route=>{
  if(resource==='/api/session')data={owner:'synthetic-user'};
  else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({theme:previewTheme});
  else if(resource==='/api/invoices/synthetic-bill'){
-  if(process.argv.includes('--bill-layout-controls')&&route.request().method()==='PUT'){
+  if((process.argv.includes('--bill-layout-controls')||process.argv.includes('--bill-template-dock'))&&route.request().method()==='PUT'){
    layoutSave=route.request().postDataJSON();
    Object.assign(invoice,model.invoiceSchema.parse({...invoice,...layoutSave.draft,version:invoice.version+1}));
   }
@@ -368,6 +368,65 @@ if(process.argv.includes('--editor-layout')){
 }
 
 
+
+
+if(process.argv.includes('--bill-template-dock')){
+ const touch=await context.newCDPSession(page);
+ await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+ for(const [width,height] of [[320,568],[844,390]]){
+  await page.setViewportSize({width,height});
+  for(const template of model.templateIds.filter(id=>id!=='advocate-expense-bill')){
+   const scenario=template+' '+width+'x'+height;
+   const closing='Verified closing '+template.replaceAll('-',' ');
+   Object.assign(invoice,model.invoiceSchema.parse({...invoice,...model.newDraft(template),name:'Sample professional services bill',
+    snapshot:{...model.newDraft(template).snapshot,lineItems:[{id:'entry',particular:'Sample services',amount:'1250.00'}]}}));
+   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+   const panel=page.locator('.bill-sheet-scroll'),dock=page.getByRole('region',{name:'Bill actions'});
+   const last=panel.getByRole('textbox',{name:'Sign-off',exact:true});
+   await last.waitFor();
+   await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
+   const state=await last.evaluate(el=>{
+    const r=el.getBoundingClientRect(),a=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    const scroll=el.closest('.bill-sheet-scroll'),bounds=scroll.getBoundingClientRect();
+    return {visible:r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1,
+     clear:r.bottom<=a.top+1||r.right<=a.left+1,
+     hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fits:scroll.scrollWidth<=scroll.clientWidth+2};
+   });
+   if(!Object.values(state).every(Boolean))throw Error(scenario+' last field is clipped '+JSON.stringify(state));
+   await last.click();
+   await last.fill(closing);
+   await assertFits(scenario+' edit');
+   const request=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/api/invoices/synthetic-bill'));
+   await dock.getByRole('button',{name:'Save',exact:true}).click();
+   const saved=await (await request).json();
+   if(saved.snapshot.issuer.signOffText!==closing||saved.snapshot.template!==template)throw Error(scenario+' failed to save');
+   await dock.getByRole('button',{name:'Preview PDF',exact:true}).click();
+   await waitForPdf('.bill-pdf-preview');
+   await page.locator('.bill-pdf-preview .textLayer').getByText(closing,{exact:true}).waitFor();
+   await assertFits(scenario+' preview');
+   const previewClear=await page.locator('.bill-pdf-preview .viewer-workspace').evaluate(el=>{
+    el.scrollTop=el.scrollHeight;
+    const paper=el.querySelector('.pdf-page').getBoundingClientRect(),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    return paper.bottom<=dock.top+2||paper.right<=dock.left+2;
+   });
+   if(!previewClear)throw Error(scenario+' PDF does not scroll clear of the dock');
+   await dock.getByRole('button',{name:'Export',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Export PDF',exact:true});
+   const downloaded=page.waitForEvent('download');
+   await dialog.getByRole('button',{name:'Download PDF',exact:true}).click();
+   const file=await (await downloaded).path();
+   if(!(await extractedPdf(file)).replace(/\s+/g,' ').includes(closing))throw Error(scenario+' downloaded PDF lost the last field');
+   await closeDialog();
+   await dock.getByRole('button',{name:'Edit Bill',exact:true}).click();
+   await panel.waitFor();
+   if(await last.inputValue()!==closing)throw Error(scenario+' lost the closing line when returning to edit');
+   console.log('Verified last field, Save, Preview PDF and Export for '+scenario);
+  }
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
+ return;
+}
 
 if(process.argv.includes('--bill-preview-dock')){
  const touch=await context.newCDPSession(page);

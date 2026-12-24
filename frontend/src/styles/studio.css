@@ -1291,7 +1291,19 @@ html[data-text-size='larger'] {font-size:125%}
 
 @media screen {
  .workspace-content:has(.page.editor) > .site-footer { display:none; }
- .workspace .page.editor { padding-block:.4rem; }
+
+ .workspace-content:has(.page.editor) > .guide-welcome { display:none; }
+ .workspace-content:has(.page.editor) > .app-bar { min-block-size:52px; padding-block:.2rem; }
+ .workspace .page.editor { padding-block:.25rem; }
+ .workspace .editor .bill-editor-toolbar {
+   gap:.2rem .65rem; padding:.15rem .35rem; margin-block-end:.28rem;
+   background:var(--surface); border:1px solid var(--line); border-radius:10px;
+ }
+ .bill-editor-controls .bill-editor-undo { gap:.18rem; }
+ .bill-editor-undo + .bill-options { border-inline-start:1px solid var(--line); padding-inline-start:.35rem; }
+ .editor[data-bill-view=edit] .bill-editor-workspace { gap:.25rem; }
+ .bill-sheet-scroll { padding-block-start:.4rem; }
+
  .workspace .editor .bill-sheet-scroll,
  .workspace .editor .bill-pdf-preview .viewer {
    block-size:100%; min-block-size:0; min-inline-size:0;
