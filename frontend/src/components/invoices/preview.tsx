@@ -81,7 +81,7 @@ export function PdfViewer({ blob, pending = false, error }: { blob?: Blob; pendi
     const element = workspace.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
-      setViewport({ width: Math.max(100, entry.contentRect.width - 48), height: Math.max(150, entry.contentRect.height - 40) });
+      setViewport({ width: Math.max(100, entry.contentRect.width - 2), height: Math.max(150, entry.contentRect.height - 40) });
     });
     observer.observe(element);
     return () => observer.disconnect();

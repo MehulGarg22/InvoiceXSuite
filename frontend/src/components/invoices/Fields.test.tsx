@@ -219,6 +219,7 @@ test('keeps advocate tracking fields outside the printed face and matches the PD
 test('hides the stamp text editor when disabled or when a stamp image is selected', () => {
   const {rerender} = render(<Page key="hidden" />);
   expect(screen.queryByLabelText('Stamp text')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Show stamp'})).toBeNull();
   rerender(<Page key="text" initial={snapshotSchema.parse({fields:{stamp:true},issuer:{name:'Example Advocate'}})} />);
   expect((screen.getByLabelText('Stamp text') as HTMLTextAreaElement).value).toContain('Example Advocate');
   rerender(<Page key="image" initial={snapshotSchema.parse({fields:{stamp:true},stampAssetId:'stamp-1'})} />);

@@ -68,8 +68,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       const beside = window.matchMedia('(min-width:601px) and (max-height:570px)').matches;
       const clearance = beside ? Math.max(0,areaBounds.right - dockBounds.left + 6)
         : Math.max(0,areaBounds.bottom - dockBounds.top + 6);
-      const clearBelow = showPdf && window.matchMedia('(min-width:601px)').matches;
-      area.style.setProperty('--bill-dock-bottom',(clearBelow && !beside ? clearance : 0) + 'px');
+      area.style.setProperty('--bill-scroll-clearance',(beside ? 0 : clearance) + 'px');
       area.style.setProperty('--bill-dock-side',(beside ? clearance : 0) + 'px');
     }
     const observer = new ResizeObserver(clearActionDock);
@@ -79,7 +78,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     return () => {
       observer.disconnect();
       window.removeEventListener('resize',clearActionDock);
-      area.style.removeProperty('--bill-dock-bottom');
+      area.style.removeProperty('--bill-scroll-clearance');
       area.style.removeProperty('--bill-dock-side');
     };
   }, [opened,showPdf]);
@@ -198,20 +197,11 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         </div>
       </div>
       <div className="bill-editor-controls">
-        <div className="bill-editor-modes" role="group" aria-label="Document view">
-          <button type="button" id="workspace-pane-tab-editor" aria-pressed={!showPdf&&!layoutMode} onClick={()=>{setShowPdf(false);setLayoutMode(false);}}>
-            <PencilLine size={16} aria-hidden="true" />Edit Bill
-          </button>
-          <button type="button" id="workspace-pane-tab-preview" data-guide="preview" aria-pressed={showPdf}
-            onClick={()=>{setShowPdf(true);setLayoutMode(false);}}>
-            <Eye size={16} aria-hidden="true" />Preview PDF
-          </button>
           {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
             onClick={()=>setLayoutMode(value=>!value)}>
             {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
             {layoutMode?'Done':'Edit Layout'}
           </button>}
-        </div>
         <div className="bill-editor-undo" role="group" aria-label="Edit history">
           <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}>
             <Undo2 size={18} aria-hidden="true" />
@@ -281,7 +271,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <span>This document changed elsewhere. Your edits are still available.</span>
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
-    <div ref={editorArea} className="bill-editor-workspace">
+    <div ref={editorArea} id="bill-editor-workspace" className="bill-editor-workspace">
       {!showPdf&&<BillDetails value={snapshot} change={setSnapshot} busy={busy} />}
       <div className="bill-sheet-scroll" hidden={showPdf}>
         <Notice message={branding.error ?? ''} kind="error" />
@@ -299,7 +289,12 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <PdfViewer blob={finalPreview?.blob} pending={preview.pending && !branding.error} error={branding.error || preview.error} />
       </section>}
     </div>
-    <div ref={actionDock} className="floating-editor-actions" role="region" aria-label="Save and export">
+    <div ref={actionDock} className="floating-editor-actions" role="region" aria-label="Bill actions">
+      <button type="button" id="workspace-pane-tab-preview" data-guide="preview" className="floating-action-btn"
+        aria-controls="bill-editor-workspace" aria-pressed={showPdf} onClick={()=>{setShowPdf(value=>!value);setLayoutMode(false);}}>
+        {showPdf?<PencilLine size={17} aria-hidden="true" />:<Eye size={17} aria-hidden="true" />}
+        <span>{showPdf?'Edit Bill':'Preview PDF'}</span>
+      </button>
       <button type="button" className="primary floating-action-btn" disabled={busy || draft.saving} aria-busy={draft.saving} onClick={save}>
         <Save size={17} /><span>Save</span>
       </button>

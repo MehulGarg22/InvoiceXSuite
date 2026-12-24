@@ -180,8 +180,8 @@ export function DocumentCanvas({ owner, clients = [], clientFailure, value: s, c
             signatory:<p className="bill-signatory">{issuerName(s)}</p>,
             designation:!!issuer.designation&&<p className="bill-signatory-role">{role(issuer.designation)}</p>,
             signature:brandImage('signature'),
-            stamp:<div>{brandImage('stamp')}
-              {fields.stamp&&!s.stampAssetId&&<div className="bill-stamp-copy" data-position={blockAlignment(s,'stamp')}>
+            stamp:fields.stamp&&<div>{brandImage('stamp')}
+              {!s.stampAssetId&&<div className="bill-stamp-copy" data-position={blockAlignment(s,'stamp')}>
                 <InlineText label="Stamp text" value={issuer.stampLines.join('\n')} displayValue={stampLines(s).join('\n')}
                   multiline maxLength={2407} change={value=>updateIssuer({stampLines:value?value.split('\n').slice(0,8).map(line=>line.slice(0,300)):[]})} />
               </div>}

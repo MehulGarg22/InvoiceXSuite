@@ -356,7 +356,7 @@ if(process.argv.includes('--editor-layout')){
   const previewClear=await page.locator('.bill-pdf-preview .viewer-workspace').evaluate(el=>{
    const dock=document.querySelector('.floating-editor-actions');
    const view=el.getBoundingClientRect(),actions=dock.getBoundingClientRect();
-   return el.clientHeight>=48&&(view.bottom<=actions.top+1||view.right<=actions.left+1);
+   return el.clientHeight>=48&&(view.right<=actions.left+1||parseFloat(getComputedStyle(el).scrollPaddingBlockEnd)>=view.bottom-actions.top);
   });
   if(!previewClear)throw Error('PDF preview has no usable space above the dock at '+viewport.width);
   await screenshot('editor-layout-'+viewport.width);
@@ -367,6 +367,59 @@ if(process.argv.includes('--editor-layout')){
  return;
 }
 
+
+
+if(process.argv.includes('--bill-preview-dock')){
+ const touch=await context.newCDPSession(page);
+ for(const [width,height] of [[320,568],[375,812],[768,1024],[1280,800],[1440,900],[844,390]]){
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:width<=844,maxTouchPoints:1});
+  await page.setViewportSize({width,height});
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const dock=page.getByRole('region',{name:'Bill actions'});
+  const toggle=dock.getByRole('button',{name:'Preview PDF',exact:true});
+  await toggle.waitFor();
+  const checkDock=async()=> {
+   const fits=await dock.evaluate(el=>{
+    const bar=el.getBoundingClientRect();
+    return innerHeight-bar.bottom>=95&&[...el.querySelectorAll('button')].length===3&&
+     [...el.querySelectorAll('button')].every(button=>{
+      const r=button.getBoundingClientRect();
+      return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+     });
+   });
+   if(!fits)throw Error('Dock clipped or too small at '+width+'x'+height);
+  };
+  const checkPanel=async(selector,content)=>{
+   const panel=page.locator(selector);
+   const result=await panel.evaluate((el,content)=>{
+    el.scrollTop=el.scrollHeight;
+    const area=document.querySelector('.bill-editor-workspace').getBoundingClientRect();
+    const dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    const scroller=el.getBoundingClientRect(), last=el.querySelector(content).getBoundingClientRect();
+    return {height:scroller.height,bottomGap:area.bottom-scroller.bottom,overflow:el.scrollWidth-el.clientWidth,
+     clearsDock:last.bottom<=dock.top+2||last.right<=dock.left+2};
+   },content);
+   if(result.height<110||result.bottomGap>6||result.overflow>2||!result.clearsDock)
+    throw Error(selector+' fails at '+width+'x'+height+' '+JSON.stringify(result));
+  };
+  await checkDock();
+  if(await page.locator('.bill-editor-toolbar').getByRole('button',{name:/^Preview PDF$|^Edit Bill$/}).count())throw Error('Duplicate view toggle');
+  if(await page.locator('.bill-sheet').getByRole('button',{name:'Show stamp',exact:true}).count())throw Error('Disabled stamp is visible');
+  await checkPanel('.bill-sheet-scroll','.bill-sheet');
+  await toggle.click();
+  await waitForPdf('.bill-pdf-preview');
+  if(await page.getByRole('combobox',{name:'Preview zoom'}).inputValue()!=='width')throw Error('Preview did not open in Fit width');
+  await checkDock();
+  await checkPanel('.bill-pdf-preview .viewer-workspace','.pdf-page');
+  await assertFits('Bill preview '+width+'x'+height);
+  await dock.getByRole('button',{name:'Edit Bill',exact:true}).click();
+  await page.locator('.bill-sheet-scroll').waitFor();
+  console.log('Checked bill dock, full-height panels and Fit width at '+width+'x'+height);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
+ return;
+}
 
 if(process.argv.includes('--bill-layout-controls')){
  const touch=await context.newCDPSession(page);
@@ -393,7 +446,7 @@ if(process.argv.includes('--bill-layout-controls')){
   const compact=viewport.width<=600||viewport.height<=570;
   if((await toggle.getAttribute('aria-expanded')==='true')===compact)throw Error(windowName+' Bill details opened in the wrong state');
   const toolbar=page.getByRole('group',{name:'Bill toolbar'});
-  for(const name of ['Edit Bill','Preview PDF','Edit Layout','Undo','Redo','More options'])
+  for(const name of ['Edit Layout','Undo','Redo','More options'])
    if(!await toolbar.getByRole('button',{name,exact:true}).isVisible())throw Error(windowName+' missing toolbar button '+name);
   const pin=await rect(details);
   await sheet.evaluate(el=>{el.scrollTop=400;});
@@ -501,7 +554,7 @@ if(process.argv.includes('--bill-layout-controls')){
    throw Error(windowName+' PDF layout differs from editor');
   if(await page.getByText(/Blank PDF pages:/).count())throw Error(windowName+' has a blank page');
   const dock=await rect(page.locator('.floating-editor-actions')), workspace=await rect(page.locator('.viewer-workspace'));
-  if(workspace.height<48||!(workspace.bottom<=dock.top+1||workspace.right<=dock.left+1))throw Error(windowName+' preview collides with Save and Export');
+  if(workspace.height<48||!(workspace.right<=dock.left+1||await page.locator('.viewer-workspace').evaluate(el=>parseFloat(getComputedStyle(el).scrollPaddingBlockEnd)>=el.getBoundingClientRect().bottom-document.querySelector('.floating-editor-actions').getBoundingClientRect().top)))throw Error(windowName+' preview collides with Save and Export');
   await assertFits(windowName+' preview');
   await button('Save').click();
   await page.getByText('Changes saved.',{exact:true}).waitFor();
@@ -556,7 +609,7 @@ if(process.argv.includes('--editor-templates-mobile')){
    const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
    return {width:box.width,height:box.height,inside:box.left>=0&&box.right<=innerWidth+1
     &&box.top>=0&&box.bottom<=innerHeight+1&&(!clip||box.left>=clip.left-1&&box.right<=clip.right+1&&box.top>=clip.top-1&&box.bottom<=clip.bottom+1),
-    clear:box.bottom<=dock.top+1||box.right<=dock.left+1||box.top>=dock.bottom-1||box.left>=dock.right-1,
+    clear:!!el.closest('.floating-editor-actions')||box.bottom<=dock.top+1||box.right<=dock.left+1||box.top>=dock.bottom-1||box.left>=dock.right-1,
     hit:el.contains(hit),box:box.toJSON(),dock:dock.toJSON(),clip:clip?.toJSON(),
     workspace:document.querySelector('.bill-editor-workspace').getBoundingClientRect().toJSON(),
     padding:getComputedStyle(document.querySelector('.bill-editor-workspace')).paddingBlockEnd,
@@ -612,11 +665,11 @@ if(process.argv.includes('--editor-templates-mobile')){
     const workspace=el.querySelector('.viewer-workspace'),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
     const view=workspace.getBoundingClientRect();
     const actions=[...document.querySelectorAll('.floating-editor-actions button')];
-    return actions.length===2&&actions.every(control=>{
+    return actions.length===3&&actions.every(control=>{
       const box=control.getBoundingClientRect();
       const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
       return box.top>=0&&box.bottom<=innerHeight+1&&control.contains(hit);
-    })&&workspace.clientHeight>=48&&(view.bottom<=dock.top+1||view.right<=dock.left+1)
+    })&&workspace.clientHeight>=48&&(view.right<=dock.left+1||parseFloat(getComputedStyle(workspace).scrollPaddingBlockEnd)>=view.bottom-dock.top)
       &&[...el.querySelectorAll('.viewer-bar button,.viewer-bar select')].every(control=>{
         const box=control.getBoundingClientRect();
         return box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1;
@@ -670,7 +723,7 @@ if(process.argv.includes('--editor-templates')){
  if(errors.length)throw Error(errors.join(' | '));
  return;
 }
-if(process.argv.includes('--preview')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();const tab=page.getByRole('button',{name:'Preview PDF',exact:true});if(await tab.isVisible())await tab.click();await waitForPdf('.preview-panel');await assertFits('Final preview toolbar '+width);if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Zoom value duplicated');const fits=await page.locator('.viewer-controls').evaluateAll(nodes=>nodes.every(el=>{const p=el.closest('.viewer'),r=el.getBoundingClientRect(),b=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}));if(!fits)throw Error('Preview controls overflow');}console.log('Final PDF preview controls fit at 320 and 1440');return;}
+if(process.argv.includes('--preview')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});await page.locator('#workspace-pane-tab-preview').waitFor();const tab=page.getByRole('button',{name:'Preview PDF',exact:true});if(await tab.isVisible())await tab.click();await waitForPdf('.preview-panel');await assertFits('Final preview toolbar '+width);if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Zoom value duplicated');const fits=await page.locator('.viewer-controls').evaluateAll(nodes=>nodes.every(el=>{const p=el.closest('.viewer'),r=el.getBoundingClientRect(),b=p.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1;}));if(!fits)throw Error('Preview controls overflow');}console.log('Final PDF preview controls fit at 320 and 1440');return;}
 if(process.argv.includes('--fields')){for(const width of [320,1440]){await page.setViewportSize({width,height:900});await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'networkidle'});const name=page.getByRole('textbox',{name:'Document name',exact:true});await name.waitFor();await page.waitForFunction(()=>[...document.querySelectorAll('textarea[name],textarea[aria-label="Document name"]')].some(el=>el.value.startsWith('Monthly professional services')&&el.clientHeight>=el.scrollHeight-2));const field=page.getByRole('textbox',{name:'Particular',exact:true}).first();await field.fill('Long professional services description and retained correspondence. '.repeat(8));await page.waitForFunction(()=>[...document.querySelectorAll('textarea')].some(el=>el.value.startsWith('Long professional')&&el.clientHeight>=el.scrollHeight-2));await assertFits('Full field values '+width);await screenshot('readable-fields-'+width);}if(await page.locator('.viewer-bar .complete-field-value').count())throw Error('Preview toolbar duplicated a readable zoom value');console.log('Full long input and textarea values remain visible at 320 and 1440');return;}
 if(process.argv.includes('--account-layout')){
  for(const viewport of [{width:1440,height:900},{width:375,height:852},{width:844,height:390}]){
@@ -691,7 +744,7 @@ if(process.argv.includes('--shell-audit')||process.argv.includes('--shell-tail')
   for(const route of ['/dashboard','/invoices/synthetic-bill','/cases','/recoveries','/reports'].filter(r=>!process.argv.includes('--shell-tail')||['/invoices/synthetic-bill','/cases','/recoveries'].includes(r))){
    await page.goto(base+route,{waitUntil:'networkidle'});await page.locator('main.page').waitFor();
    if(route==='/cases'||route==='/recoveries'){await page.locator('select').filter({has:page.getByRole('option',{name:'Select a client...',exact:true})}).selectOption(cases.allClients);await page.locator('.case-table tbody tr,.recovery-table tbody tr,.case-mobile-cards li,.recovery-mobile-cards li').first().waitFor({state:'attached'});}
-   if(route.startsWith('/invoices')){await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();const preview=page.getByRole('button',{name:'Preview PDF',exact:true});if(await preview.isVisible())await preview.click();await waitForPdf('.preview-panel');}
+   if(route.startsWith('/invoices')){await page.locator('#workspace-pane-tab-preview').waitFor();const preview=page.getByRole('button',{name:'Preview PDF',exact:true});if(await preview.isVisible())await preview.click();await waitForPdf('.preview-panel');}
    await shell('normal '+route+' '+viewport.width);await screenshot('shell-normal-'+route.split('/')[1]+'-'+viewport.width);
    await badge();await shell('badge '+route+' '+viewport.width);if(route.startsWith('/invoices')){const clear=await page.locator('.viewer-bar button,.viewer-bar select').evaluateAll(els=>els.filter(el=>el.getClientRects().length&&!el.disabled).every(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));if(!clear)throw Error('PDF toolbar covered by floating actions '+viewport.width);}await screenshot('shell-badge-'+route.split('/')[1]+'-'+viewport.width);
    const actions=page.locator('.floating-editor-actions,.floating-register-actions');if(await actions.count()){const safe=await actions.evaluate(el=>{const r=el.getBoundingClientRect(),b=document.getElementById('nl-badge-frame').getBoundingClientRect();return getComputedStyle(el).position==='fixed'&&r.left>=0&&r.right<=innerWidth&&r.bottom<b.top-2&&r.width<innerWidth-16&&[...el.querySelectorAll('button')].every(btn=>{const p=btn.getBoundingClientRect();return p.height>=44&&btn.contains(document.elementFromPoint(p.x+p.width/2,p.y+p.height/2));});});if(!safe)throw Error('Corner action collision '+route+' '+viewport.width);}
@@ -1701,7 +1754,7 @@ for(const viewport of viewports){
    if(values[0])await select.selectOption(values[0]);
   }
   if(route.startsWith('/invoices/')&&!layout){
-   await page.getByRole('button',{name:'Edit Bill',exact:true}).waitFor();
+   await page.locator('#workspace-pane-tab-preview').waitFor();
    const previewTab=page.getByRole('button',{name:'Preview PDF',exact:true});
    if(await previewTab.isVisible())await previewTab.click();
    await waitForPdf('.preview-panel');await assertFits('Rendered bill preview '+width);

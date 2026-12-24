@@ -41,8 +41,9 @@ export function useHelpClearance(open: boolean) {
 
 function reveal(step: GuideEntry, activate: boolean) {
   if (activate && step.area === 'editor' && (step.tab === 'content' || step.id === 'preview')) {
-    const mode = visible('#workspace-pane-tab-' + (step.id === 'preview' ? 'preview' : 'editor'));
-    if (mode?.getAttribute('aria-pressed') === 'false') mode.click();
+    const mode = visible('#workspace-pane-tab-preview');
+    const wantsPreview = step.id === 'preview';
+    if (mode && (mode.getAttribute('aria-pressed') === 'true') !== wantsPreview) mode.click();
   }
   const target = visible(step.target) ?? (step.area === 'workspace' ? visible('.navigation-toggle') : undefined);
   if (activate && step.expand && target instanceof HTMLDetailsElement && !target.open) target.open = true;
