@@ -112,7 +112,12 @@ const layoutParents: Partial<Record<LayoutBlock, LayoutBlock>> = {
   office:'addresses', residence:'addresses', recipient:'addressee', metadata:'addressee',
   signOff:'closing', signatory:'closing', designation:'closing', signature:'closing', stamp:'closing',
 };
+export function fixedBillAlignment(s: Snapshot, block: LayoutBlock): boolean {
+  return advocate(s) && (block === 'cover' || block === 'signOff' || block === 'signatory' || block === 'designation');
+}
+
 export function blockAlignment(s: Snapshot, block: LayoutBlock): LayoutAlignment | undefined {
+  if (fixedBillAlignment(s,block)) return 'left';
   const key = imagePlacementKey(block);
   if (key && s.design[key] !== 'auto') return s.design[key];
   const align = s.design.blockLayouts?.[s.template]?.align;
@@ -133,6 +138,7 @@ function changeTemplateLayout(s: Snapshot, templateLayout: TemplateLayout) {
 }
 
 function updateAlignment(s: Snapshot, block: LayoutBlock, value?: LayoutAlignment) {
+  if (fixedBillAlignment(s,block)) return s;
   const key = imagePlacementKey(block);
   if (key) return {...s,design:{...s.design,[key]:value ?? 'auto'}};
   const layout = s.design.blockLayouts?.[s.template];

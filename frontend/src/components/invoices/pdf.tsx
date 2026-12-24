@@ -2,11 +2,13 @@ import { Document, Image, Link, Page, Text, View, pdf } from '@react-pdf/rendere
 import { Fragment, type ReactElement } from 'react';
 import { asScaled, safeUrl, type AssetKind, type LayoutAlignment, type LayoutBlock, type LayoutGroup, type Snapshot } from '../../models/invoice';
 import { decimalAmount, lineAmount, totals } from '../../models/amounts';
-import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, blockAlignment, columnsFor, coverText, footerCopy, frame, issuerName, layoutBlocks, profiles, recipientName, role, separateOrganization, stackedLayout, stampLines, type Column } from './documentLayout';
+import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, blockAlignment, columnsFor, coverText, footerCopy, frame, issuerName, layoutBlocks, layoutOrder, profiles, recipientName, role, separateOrganization, stackedLayout, stampLines, type Column } from './documentLayout';
 import './fonts';
 
 export type BrandingImages = Partial<Record<AssetKind, string>>;
 const bold = { fontWeight: 700 as const };
+const bodyLineHeight = 1.2;
+const bodyLine = (s: Snapshot) => adjustedSize(s,profiles[s.template].size) * bodyLineHeight;
 const align = (value: LayoutAlignment) => ({left:'flex-start',center:'center',right:'flex-end'} as const)[value];
 const emailLink = (value: string) => value && /^[^\s@]+@[^\s@]+$/.test(value) ? 'mailto:' + value : undefined;
 const phoneLink = (value: string) => value && /^[+\d(). -]+$/.test(value) ? 'tel:' + value.replace(/[(). -]/g, '') : undefined;
@@ -77,7 +79,7 @@ function DocumentHeader({ s, images }: { s: Snapshot; images: BrandingImages }) 
 
   const addressStack = grid || stackedLayout(s,'addressee');
   const recipientBlock = <View style={{width:addressStack?'100%':'47%', textAlign:textAlign('recipient')}}>
-    <Text style={grid?{marginBottom:3}:{...bold,color:accent}}>{grid?'To,':'Bill to'}</Text>
+    <Text style={grid?{marginBottom:3,textAlign:'left'}:{...bold,color:accent}}>{grid?'To,':'Bill to'}</Text>
     <View style={{marginLeft:grid&&!blockAlignment(s,'recipient')?24:0}}>
       <Text style={grid?bold:{}}>{recipientName(s)||'Recipient Name'}</Text>
       {separateOrganization(s)&&<Text>{recipient.organization.trim()}</Text>}
@@ -95,13 +97,13 @@ function DocumentHeader({ s, images }: { s: Snapshot; images: BrandingImages }) 
     {fields.issuerContact&&issuer.email&&<Text><LocalLink value={issuer.email} href={emailLink(issuer.email)} /></Text>}
     {fields.taxIds&&issuer.taxId&&<Text>Tax ID: {issuer.taxId}</Text>}
   </View>;
-  const addressee = <View style={{flexDirection:addressStack?'column':'row',justifyContent:'space-between',marginBottom:grid?gap:11}}>
+  const addressee = <View style={{flexDirection:addressStack?'column':'row',justifyContent:'space-between',marginBottom:grid?0:11}}>
     {blocks(s,'addressee',{recipient:recipientBlock,metadata:metaBlock})}
   </View>;
   const cover = coverText(s);
   return <>{blocks(s,'header',{
     letterhead,contacts,addresses:officeAddress,addressee,
-    cover:!!cover&&<Text style={{marginLeft:grid&&!blockAlignment(s,'cover')?24:0,marginBottom:grid?10:8,textAlign:textAlign('cover')}}>{cover}</Text>,
+    cover:!!cover&&<Text style={{marginTop:grid?bodyLine(s):0,marginBottom:grid?10:8,textAlign:textAlign('cover')}}>{cover}</Text>,
     section:(grid||!!metadata.sectionHeading)&&<Text style={grid?
       {...bold,textDecoration:'underline',textAlign:textAlign('section','center'),fontSize:adjustedSize(s,13),marginBottom:7}:
       {...bold,color:accent,textAlign:textAlign('section'),marginBottom:6}}>{metadata.sectionHeading||(grid?'Expenses':'')}</Text>,
@@ -158,11 +160,12 @@ function paginate(s: Snapshot, rows: Row[], images: BrandingImages) {
   const stackExtra = (stackedLayout(s,'contacts') && fields.issuerContact ? 14 : 0)
     + (!advocate(s) && stackedLayout(s,'letterhead') ? 45 : 0)
     + (!advocate(s) && stackedLayout(s,'addressee') ? 52 : 0);
-  const headerHeight = (150 + stackExtra) * s.design.fontScale / 100 + 2 * s.design.sectionGap + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
+  const headerHeight = (150 + stackExtra) * s.design.fontScale / 100 + s.design.sectionGap + (advocate(s) ? bodyLine(s) : s.design.sectionGap) + (images.logo && s.fields.logo ? Math.min(s.logoSize?.height ?? 48, 104) : 0)
     + headers.reduce((sum, value) => sum + (value ? wrapLines(value, 70).length * 14 : 0), 0);
   const footerHeight = 90 * s.design.fontScale / 100 + s.design.sectionGap + (fields.signature && images.signature ? Math.min(s.signatureSize?.height ?? 35, 96) : 0)
     + (fields.stamp && images.stamp ? Math.min(s.stampSize?.height ?? 53, 96) : 0)
     + (terms ? 14 : 0) + (bankDetails ? 14 : 0)
+    + (advocate(s) && issuer.signOffText ? bodyLine(s) : 0)
     + (issuer.signOffText ? Math.max(0,wrapLines(issuer.signOffText,65).length-1)*14 : 0)
     + (fields.stamp && !images.stamp ? stampLines(s).reduce((sum,line)=>sum+wrapLines(line,45).length*10,0) : 0)
     + [notes, terms, bankDetails]
@@ -231,8 +234,17 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
   const stampText = stampLines(s);
   const {notes,terms,bankDetails} = footerCopy(s);
   const summary = totals(s.lineItems);
+  const showStamp = fields.stamp && !!(images.stamp || stampText.length);
+  const visibleClosing = {signOff:!!issuer.signOffText,signatory:!!issuerName(s),designation:!!issuer.designation,
+    signature:!!(fields.signature&&images.signature),stamp:showStamp};
+  const closingStartsWithText = layoutOrder(s,'closing').find(key=>visibleClosing[key as keyof typeof visibleClosing])==='signOff';
+  const visibleFooter = {notes:!!notes,terms:!!terms,bank:!!bankDetails,closing:true};
+  const footerOrder = layoutOrder(s,'footer').filter(key=>visibleFooter[key as keyof typeof visibleFooter]);
+  const closingIndex = footerOrder.indexOf('closing');
+  const useLineGap = advocate(s) && closingStartsWithText;
+  const sectionEnd = (block: 'notes' | 'terms' | 'bank') => useLineGap && footerOrder[closingIndex-1]===block ? 0 : 5;
   const closing = <View>{blocks(s,'closing',{
-    signOff:!!issuer.signOffText&&<Text style={{marginBottom:7,textAlign:blockAlignment(s,'signOff')}}>{issuer.signOffText}</Text>,
+    signOff:!!issuer.signOffText&&<Text style={{marginTop:advocate(s)?bodyLine(s):0,marginBottom:7,textAlign:blockAlignment(s,'signOff')}}>{issuer.signOffText}</Text>,
     signatory:!!issuerName(s)&&<Text style={{...bold,textAlign:blockAlignment(s,'signatory')}}>{issuerName(s)}</Text>,
     designation:!!issuer.designation&&<Text style={{textAlign:blockAlignment(s,'designation')}}>{role(issuer.designation)}</Text>,
     signature:!!(fields.signature&&images.signature)&&<Image src={images.signature!} style={{objectFit:'contain',
@@ -243,17 +255,17 @@ function SignOff({ s, images }: { s: Snapshot; images: BrandingImages }) {
         {stampText.map((line,i)=><Text key={i}>{line}</Text>)}
       </View>),
   })}</View>;
-  return <View style={{marginTop:s.design.sectionGap}}>
+  return <View style={{marginTop:useLineGap&&closingIndex===0?0:s.design.sectionGap}}>
     {!advocate(s)&&!summary.missing&&s.lineItems.length>0&&(summary.tax||summary.discount||s.template==='detailed-ledger')?
       <Text style={{textAlign:'right',marginBottom:8}}>
         {metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} / Discount {decimalAmount(summary.discount)} / Tax {decimalAmount(summary.tax)}
       </Text>:null}
     {blocks(s,'footer',{
-      notes:!!notes&&<Text style={{marginBottom:5,textAlign:blockAlignment(s,'notes')}}>{notes}</Text>,
-      terms:!!terms&&<View style={{marginBottom:5,textAlign:blockAlignment(s,'terms')}}>
+      notes:!!notes&&<Text style={{marginBottom:sectionEnd('notes'),textAlign:blockAlignment(s,'notes')}}>{notes}</Text>,
+      terms:!!terms&&<View style={{marginBottom:sectionEnd('terms'),textAlign:blockAlignment(s,'terms')}}>
         <Text style={bold} minPresenceAhead={14}>Terms:</Text><Text>{terms}</Text>
       </View>,
-      bank:!!bankDetails&&<View style={{marginBottom:5,textAlign:blockAlignment(s,'bank')}}>
+      bank:!!bankDetails&&<View style={{marginBottom:sectionEnd('bank'),textAlign:blockAlignment(s,'bank')}}>
         <Text style={bold} minPresenceAhead={14}>Bank Details:</Text><Text>{bankDetails}</Text>
       </View>,
       closing,
@@ -267,7 +279,7 @@ export function InvoicePdf({ snapshot: s, images }: { snapshot: Snapshot; images
     {pages.map((rows, i) => <Page key={i} size={s.design.pageSize} style={{
       paddingTop: s.design.margins.top, paddingBottom: s.design.margins.bottom,
       paddingLeft: s.design.margins.left, paddingRight: s.design.margins.right, color: s.design.ink,
-      fontFamily: s.design.font, fontSize: adjustedSize(s, profile.size), lineHeight: 1.2,
+      fontFamily: s.design.font, fontSize: adjustedSize(s, profile.size), lineHeight: bodyLineHeight,
     }}>
       {i === 0 ? <DocumentHeader s={s} images={images} />
         : <Text style={{ ...bold, marginBottom: 9 }}>{s.metadata.sectionHeading || profile.title} - Continued</Text>}

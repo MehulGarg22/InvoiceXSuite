@@ -2,7 +2,7 @@ import { DndContext, PointerSensor, closestCenter, useDraggable, useDroppable, u
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, GripVertical, RotateCcw } from 'lucide-react';
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react';
 import type { LayoutAlignment, LayoutBlock, LayoutGroup, Snapshot } from '../../models/invoice';
-import { blockAlignment, layoutBlocks, moveLayoutBlock } from './documentLayout';
+import { blockAlignment, fixedBillAlignment, layoutBlocks, moveLayoutBlock } from './documentLayout';
 
 const labels: Record<LayoutBlock, string> = {
   letterhead:'Letterhead', contacts:'Contact lines', addresses:'Address lines', addressee:'Billing information',
@@ -26,7 +26,7 @@ export function BillLayoutEditor({enabled,snapshot,change,children}: {enabled:bo
       const paper=document.querySelector('.bill-sheet[data-layout-edit=true]')?.getBoundingClientRect();
       if (!group || !paper) return;
       let alignment: LayoutAlignment | undefined;
-      if (activatorEvent instanceof PointerEvent && Math.abs(delta.x)>=20) {
+      if (!fixedBillAlignment(snapshot,block) && activatorEvent instanceof PointerEvent && Math.abs(delta.x)>=20) {
         const lane=(activatorEvent.clientX+delta.x-paper.left)/paper.width;
         alignment=lane<1/3?'left':lane>2/3?'right':'center';
       }
@@ -64,7 +64,7 @@ function LayoutFrame({group, block, before, after, editing, children}: {
       </button>
     </div>
     {isSelected && <div className="bill-layout-controls" role="group" aria-label={label+' position'}>
-      {alignments.map(({value,Icon})=><button key={value} type="button" aria-pressed={alignment===value}
+      {!fixedBillAlignment(snapshot,block)&&alignments.map(({value,Icon})=><button key={value} type="button" aria-pressed={alignment===value}
         onClick={()=>change(moveLayoutBlock(snapshot,group,block,{alignment:value}))}>
         <Icon size={15} aria-hidden="true" />{value[0].toUpperCase()+value.slice(1)}
       </button>)}

@@ -1002,7 +1002,7 @@ html[data-text-size='larger'] {font-size:125%}
 .bill-pdf-rule { border-block-end:1px solid var(--bill-accent); padding-block-end:6pt; margin-block-end:max(4pt,calc(var(--bill-gap) - 2pt)); }
 .bill-contact-line { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .bill-office-line { gap:3pt; }
-.bill-advocate-recipient .bill-recipient-print,.bill-advocate-recipient + .bill-cover { margin-inline-start:24pt; }
+.bill-advocate-recipient .bill-recipient-print { margin-inline-start:24pt; }
 .bill-recipient-print { display:flex; flex-direction:column; }
 .bill-recipient-print[data-has-contact=true] .bill-recipient-name { font-weight:normal; }
 .bill-recipient-print .bill-recipient-contact { font-weight:700; }
@@ -1036,6 +1036,8 @@ html[data-text-size='larger'] {font-size:125%}
 .bill-sheet[data-template=advocate-expense-bill] .bill-section-title textarea { text-decoration:underline; text-decoration-skip-ink:auto; }
 .bill-sheet:not([data-template=advocate-expense-bill]) .bill-section-title { color:var(--bill-accent); font-size:inherit; }
 .bill-cover { margin-block:0 7pt; }
+.bill-sheet[data-template=advocate-expense-bill] :is(.bill-cover,[data-layout-block=signOff] > .bill-inline-text) { margin-block-start:1lh; }
+.bill-sheet[data-template=advocate-expense-bill] .bill-signoff:has(> [data-layout-block=closing]:first-child > .bill-closing > [data-layout-block=signOff]:first-child) { margin-block-start:0; }
 .bill-sheet .bill-inline-text > :is(textarea,.bill-text-mirror) { padding:.08em .16em; min-block-size:1.45em; }
 .bill-sheet .bill-item-table .bill-inline-text > :is(textarea,.bill-text-mirror) { padding:0; }
 .bill-sheet .bill-item-table :is(th,td) { padding:var(--bill-row-pad) 5pt; }
@@ -1248,7 +1250,10 @@ html[data-text-size='larger'] {font-size:125%}
 .bill-letterhead[data-stacked=false] > [data-layout-block=logo] { grid-row:1; }
 .bill-letterhead[data-stacked=false] > [data-layout-block=issuer] { grid-row:2; }
 .bill-letterhead[data-stacked=true],.bill-address-and-meta[data-stacked=true],.bill-contact-line[data-stacked=true] { grid-template-columns:minmax(0,1fr); }
-.bill-sheet[data-template=advocate-expense-bill] [data-layout-block=cover]:not([data-layout-align]) > .bill-cover { margin-inline-start:24pt; }
+.bill-sheet[data-template=advocate-expense-bill] .bill-recipient-heading h3 { text-align:left; }
+.bill-sheet[data-template=advocate-expense-bill] :is([data-layout-block=cover],[data-layout-block=signOff]) .bill-inline-text > :is(textarea,.bill-text-mirror) {
+ padding-inline:0; border-inline-width:0;
+}
 @container bill-sheet (max-width:400px) {
  .bill-letterhead[data-stacked=false] { grid-template-columns:minmax(0,1fr); }
  .bill-letterhead[data-stacked=false] > [data-layout-block=title] { grid-column:1; grid-row:3; }

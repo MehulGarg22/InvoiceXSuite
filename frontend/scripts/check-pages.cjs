@@ -370,6 +370,71 @@ if(process.argv.includes('--editor-layout')){
 
 
 
+
+if(process.argv.includes('--advocate-left-alignment')){
+ const template='advocate-expense-bill';
+ for(const existing of [true,false]){
+  invoice.snapshot=model.snapshotSchema.parse({
+   ...model.newDraft(template).snapshot,issuer:{name:'Example Advocate'},
+   recipient:{organization:'Example Company',address:'12 Example Road',email:existing?'office@example.test':''},
+   fields:{recipientContact:true,stamp:false,notes:true},
+   metadata:existing?{coverNote:'Please find enclosed the expense bill.',notes:'Reviewed bill notes'}:{},
+   design:existing?{blockLayouts:{[template]:{align:{cover:'center',closing:'right',signOff:'right',signatory:'center',recipient:'right'}}}}:{},
+   lineItems:[{id:'row',particular:'Sample work',amount:'125.00'}],
+  });
+  await page.setViewportSize(existing?{width:1440,height:900}:{width:320,height:568});
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const paper=page.locator('.bill-sheet'),cover=paper.getByRole('textbox',{name:'Cover note',exact:true});
+  await cover.waitFor();
+  const spacing=await cover.evaluate(el=>{
+   const details=el.closest('.bill-sheet').querySelector('.bill-recipient-print');
+   return {gap:el.getBoundingClientRect().top-details.getBoundingClientRect().bottom,line:parseFloat(getComputedStyle(el.closest('.bill-cover')).lineHeight)};
+  });
+  if(Math.abs(spacing.gap-spacing.line)>1)throw Error('Expected one line above the cover note: '+JSON.stringify(spacing));
+  const closingGap=await paper.getByRole('textbox',{name:'Sign-off',exact:true}).evaluate((el,existing)=>{
+   const field=el.closest('.bill-inline-text'), css=getComputedStyle(field);
+   const previous=field.closest('.bill-closing').parentElement.previousElementSibling?.firstElementChild;
+   return {line:parseFloat(css.lineHeight),gap:existing?field.getBoundingClientRect().top-previous.getBoundingClientRect().bottom:parseFloat(css.marginBlockStart)};
+  },existing);
+  if(Math.abs(closingGap.gap-closingGap.line)>1)throw Error('Expected one line above the closing: '+JSON.stringify(closingGap));
+  if(await cover.inputValue()!=='Please find enclosed the expense bill.')throw Error('Expense bill cover text changed');
+  const editorLeft=await paper.evaluate(el=>{
+   const left=el.querySelector('.bill-item-table').getBoundingClientRect().left;
+   return [...el.querySelectorAll('[aria-label="Cover note"],[aria-label="Sign-off"],.bill-signatory,.bill-recipient-heading h3')].map(node=>{
+    const css=getComputedStyle(node),box=node.getBoundingClientRect();
+    return {aligned:css.textAlign==='left'||css.textAlign==='start',
+     offset:box.left+parseFloat(css.paddingLeft)+parseFloat(css.borderLeftWidth)-left};
+   });
+  });
+  if(editorLeft.length!==4||editorLeft.some(result=>!result.aligned||Math.abs(result.offset)>1))
+   throw Error('Editor text does not align with the table: '+JSON.stringify(editorLeft));
+  await page.getByRole('button',{name:'Preview PDF',exact:true}).click();
+  await waitForPdf('.bill-pdf-preview');
+  const layer=page.locator('.bill-pdf-preview .textLayer');
+  const values=['To,','Please find enclosed the expense bill.','Thank you.','Example Advocate'];
+  const left=[];
+  for(const value of values){
+   const text=layer.getByText(value,{exact:true}).last();
+   await text.waitFor();
+   left.push(await text.evaluate(el=>el.getBoundingClientRect().left));
+  }
+  if(left.some(x=>Math.abs(x-left[0])>1))throw Error('PDF cover, closing and signer are not on the To line: '+JSON.stringify(await layer.locator('span').evaluateAll(nodes=>nodes.filter(el=>el.textContent.trim()).map(el=>[el.textContent,Math.round(el.getBoundingClientRect().x),Math.round(el.getBoundingClientRect().y)]))));
+  const pdfCover=layer.getByText('Please find enclosed the expense bill.',{exact:true});
+  const pdfDetail=layer.getByText(existing?'office@example.test':'Example Road',{exact:true});
+  const before=await pdfDetail.boundingBox(),after=await pdfCover.boundingBox();
+  const to=await layer.getByText('To,',{exact:true}).boundingBox();
+  if(after.y-before.y<1.9*to.height||after.y-before.y>3.15*to.height)
+   throw Error('PDF cover note is missing its one-line gap: '+JSON.stringify({before,after,to}));
+  const pdfClosing=await layer.getByText('Thank you.',{exact:true}).boundingBox();
+  const priorClosing=await layer.getByText(existing?'Reviewed bill notes':/^Total/,{exact:existing}).first().boundingBox();
+  if(pdfClosing.y-priorClosing.y<1.9*to.height||pdfClosing.y-priorClosing.y>4*to.height)
+   throw Error('PDF closing line is missing its gap: '+JSON.stringify({priorClosing,pdfClosing,to}));
+  console.log('Verified cover and closing spacing for '+(existing?'an existing bill with notes':'a new bill with the table only'));
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ return;
+}
+
 if(process.argv.includes('--bill-template-dock')){
  const touch=await context.newCDPSession(page);
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -564,12 +629,11 @@ if(process.argv.includes('--bill-layout-controls')){
   await active.getByRole('button',{name:'Position Signature and closing',exact:true}).click();
   await active.getByRole('group',{name:'Signature and closing position'}).getByRole('button',{name:'Right',exact:true}).click();
   const sign=paper.locator('[data-layout-block=signOff]');
-  if(await sign.getAttribute('data-layout-align')!=='right')throw Error(windowName+' closing alignment is missing');
+  if(await sign.getAttribute('data-layout-align')!=='left')throw Error(windowName+' closing alignment is missing');
   const cover=paper.locator('[data-layout-block=cover]');
   const heading=paper.locator('[data-layout-block=section]');
   await cover.getByRole('button',{name:'Position Cover note',exact:true}).click();
   const coverControls=cover.getByRole('group',{name:'Cover note position'});
-  await coverControls.getByRole('button',{name:'Center',exact:true}).click();
   await coverControls.getByRole('button',{name:'Down',exact:true}).click();
   if(!await heading.evaluate((el,selector)=>el.compareDocumentPosition(document.querySelector(selector))&Node.DOCUMENT_POSITION_FOLLOWING,
    '.bill-sheet [data-layout-block=cover]'))throw Error(windowName+' cover was not reordered');
@@ -608,8 +672,8 @@ if(process.argv.includes('--bill-layout-controls')){
   const coverBox=await rect(layer.getByText('Layout cover line',{exact:true}));
   const sectionBox=await rect(layer.getByText('Layout entries',{exact:true}));
   const signBox=await rect(signOff);
-  const view=await rect(layer.last());
-  if(!(coverBox.top>sectionBox.top&&coverBox.x+coverBox.width/2>view.x+view.width*.35&&signBox.x>view.x+view.width*.65))
+  const to=await rect(layer.getByText('To,',{exact:true}));
+  if(!(coverBox.top>sectionBox.top&&Math.abs(coverBox.x-to.x)<=1&&Math.abs(signBox.x-to.x)<=1))
    throw Error(windowName+' PDF layout differs from editor');
   if(await page.getByText(/Blank PDF pages:/).count())throw Error(windowName+' has a blank page');
   const dock=await rect(page.locator('.floating-editor-actions')), workspace=await rect(page.locator('.viewer-workspace'));
@@ -631,7 +695,7 @@ if(process.argv.includes('--bill-layout-controls')){
    await closeDialog();
   }
   await page.reload({waitUntil:'domcontentloaded'});
-  const saved=paper.locator('[data-layout-block=signOff]');
+  const saved=paper.locator('[data-layout-block=closing]');
   await saved.waitFor();
   if(await saved.getAttribute('data-layout-align')!=='right')throw Error(windowName+' saved local layout did not reopen');
   await button('Edit Layout').click();
