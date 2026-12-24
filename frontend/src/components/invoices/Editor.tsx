@@ -1,11 +1,11 @@
 import { PageLoading } from './ContentLoading';
 import { useAutosave } from './useAutosave';
 import { useTimedMessage } from './useTimedMessage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Menu, MenuButton, MenuHeading, MenuItem, MenuItems, MenuSection } from '@headlessui/react';
-import { Check, ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Move, Paintbrush, PencilLine, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
-import { assetFields, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
+import { Check, ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Minus, Move, Paintbrush, PencilLine, Plus, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
+import { assetFields, designSchema, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { envelopeSenderPresetName } from '../../models/invoice';
 import { useBranding } from './branding';
@@ -17,7 +17,7 @@ import { BrandAssetControls, changeBranding, Fields, kinds, type AssetControlsPr
 import { DocumentCanvas } from './DocumentCanvas';
 import { BillDetails } from './BillDetails';
 import { BillLayoutEditor } from './BillLayout';
-import { resetTemplateLayout } from './documentLayout';
+import { profiles, resetTemplateLayout } from './documentLayout';
 import { cloudLayoutEnabled, writeLocalLayout } from '../../services/layoutWire';
 import { InlineText } from './InlineText';
 import { HistoryDialog } from './HistoryDialog';
@@ -56,6 +56,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
+  const [editorZoom,setEditorZoom] = useState('fit');
   const [layoutMode,setLayoutMode] = useState(false);
   const editorArea = useRef<HTMLDivElement>(null);
   const actionDock = useRef<HTMLDivElement>(null);
@@ -173,6 +174,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       draft.change(current => ({...current,snapshot:changeBranding(current.snapshot,kind,asset.id)}));
     }, 'Branding asset uploaded.'),
   };
+  const {fontScale}=snapshot.design;
+  const fontScales=[...new Set([85,90,95,100,105,110,115,120,fontScale])].sort((a,b)=>a-b);
+  const updateDesign=(patch:Partial<Snapshot['design']>)=>setSnapshot({...snapshot,design:{...snapshot.design,...patch}});
   const status = draft.saving ? 'Saving…' : busy ? 'Working…' : draft.conflict ? 'Save conflict' : draft.offline ? 'Offline • edits stored locally'
     : draft.dirty ? 'Unsaved changes' : 'Saved';
   return <main className="page editor" data-bill-view={showPdf ? "preview" : "edit"} id="main" tabIndex={-1} onKeyDown={event => {
@@ -197,6 +201,30 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         </div>
       </div>
       <div className="bill-editor-controls">
+        {!showPdf&&<div className="bill-format-tools" role="group" aria-label="Bill formatting">
+          <select data-bill-inline aria-label="Editor zoom" title="Editor zoom" value={editorZoom}
+            onChange={event=>setEditorZoom(event.target.value)}>
+            <option value="fit">Fit width</option>
+            <option value="0.75">75%</option>
+            <option value="1">100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+          </select>
+          <select data-bill-inline aria-label="Bill font" title="Bill font" value={snapshot.design.font} disabled={busy}
+            onChange={event=>updateDesign({font:designSchema.shape.font.parse(event.target.value)})}>
+            {designSchema.shape.font.unwrap().options.map(font=><option key={font}>{font}</option>)}
+          </select>
+          <div className="bill-font-size" role="group" aria-label="Bill text size">
+            <button type="button" title="Decrease bill font size" aria-label="Decrease bill font size"
+              disabled={busy||fontScale<=85} onClick={()=>updateDesign({fontScale:Math.max(85,fontScale-5)})}><Minus size={16} aria-hidden="true" /></button>
+            <select data-bill-inline aria-label="Bill font size" title="Bill body font size" value={fontScale} disabled={busy}
+              onChange={event=>updateDesign({fontScale:Number(event.target.value)})}>
+              {fontScales.map(scale=><option key={scale} value={scale}>{profiles[snapshot.template].size*scale/100} pt</option>)}
+            </select>
+            <button type="button" title="Increase bill font size" aria-label="Increase bill font size"
+              disabled={busy||fontScale>=120} onClick={()=>updateDesign({fontScale:Math.min(120,fontScale+5)})}><Plus size={16} aria-hidden="true" /></button>
+          </div>
+        </div>}
           {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
             onClick={()=>setLayoutMode(value=>!value)}>
             {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
@@ -273,7 +301,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     </div>}
     <div ref={editorArea} id="bill-editor-workspace" className="bill-editor-workspace">
       {!showPdf&&<BillDetails value={snapshot} change={setSnapshot} busy={busy} />}
-      <div className="bill-sheet-scroll" hidden={showPdf}>
+      <div className="bill-sheet-scroll" hidden={showPdf} data-fixed-zoom={editorZoom!=='fit' ? '' : undefined}
+        style={editorZoom!=='fit' ? {'--bill-editor-zoom':editorZoom} as CSSProperties : undefined}>
         <Notice message={branding.error ?? ''} kind="error" />
         <fieldset disabled={busy} className="bill-sheet-fields">
           <BillLayoutEditor enabled={layoutMode&&!showPdf} snapshot={snapshot} change={setSnapshot}>

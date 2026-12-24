@@ -1,6 +1,6 @@
 import { DeleteSavedImage } from './DeleteSavedImage';
 import type { BrandingImages } from './pdf';
-import { assetFields, assetSizeFields, templateIds, type Asset, type AssetKind, type Design, type Snapshot, type TemplateId } from '../../models/invoice';
+import { assetFields, assetSizeFields, designSchema, templateIds, type Asset, type AssetKind, type Design, type Snapshot, type TemplateId } from '../../models/invoice';
 import { templateNames } from './Workspace';
 
 export const kinds: AssetKind[] = ['logo', 'signature', 'stamp'];
@@ -35,7 +35,7 @@ export function Fields({ tab, ...controls }: Props) {
         <option value="A4">A4</option><option value="LETTER">Letter</option>
       </select></label>
       <label>Typeface<select value={s.design.font} onChange={event => change({ ...s, design: { ...s.design, font: event.target.value as Design['font'] } })}>
-        {['Inter', 'Lato', 'Source Sans 3', 'Noto Sans', 'Noto Serif', 'Roboto'].map(font => <option key={font}>{font}</option>)}
+        {designSchema.shape.font.unwrap().options.map(font => <option key={font}>{font}</option>)}
       </select></label>
       <label>Accent<input type="color" value={s.design.accent} onChange={event => change({ ...s, design: { ...s.design, accent: event.target.value } })} /></label>
       <label>Numbering<select value={s.design.numbering} onChange={event => change({ ...s, design: { ...s.design, numbering: event.target.value as Design['numbering'] } })}>

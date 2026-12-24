@@ -1338,3 +1338,38 @@ html[data-text-size='larger'] {font-size:125%}
  .workspace .editor > .floating-editor-actions { padding:.3rem; gap:.25rem; }
  .workspace .editor > .floating-editor-actions button { font-size:.82rem; }
 }
+
+/* The bill header and its editing tools share a compact document surface. */
+@media screen {
+ .workspace .editor .bill-editor-toolbar { padding:.25rem .35rem; }
+ .bill-editor-identity { flex-basis:100%; }
+ .bill-editor-controls {
+   flex:1 1 100%; justify-content:flex-start; padding:.15rem; background:var(--subtle);
+   border-radius:8px;
+ }
+ .bill-format-tools,.bill-font-size { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; min-inline-size:0; }
+ .bill-font-size { flex-wrap:nowrap; }
+ .bill-format-tools select {
+   min-inline-size:0; min-block-size:36px; padding:.22rem 1.35rem .22rem .45rem; font-size:.84rem;
+   background-color:var(--surface);
+ }
+ .bill-format-tools select[aria-label='Editor zoom'] { inline-size:6.5rem; }
+ .bill-format-tools select[aria-label='Bill font'] { inline-size:8rem; }
+ .bill-font-size select { inline-size:5.5rem; }
+ .bill-font-size button { min-inline-size:36px; }
+ .bill-editor-controls > .bill-options { margin-inline-start:auto; }
+ .bill-sheet-scroll[data-fixed-zoom] .bill-sheet {
+   inline-size:var(--bill-width); margin-inline-start:0; zoom:var(--bill-editor-zoom);
+ }
+}
+@media screen and (max-width:900px), screen and (pointer:coarse) {
+ .bill-format-tools select,.bill-font-size button { min-block-size:44px; }
+ .bill-font-size button { min-inline-size:44px; }
+}
+@media screen and (max-width:600px) {
+ .bill-format-tools { display:contents; }
+ .bill-editor-controls { padding:.12rem; }
+ .bill-editor-controls > .bill-options { margin-inline-start:0; }
+ .bill-editor-controls .bill-editor-undo { gap:.1rem; }
+ .bill-editor-controls .bill-options > button { padding-inline:.35rem; }
+}

@@ -59,7 +59,7 @@ await context.route('**/*',async route=>{
  if(resource==='/api/session')data={owner:'synthetic-user'};
  else if(resource==='/api/settings')data=route.request().method()==='PUT'?{...route.request().postDataJSON(),version:route.request().postDataJSON().version+1}:model.settingsSchema.parse({theme:previewTheme});
  else if(resource==='/api/invoices/synthetic-bill'){
-  if((process.argv.includes('--bill-layout-controls')||process.argv.includes('--bill-template-dock'))&&route.request().method()==='PUT'){
+  if((process.argv.includes('--bill-layout-controls')||process.argv.includes('--bill-template-dock')||process.argv.includes('--bill-format-toolbar'))&&route.request().method()==='PUT'){
    layoutSave=route.request().postDataJSON();
    Object.assign(invoice,model.invoiceSchema.parse({...invoice,...layoutSave.draft,version:invoice.version+1}));
   }
@@ -435,6 +435,60 @@ if(process.argv.includes('--advocate-left-alignment')){
  return;
 }
 
+
+if(process.argv.includes('--bill-format-toolbar')){
+ const touch=await context.newCDPSession(page);
+ for(const [width,height] of [[320,568],[844,390],[1440,900]]){
+  const label=width+'x'+height;
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:width<900,maxTouchPoints:1});
+  await page.setViewportSize({width,height});
+  invoice.name='Example bill formatting';
+  invoice.snapshot=model.snapshotSchema.parse({...model.newDraft().snapshot,recipient:{organization:'Example Company'},
+   metadata:{coverNote:'Sample formatted bill'},lineItems:[{id:'one',particular:'Example services',amount:'125.00'}]});
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const controls=page.getByRole('group',{name:'Bill formatting'}),paper=page.locator('.bill-sheet'),sheet=page.locator('.bill-sheet-scroll');
+  const choose=name=>controls.getByRole('combobox',{name,exact:true});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await controls.waitFor();
+  const fit=await controls.evaluate(group=>[...group.querySelectorAll('select,button')].every(el=>{
+   const r=el.getBoundingClientRect();
+   return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&(innerWidth>=900||r.height>=44);
+  }));
+  if(!fit)throw Error(label+' formatting controls clip or have undersized touch targets');
+  await choose('Bill font').selectOption('Inter');
+  await choose('Bill font size').selectOption('110');
+  await button('Increase bill font size').click();
+  if(await choose('Bill font size').inputValue()!=='115')throw Error(label+' size did not increase');
+  await button('Undo').click();
+  if(await choose('Bill font size').inputValue()!=='110')throw Error(label+' Undo lost the last size');
+  await button('Redo').click();
+  await button('Decrease bill font size').click();
+  const original=await paper.evaluate(el=>({width:el.getBoundingClientRect().width,font:getComputedStyle(el).fontFamily,size:getComputedStyle(el).fontSize}));
+  if(!original.font.startsWith('Inter')||await choose('Bill font size').inputValue()!=='110')throw Error(label+' paper did not use selected typography');
+  await choose('Editor zoom').selectOption('1.25');
+  if(await paper.evaluate(el=>el.getBoundingClientRect().width)<=original.width)throw Error(label+' editor zoom did not enlarge paper');
+  await assertFits(label+' zoomed editor');
+  await choose('Editor zoom').selectOption('fit');
+  if(await sheet.evaluate(el=>el.scrollWidth>el.clientWidth+2))throw Error(label+' Fit width left horizontal overflow');
+  const savedRequest=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/api/invoices/synthetic-bill'));
+  await button('Save').click();
+  const saved=await (await savedRequest).json();
+  if(saved.snapshot.design.font!=='Inter'||saved.snapshot.design.fontScale!==110||Object.hasOwn(saved.snapshot.design,'zoom')||await choose('Editor zoom').inputValue()!=='fit')
+   throw Error(label+' save did not retain typography independently of zoom');
+  await button('Preview PDF').click();
+  await waitForPdf('.bill-pdf-preview');
+  await page.locator('.bill-pdf-preview .textLayer').getByText('Sample formatted bill',{exact:true}).waitFor();
+  await assertFits(label+' PDF');
+  await button('Edit Bill').click();
+  if(await choose('Bill font').inputValue()!=='Inter'||await choose('Bill font size').inputValue()!=='110')
+   throw Error(label+' typography changed after preview');
+  console.log('Verified bill font, size, zoom, Undo/Redo, Save and preview at '+label);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
+ return;
+}
+
 if(process.argv.includes('--bill-template-dock')){
  const touch=await context.newCDPSession(page);
  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
@@ -495,7 +549,7 @@ if(process.argv.includes('--bill-template-dock')){
 
 if(process.argv.includes('--bill-preview-dock')){
  const touch=await context.newCDPSession(page);
- for(const [width,height] of [[320,568],[375,812],[768,1024],[1280,800],[1440,900],[844,390]]){
+ for(const [width,height] of (process.argv.includes('--short')?[[844,390]]:[[320,568],[375,812],[768,1024],[1280,800],[1440,900],[844,390]])){
   await touch.send('Emulation.setTouchEmulationEnabled',{enabled:width<=844,maxTouchPoints:1});
   await page.setViewportSize({width,height});
   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
@@ -521,7 +575,7 @@ if(process.argv.includes('--bill-preview-dock')){
     const dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
     const scroller=el.getBoundingClientRect(), last=el.querySelector(content).getBoundingClientRect();
     return {height:scroller.height,bottomGap:area.bottom-scroller.bottom,overflow:el.scrollWidth-el.clientWidth,
-     clearsDock:last.bottom<=dock.top+2||last.right<=dock.left+2};
+     clearsDock:last.bottom<=dock.top+2||last.right<=dock.left+2, chrome:[...document.querySelectorAll('.app-bar,.bill-editor-toolbar,.bill-editor-identity,.bill-editor-controls,.bill-format-tools,.bill-format-tools select,.bill-format-tools .complete-field-value,.bill-font-size,.bill-details-bar')].map(e=>[e.className,e.offsetWidth,e.offsetHeight])};
    },content);
    if(result.height<110||result.bottomGap>6||result.overflow>2||!result.clearsDock)
     throw Error(selector+' fails at '+width+'x'+height+' '+JSON.stringify(result));
