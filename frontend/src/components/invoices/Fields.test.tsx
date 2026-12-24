@@ -375,3 +375,17 @@ test('keeps a new amount in its typed form until focus leaves the cell', () => {
   act(() => amount.blur());
   expect(amount.value).toBe('75.00');
 });
+
+test('labels the bill number field with the active client name or a generic fallback', () => {
+  const empty = newDraft().snapshot;
+  const { rerender } = render(<BillNumberField value={empty} change={() => {}} busy={false} />);
+  expect(screen.getByText('Bill number')).toBeTruthy();
+
+  const withCompany = snapshotSchema.parse({ recipient: { organization: 'Vidya Prakashan Mandir (P) Ltd.' } });
+  rerender(<BillNumberField value={withCompany} change={() => {}} busy={false} />);
+  expect(screen.getByText('Bill number of this client - Vidya Prakashan Mandir (P) Ltd.')).toBeTruthy();
+
+  const withContact = snapshotSchema.parse({ recipient: { clientName: 'Example Contact' } });
+  rerender(<BillNumberField value={withContact} change={() => {}} busy={false} />);
+  expect(screen.getByText('Bill number of this client - Example Contact')).toBeTruthy();
+});

@@ -57,6 +57,7 @@ export function footerCopy(s: Snapshot) {
 }
 
 export const issuerName = (s: Snapshot) => s.issuer.businessName || s.issuer.name;
+export const billClientName = (s: Snapshot) => s.recipient.organization.trim() || s.recipient.clientName.trim() || s.recipient.name.trim();
 export const recipientName = (s: Snapshot) => s.recipient.clientName.trim() || s.recipient.name.trim() || s.recipient.organization.trim();
 const normalizedName = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 export const separateOrganization = (s: Snapshot) => s.recipient.organization.trim()

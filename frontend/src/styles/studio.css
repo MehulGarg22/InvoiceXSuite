@@ -1227,9 +1227,12 @@ html[data-text-size='larger'] {font-size:125%}
    align-items:center; gap:.16rem; font-size:max(.875rem,14px); min-inline-size:0;
  }
  .bill-tracking-field > span:first-child { font-weight:600; white-space:nowrap; line-height:1.2; }
+ .bill-number-field > span:first-child { white-space:normal; overflow-wrap:anywhere; }
  .bill-editor-identity .bill-number-field {
-   flex:0 0 min(9.5rem,100%); grid-template-columns:auto minmax(0,1fr); align-self:center; gap:.35rem;
+   flex:0 1 auto; max-inline-size:100%; grid-template-columns:minmax(0,auto) minmax(4.5rem,6.25rem);
+   align-self:center; gap:.35rem;
  }
+ .bill-details-bar[data-compact=true] .bill-number-field { grid-column:1/-1; }
  .bill-tracking-field .complete-field-value {
    display:none; position:absolute; inset-block-start:100%; inset-inline-end:0; z-index:4;
    inline-size:max-content; max-inline-size:min(20rem,80vw); pointer-events:none;

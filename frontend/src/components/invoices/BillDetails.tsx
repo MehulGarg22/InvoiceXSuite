@@ -2,7 +2,7 @@ import { CalendarDays, ChevronDown, Settings2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { Snapshot } from '../../models/invoice';
 import { Dialog } from './Controls';
-import { advocate, billDate, billNumber } from './documentLayout';
+import { advocate, billClientName, billDate, billNumber } from './documentLayout';
 import { InlineText } from './InlineText';
 
 type BillDetailsProps = {value:Snapshot;change:(value:Snapshot)=>void;busy:boolean};
@@ -22,8 +22,10 @@ export function useCompactBillHeader() {
 }
 
 export function BillNumberField({value:s, change, busy}:BillDetailsProps) {
+  const client = billClientName(s);
+  const label = client ? 'Bill number of this client - ' + client : 'Bill number';
   return <label className="bill-tracking-field bill-number-field">
-    <span>Bill #</span>
+    <span title={label}>{label}</span>
     <input type="text" aria-label="Document number" value={billNumber(s)} disabled={busy} maxLength={300}
       onChange={event=>change({...s,metadata:{...s.metadata,invoiceNumber:event.target.value,number:event.target.value}})} />
   </label>;

@@ -304,6 +304,10 @@ Bill # sits next to the document title. Issue date, Due date when enabled, Refer
 
 EB Garamond and Libre Baskerville are bundled locally as Latin WOFF faces under OFL 1.1. Both work in the editor, PDF preview and export. The rupee sign uses a bundled Noto Sans glyph when the selected PDF font does not contain it. Keep `REACT_APP_EXTENDED_FONTS_ENABLED=false` in the ignored `frontend/.env` until an approved backend release accepts the new names. Until then, local choices are scoped to the signed-in account and browser, and API records use Noto Serif. After the flag is enabled, opening and saving a bill on the same device syncs its local typeface if the cloud record still uses the fallback. Local preset and revision overrides remain available on that device.
 
+### Client bill number label (24 December 2026)
+
+In the bill editor header and compact Bill details panel, the document number label reads `Bill number of this client - {client name}` when a recipient organization or client name is present, and `Bill number` otherwise. The label wraps cleanly on narrow viewports without clipping or horizontal overflow.
+
 
 ### Envelope Labels
 
