@@ -296,7 +296,7 @@ On existing and new Advocate Expense Bills, the cover note, closing line, and si
 
 ### Bill total controls (24 December 2026)
 
-Bill total sits below Add row, Add column and Manage columns, above Optional sections. An active total override is marked and can be cleared in one click. When Amount in words is enabled, leaving it blank uses automatic wording. Fill amount in words copies the current wording into the editable field. Check Bill shows the override alongside the calculated total when an override is active.
+Bill total sits in the right-hand action rail on wide workspaces. On narrower screens it sits below Add row, Add column and Manage columns, above Optional sections. An active total override is marked and can be cleared in one click. When Amount in words is enabled, leaving it blank uses automatic wording. Fill amount in words copies the current wording into the editable field. Check Bill shows the override alongside the calculated total when an override is active.
 
 ### Two-row bill editor header (24 December 2026)
 

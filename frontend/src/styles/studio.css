@@ -1411,6 +1411,26 @@ html[data-text-size='larger'] {font-size:125%}
    .bill-item-table .bill-item-cells { block-size:50px; }
  }
 }
+@container bill-workspace (min-width:1100px) {
+ .bill-sheet { --bill-row-rail:276px; }
+ .bill-entries { position:relative; }
+ .bill-total-controls {
+   position:absolute;
+   inset-inline-start:calc(100% + clamp(.65rem,5vw,var(--bill-right)) + .4rem);
+   inline-size:260px;
+   margin-block:0;
+ }
+ .bill-total-fields,.bill-total-fields[data-wording=false] { grid-template-columns:minmax(0,1fr); }
+ .bill-total-controls::after {
+   content:'';
+   position:absolute;
+   inset-block-start:100%;
+   inset-inline-start:0;
+   inline-size:1px;
+   block-size:calc(var(--bill-scroll-clearance,0px) + .65rem);
+   pointer-events:none;
+ }
+}
 @container bill-workspace (max-width:979.99px) {
  .bill-sheet .bill-row-actions button { min-inline-size:44px; min-block-size:44px; }
 }

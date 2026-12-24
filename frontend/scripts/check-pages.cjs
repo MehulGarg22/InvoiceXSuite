@@ -475,8 +475,13 @@ if(process.argv.includes('--bill-total-controls')){
   const layout=await panel.evaluate(el=>{
    const entry=el.closest('.bill-entries'),paper=el.closest('.bill-sheet'),scroller=el.closest('.bill-sheet-scroll');
    const toolbar=entry.querySelector('.bill-entry-toolbar');
-   return toolbar.nextElementSibling===el&&toolbar.querySelectorAll('.bill-table-buttons > button').length===3
-    &&el.closest('dialog,details')===null&&paper.scrollWidth<=paper.clientWidth+2&&scroller.scrollWidth<=scroller.clientWidth+2;
+   const style=getComputedStyle(scroller);
+   const wide=scroller.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)>=1100;
+   const panel=el.getBoundingClientRect();
+   const placed=wide?getComputedStyle(el).position==='absolute'&&panel.left>=paper.getBoundingClientRect().right&&panel.right<=scroller.getBoundingClientRect().right-1
+    :getComputedStyle(el).position==='static'&&paper.scrollWidth<=paper.clientWidth+2;
+   return placed&&toolbar.nextElementSibling===el&&toolbar.querySelectorAll('.bill-table-buttons > button').length===3
+    &&el.closest('dialog,details')===null&&scroller.scrollWidth<=scroller.clientWidth+2;
   });
   if(!layout)throw Error(size+' totals or table actions overflowed or lost their placement');
   await checkControl(override,'Total override');
