@@ -4,7 +4,7 @@ import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Menu, MenuButton, MenuHeading, MenuItem, MenuItems, MenuSection } from '@headlessui/react';
-import { Check, ChevronDown, Copy, Download, Eye, FileInput, History, Image, ListChecks, Minus, Move, Paintbrush, PencilLine, Plus, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, Download, Eye, FileInput, FileText, History, Image, ListChecks, Minus, Move, Paintbrush, PencilLine, Plus, Redo2, RotateCcw, Save, SlidersHorizontal, Table2, Trash2, Undo2 } from 'lucide-react';
 import { assetFields, designSchema, draftSchema, snapshotSchema, type Asset, type AssetKind, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { assets, createAsset, errorText, invoices, presets } from '../../services/api';
 import { envelopeSenderPresetName } from '../../models/invoice';
@@ -15,10 +15,11 @@ import { DeleteDialog, Dialog, Notice, Status, StatusDialog } from './Controls';
 import { ExportDialog } from './ExportDialog';
 import { BrandAssetControls, changeBranding, Fields, kinds, type AssetControlsProps } from './Fields';
 import { DocumentCanvas } from './DocumentCanvas';
-import { BillDetails } from './BillDetails';
+import { BillDetails, BillNumberField, useCompactBillHeader } from './BillDetails';
 import { BillLayoutEditor } from './BillLayout';
 import { profiles, resetTemplateLayout } from './documentLayout';
 import { cloudLayoutEnabled, writeLocalLayout } from '../../services/layoutWire';
+import { fontOnDevice, rememberFont } from '../../services/fontWire';
 import { InlineText } from './InlineText';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportDialog } from './ImportDialog';
@@ -56,21 +57,23 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
   const [inspector, setInspector] = useState<Inspector>();
   const [assetKind, setAssetKind] = useState<AssetKind>();
   const [showPdf, setShowPdf] = useState(false);
+  const compactHeader = useCompactBillHeader();
   const [editorZoom,setEditorZoom] = useState('fit');
   const [layoutMode,setLayoutMode] = useState(false);
   const editorArea = useRef<HTMLDivElement>(null);
   const actionDock = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const area = editorArea.current, dock = actionDock.current;
-    if (!area || !dock) return;
+    const editor = area?.parentElement;
+    if (!area || !dock || !editor) return;
     function clearActionDock() {
-      if (!area || !dock) return;
+      if (!area || !dock || !editor) return;
       const areaBounds = area.getBoundingClientRect(), dockBounds = dock.getBoundingClientRect();
       const beside = window.matchMedia('(min-width:601px) and (max-height:570px)').matches;
       const clearance = beside ? Math.max(0,areaBounds.right - dockBounds.left + 6)
         : Math.max(0,areaBounds.bottom - dockBounds.top + 6);
-      area.style.setProperty('--bill-scroll-clearance',(beside ? 0 : clearance) + 'px');
-      area.style.setProperty('--bill-dock-side',(beside ? clearance : 0) + 'px');
+      editor.style.setProperty('--bill-scroll-clearance',(beside ? 0 : clearance) + 'px');
+      editor.style.setProperty('--bill-dock-side',(beside ? clearance : 0) + 'px');
     }
     const observer = new ResizeObserver(clearActionDock);
     observer.observe(area); observer.observe(dock);
@@ -79,8 +82,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     return () => {
       observer.disconnect();
       window.removeEventListener('resize',clearActionDock);
-      area.style.removeProperty('--bill-scroll-clearance');
-      area.style.removeProperty('--bill-dock-side');
+      editor.style.removeProperty('--bill-scroll-clearance');
+      editor.style.removeProperty('--bill-dock-side');
     };
   }, [opened,showPdf]);
   const [search, setSearch] = useSearchParams();
@@ -93,7 +96,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     void Promise.allSettled([assets.list(), presets.list()]).then(([files, items]) => {
       if (!active) return;
       if (files.status === 'fulfilled') setCatalogue(files.value);
-      if (items.status === 'fulfilled') setBrandPresets(items.value.filter(preset=>preset.name!==envelopeSenderPresetName));
+      if (items.status === 'fulfilled') setBrandPresets(items.value.filter(preset=>preset.name!==envelopeSenderPresetName)
+        .map(preset=>fontOnDevice(preset,owner,'preset',preset.id)));
       const rejected = [files, items].find(result => result.status === 'rejected');
       if (rejected && navigator.onLine) setFailure(errorText(rejected.reason));
       setCatalogueLoading(false);
@@ -125,7 +129,8 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       template: s.template, columns: s.columns, columnLabels: s.columnLabels, fields: s.fields,
       logoAssetId: s.logoAssetId, signatureAssetId: s.signatureAssetId, stampAssetId: s.stampAssetId,
       logoSize: s.logoSize, signatureSize: s.signatureSize, stampSize: s.stampSize });
-    setBrandPresets(items => [...items, result]);
+    rememberFont(owner,'preset',result.id,s.design.font);
+    setBrandPresets(items => [...items, fontOnDevice(result,owner,'preset',result.id)]);
   }
   function applyPreset(preset: Preset) {
     draft.change(current => {
@@ -139,9 +144,11 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     });
     setNotice('Brand preset applied.');
   }
-  function copyLocalLayout(id: string, source: Snapshot) {
-    if (cloudLayoutEnabled || !source.design.blockLayouts) return;
-    try { writeLocalLayout(owner,id,source.design.blockLayouts); } catch { /* The cloud copy still exists. */ }
+  function copyLocalDesign(id: string, source: Snapshot) {
+    rememberFont(owner,'invoice',id,source.design.font);
+    try {
+      if (!cloudLayoutEnabled && source.design.blockLayouts) writeLocalLayout(owner,id,source.design.blockLayouts);
+    } catch { setFailure('The copy was saved, but this browser could not store its local formatting.'); }
   }
 
   function save() {
@@ -186,57 +193,22 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
     }
   }}>
     <header className="bill-editor-toolbar" role="group" aria-label="Bill toolbar">
-      <div className="bill-editor-identity">
-        <h1 aria-label={state.draft.name || 'Untitled document'}>
-          <InlineText label="Document name" value={state.draft.name} maxLength={150} disabled={busy}
-            placeholder="Untitled document" change={name=>draft.change(current=>({...current,name}))} />
-        </h1>
-        <div className="bill-editor-state">
-          <span className="document-status-pair">
-            <Status value={snapshot.metadata.status} />
-            <span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online."
-              data-state={draft.dirty || draft.conflict || draft.offline ? 'pending' : 'saved'} role="status">{status}</span>
-          </span>
-          <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
-        </div>
-      </div>
-      <div className="bill-editor-controls">
-        {!showPdf&&<div className="bill-format-tools" role="group" aria-label="Bill formatting">
-          <select data-bill-inline aria-label="Editor zoom" title="Editor zoom" value={editorZoom}
-            onChange={event=>setEditorZoom(event.target.value)}>
-            <option value="fit">Fit width</option>
-            <option value="0.75">75%</option>
-            <option value="1">100%</option>
-            <option value="1.25">125%</option>
-            <option value="1.5">150%</option>
-          </select>
-          <select data-bill-inline aria-label="Bill font" title="Bill font" value={snapshot.design.font} disabled={busy}
-            onChange={event=>updateDesign({font:designSchema.shape.font.parse(event.target.value)})}>
-            {designSchema.shape.font.unwrap().options.map(font=><option key={font}>{font}</option>)}
-          </select>
-          <div className="bill-font-size" role="group" aria-label="Bill text size">
-            <button type="button" title="Decrease bill font size" aria-label="Decrease bill font size"
-              disabled={busy||fontScale<=85} onClick={()=>updateDesign({fontScale:Math.max(85,fontScale-5)})}><Minus size={16} aria-hidden="true" /></button>
-            <select data-bill-inline aria-label="Bill font size" title="Bill body font size" value={fontScale} disabled={busy}
-              onChange={event=>updateDesign({fontScale:Number(event.target.value)})}>
-              {fontScales.map(scale=><option key={scale} value={scale}>{profiles[snapshot.template].size*scale/100} pt</option>)}
-            </select>
-            <button type="button" title="Increase bill font size" aria-label="Increase bill font size"
-              disabled={busy||fontScale>=120} onClick={()=>updateDesign({fontScale:Math.min(120,fontScale+5)})}><Plus size={16} aria-hidden="true" /></button>
+      <div className="bill-editor-heading">
+        <div className="bill-editor-identity">
+          <span className="bill-editor-icon"><FileText size={20} aria-hidden="true" /></span>
+          <h1 aria-label={state.draft.name || 'Untitled document'}>
+            <InlineText label="Document name" value={state.draft.name} title={state.draft.name} wrap="off" maxLength={150} disabled={busy}
+              placeholder="Untitled document" change={name=>draft.change(current=>({...current,name}))} />
+          </h1>
+          {!showPdf&&!compactHeader&&<BillNumberField value={snapshot} change={setSnapshot} busy={busy} />}
+          <div className="bill-editor-state">
+            <span className="document-status-pair">
+              <Status value={snapshot.metadata.status} />
+              <span className="save-state nd-tabular-nums muted" title="Unsaved changes are automatically saved every two minutes while online."
+                data-state={draft.dirty || draft.conflict || draft.offline ? 'pending' : 'saved'} role="status">{status}</span>
+            </span>
+            <span className="bill-page-status" role="status" data-warning={!!blankPages.length}>{pageStatus}</span>
           </div>
-        </div>}
-          {!showPdf&&<button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
-            onClick={()=>setLayoutMode(value=>!value)}>
-            {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
-            {layoutMode?'Done':'Edit Layout'}
-          </button>}
-        <div className="bill-editor-undo" role="group" aria-label="Edit history">
-          <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}>
-            <Undo2 size={18} aria-hidden="true" />
-          </button>
-          <button type="button" className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}>
-            <Redo2 size={18} aria-hidden="true" />
-          </button>
         </div>
         <Menu as="div" className="bill-options">
           <MenuButton id="bill-more-options" type="button">More options <ChevronDown size={16} aria-hidden="true" /></MenuButton>
@@ -265,7 +237,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
               </button></MenuItem>
               <MenuItem disabled={busy}><button type="button" title="Duplicate saved document" onClick={()=>void run(async ()=>{
                 const copy=await invoices.duplicate(invoiceId);
-                copyLocalLayout(copy.id,state.record.snapshot);
+                copyLocalDesign(copy.id,state.record.snapshot);
                 navigate('/invoices/'+copy.id);
               })}><Copy size={16} aria-hidden="true" />Duplicate</button></MenuItem>
               <MenuItem disabled={busy || draft.saving}><button type="button" className="danger" aria-haspopup="dialog" onClick={()=>setDialog('delete')}>
@@ -274,6 +246,48 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
             </MenuSection>
           </MenuItems>
         </Menu>
+      </div>
+      <div className="bill-editor-controls">
+        <div className="bill-editor-undo" role="group" aria-label="Edit history">
+          <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={busy || !state.past.length} onClick={draft.undo}>
+            <Undo2 size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon" aria-label="Redo" title="Redo" disabled={busy || !state.future.length} onClick={draft.redo}>
+            <Redo2 size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {!showPdf&&<div className="bill-format-tools" role="group" aria-label="Bill formatting">
+          <select data-bill-inline aria-label="Editor zoom" title="Editor zoom" value={editorZoom}
+            onChange={event=>setEditorZoom(event.target.value)}>
+            <option value="fit">Fit width</option>
+            <option value="0.75">75%</option>
+            <option value="1">100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+          </select>
+          <select data-bill-inline aria-label="Bill font" title="Bill font" value={snapshot.design.font} disabled={busy}
+            onChange={event=>updateDesign({font:designSchema.shape.font.parse(event.target.value)})}>
+            {designSchema.shape.font.unwrap().options.map(font=><option key={font}>{font}</option>)}
+          </select>
+          <div className="bill-font-size" role="group" aria-label="Bill text size">
+            <button type="button" title="Decrease bill font size" aria-label="Decrease bill font size"
+              disabled={busy||fontScale<=85} onClick={()=>updateDesign({fontScale:Math.max(85,fontScale-5)})}><Minus size={16} aria-hidden="true" /></button>
+            <select data-bill-inline aria-label="Bill font size" title="Bill body font size" value={fontScale} disabled={busy}
+              onChange={event=>updateDesign({fontScale:Number(event.target.value)})}>
+              {fontScales.map(scale=><option key={scale} value={scale}>{profiles[snapshot.template].size*scale/100} pt</option>)}
+            </select>
+            <button type="button" title="Increase bill font size" aria-label="Increase bill font size"
+              disabled={busy||fontScale>=120} onClick={()=>updateDesign({fontScale:Math.min(120,fontScale+5)})}><Plus size={16} aria-hidden="true" /></button>
+          </div>
+        </div>}
+        {!showPdf&&<>
+          <button type="button" className="bill-layout-toggle" aria-pressed={layoutMode} disabled={busy}
+            onClick={()=>setLayoutMode(value=>!value)}>
+            {layoutMode?<Check size={16} aria-hidden="true" />:<Move size={16} aria-hidden="true" />}
+            {layoutMode?'Done':'Edit Layout'}
+          </button>
+          <BillDetails value={snapshot} change={setSnapshot} busy={busy} compact={compactHeader} />
+        </>}
       </div>
     </header>
     {!dialog && !inspector && !assetKind && (failure || draft.failure || notice || draft.notice) && (
@@ -300,7 +314,6 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       <button onClick={() => setDialog('conflict')}>Resolve conflict</button>
     </div>}
     <div ref={editorArea} id="bill-editor-workspace" className="bill-editor-workspace">
-      {!showPdf&&<BillDetails value={snapshot} change={setSnapshot} busy={busy} />}
       <div className="bill-sheet-scroll" hidden={showPdf} data-fixed-zoom={editorZoom!=='fit' ? '' : undefined}
         style={editorZoom!=='fit' ? {'--bill-editor-zoom':editorZoom} as CSSProperties : undefined}>
         <Notice message={branding.error ?? ''} kind="error" />
@@ -338,7 +351,9 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         {inspector === 'design' && <PresetPanel values={brandPresets} busy={busy} apply={applyPreset}
           save={name => void run(() => savePreset(name,snapshotSchema.parse(snapshot)), 'Brand preset saved.')}
           remove={async preset => {
-            await presets.delete(preset.id); setBrandPresets(items => items.filter(item => item.id !== preset.id));
+            await presets.delete(preset.id);
+            setBrandPresets(items => items.filter(item => item.id !== preset.id));
+            rememberFont(owner,'preset',preset.id);
             setNotice('Brand preset deleted.');
           }} />}
       </>}
@@ -368,7 +383,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
       }, 'Document status updated.')}
     />}
     {dialog === 'history' && <HistoryDialog owner={owner} record={state.record} current={snapshot}
-      close={() => setDialog()} restored={record => draft.accept(record)} />}
+      close={() => setDialog()} restored={record => draft.accept(record,false,false)} />}
     {dialog === 'export' && <ExportDialog invoiceId={invoiceId} name={state.draft.name}
       beforeExport={draft.save} preview={finalPreview} snapshot={validated?.data} images={branding.images} ready={branding.ready} close={() => setDialog()} />}
     {dialog === 'conflict' && draft.conflict && <Dialog title="Resolve save conflict" close={() => setDialog()} busy={busy}>
@@ -380,7 +395,7 @@ function Editor({ invoiceId, owner }: { invoiceId: string; owner: string }) {
         <button onClick={() => void run(async () => {
           const copy = await invoices.create(draftSchema.parse({ ...state.draft, archived: false,
             name: state.draft.name.slice(0, 145) + ' copy' } satisfies Draft));
-          copyLocalLayout(copy.id,state.draft.snapshot);
+          copyLocalDesign(copy.id,state.draft.snapshot);
           navigate('/invoices/' + copy.id);
         })}>Save my edits as a copy</button>
         <Notice message={failure} kind="error" onDismiss={() => setFailure('')} />

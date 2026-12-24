@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { draftSchema, invoiceSchema, type Draft, type Invoice } from '../../models/invoice';
 import { ApiError, errorText, invoices } from '../../services/api';
 import { invoiceDraft } from './Controls';
-import { cloudLayoutEnabled, readLocalLayout, wireLayout, withLayout, writeLocalLayout } from '../../services/layoutWire';
+import { cloudLayoutEnabled, readLocalLayout, wireDesign, withLayout, writeLocalLayout } from '../../services/layoutWire';
+import { cloudFontsEnabled, fontOnDevice, rememberFont, wireFont, withFont } from '../../services/fontWire';
 
 const limit = 50;
 export const draftKey = (owner: string, id: string) => 'invoice-ledger:draft:' + owner + ':' + id;
@@ -42,8 +43,12 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
       if (!active) return;
       if (cached && cached.version !== record.version) setConflict(record);
       const base = cached?.record ?? record;
-      const saved = !cloudLayoutEnabled && local ? {...base,snapshot:withLayout(base.snapshot,local)} : base;
-      const draft = cached?.draft ?? (local ? {...invoiceDraft(saved),snapshot:withLayout(saved.snapshot,local)} : undefined);
+      const matchingVersion = base.version === record.version;
+      const baseSnapshot = cloudFontsEnabled && matchingVersion ? withFont(base.snapshot,record.snapshot.design.font) : base.snapshot;
+      const localSnapshot = fontOnDevice(baseSnapshot,owner,'invoice',invoiceId);
+      const savedSnapshot = cloudFontsEnabled ? baseSnapshot : localSnapshot;
+      const saved = {...base,snapshot:!cloudLayoutEnabled && local ? withLayout(savedSnapshot,local) : savedSnapshot};
+      const draft = cached?.draft ?? {...invoiceDraft(saved),snapshot:local ? withLayout(localSnapshot,local) : localSnapshot};
       setState({ ...newHistory(saved,draft), baseVersion: cached?.version ?? record.version });
       if (cached) setNotice('Recovered your local edits.');
     }).catch(error => {
@@ -101,10 +106,11 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
       ...current, draft: current.future[0], past: [...current.past, current.draft], future: current.future.slice(1),
     } : current);
   }
-  function accept(record: Invoice, keepEdits = false) {
+  function accept(record: Invoice, keepEdits = false, retainLocalFont = true) {
     setState(current => {
       const retained = current?.draft.snapshot.design.blockLayouts;
-      const saved = !cloudLayoutEnabled && current ? {...record,snapshot:withLayout(record.snapshot,retained)} : record;
+      const snapshot = !cloudLayoutEnabled && current ? withLayout(record.snapshot,retained) : record.snapshot;
+      const saved = {...record,snapshot:retainLocalFont && !cloudFontsEnabled ? fontOnDevice(snapshot,owner,'invoice',invoiceId) : snapshot};
       return newHistory(saved, keepEdits && current ? current.draft : invoiceDraft(saved));
     });
     setConflict(null); setOffline(false);
@@ -118,20 +124,28 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     const payload = draftSchema.parse(targetDraft);
     const savedDraft = draftSchema.parse(invoiceDraft(current.record));
     if (!updater && JSON.stringify(payload) === JSON.stringify(savedDraft)) return current.record;
-    const localOnly = !cloudLayoutEnabled && JSON.stringify({...payload,snapshot:wireLayout(payload.snapshot)}) ===
-      JSON.stringify({...savedDraft,snapshot:wireLayout(savedDraft.snapshot)});
+    const localOnly = JSON.stringify({...payload,snapshot:wireDesign(payload.snapshot)}) ===
+      JSON.stringify({...savedDraft,snapshot:wireDesign(savedDraft.snapshot)});
     if (!localOnly && !navigator.onLine) throw new Error('You are offline. Your edits are kept locally. Connect to save or export them.');
     const request = (async () => {
       try {
         const returned = localOnly ? current.record : await invoices.update(invoiceId,current.record.version,payload);
-        const record = cloudLayoutEnabled ? returned : {...returned,snapshot:withLayout(returned.snapshot,payload.snapshot.design.blockLayouts)};
+        const font = payload.snapshot.design.font;
+        const savedSnapshot = cloudLayoutEnabled ? returned.snapshot : withLayout(returned.snapshot,payload.snapshot.design.blockLayouts);
+        const savedFont = localOnly || wireFont(font) !== font ? font : returned.snapshot.design.font;
+        const fontKeptOnDevice = wireFont(savedFont) !== savedFont;
+        const hadDeviceFont = wireFont(current.record.snapshot.design.font) !== current.record.snapshot.design.font;
+        const fontRemembered = !(fontKeptOnDevice || hadDeviceFont || cloudFontsEnabled)
+          || rememberFont(owner,'invoice',invoiceId,savedFont);
+        const record = {...returned,snapshot:withFont(savedSnapshot,savedFont)};
         const active = latest.current;
         if (active) {
           const next = { ...active, record, baseVersion: record.version,
             draft: active.draft === current.draft ? invoiceDraft(record) : active.draft };
           latest.current = next; setState(next);
         }
-        setNotice(localOnly ? 'Layout saved on this device.' : 'Changes saved.');
+        if (!fontRemembered && !cloudFontsEnabled) setFailure('Saved. Browser storage could not keep the selected typeface for your next visit.');
+        else setNotice(localOnly ? 'Changes saved on this device.' : fontKeptOnDevice ? 'Bill saved. Typeface kept on this device.' : 'Changes saved.');
         if (!localOnly) setOffline(false);
         return record;
       } catch (error) {
@@ -146,7 +160,7 @@ export function useDraftWorkspace(owner: string, invoiceId: string) {
     inFlight.current = request; setSaving(true);
     try { return await request; }
     finally { inFlight.current = undefined; setSaving(false); }
-  }, [invoiceId, setNotice]);
+  }, [invoiceId, owner, setNotice]);
   const save = useCallback(() => saveDraft(), [saveDraft]);
   const applyAndSave = useCallback((updater: (draft: Draft) => Draft) => saveDraft(updater), [saveDraft]);
   const clearFailure = useCallback(() => setFailure(''), []);

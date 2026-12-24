@@ -3,6 +3,7 @@ import { Fragment, type ReactElement } from 'react';
 import { asScaled, safeUrl, type AssetKind, type LayoutAlignment, type LayoutBlock, type LayoutGroup, type Snapshot } from '../../models/invoice';
 import { decimalAmount, lineAmount, totals } from '../../models/amounts';
 import { adjustedSize, advocate, billAddresses as addresses, billDate, billNumber as number, billTotal, blockAlignment, columnsFor, coverText, footerCopy, frame, issuerName, layoutBlocks, layoutOrder, profiles, recipientName, role, separateOrganization, stackedLayout, stampLines, type Column } from './documentLayout';
+import { isExtendedFont } from '../../services/fontWire';
 import './fonts';
 
 export type BrandingImages = Partial<Record<AssetKind, string>>;
@@ -279,7 +280,7 @@ export function InvoicePdf({ snapshot: s, images }: { snapshot: Snapshot; images
     {pages.map((rows, i) => <Page key={i} size={s.design.pageSize} style={{
       paddingTop: s.design.margins.top, paddingBottom: s.design.margins.bottom,
       paddingLeft: s.design.margins.left, paddingRight: s.design.margins.right, color: s.design.ink,
-      fontFamily: s.design.font, fontSize: adjustedSize(s, profile.size), lineHeight: bodyLineHeight,
+      fontFamily: isExtendedFont(s.design.font) ? [s.design.font,'Noto Sans Extended'] : s.design.font, fontSize: adjustedSize(s, profile.size), lineHeight: bodyLineHeight,
     }}>
       {i === 0 ? <DocumentHeader s={s} images={images} />
         : <Text style={{ ...bold, marginBottom: 9 }}>{s.metadata.sectionHeading || profile.title} - Continued</Text>}

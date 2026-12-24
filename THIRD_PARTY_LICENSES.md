@@ -398,10 +398,12 @@ Registry pins cover runtime, tooling, and platform-conditional packages. Bundled
 
 ## Vendored static fonts
 
-Latin WOFF subsets are preserved in `frontend/src/fonts` with their upstream license texts. Regular, bold and italic styles use static files. Inter also supplies the user interface's semibold weight.
+Latin WOFF subsets are preserved in `frontend/src/fonts` with their upstream license texts. Regular, bold and italic styles use static files. Inter also supplies the user interface's semibold weight. The Noto Sans Latin Extended subset supplies the rupee glyph for the new document fonts.
 
 | Fontsource package | Source release | License |
 | --- | --- | --- |
+| @fontsource/eb-garamond | 5.3.1 | [OFL-1.1](frontend/src/fonts/eb-garamond/LICENSE) |
+| @fontsource/libre-baskerville | 5.3.1 | [OFL-1.1](frontend/src/fonts/libre-baskerville/LICENSE) |
 | @fontsource/inter | 5.2.8 | [OFL-1.1](frontend/src/fonts/inter/LICENSE) |
 | @fontsource/lato | 5.2.7 | [OFL-1.1](frontend/src/fonts/lato/LICENSE) |
 | @fontsource/noto-sans | 5.2.10 | [OFL-1.1](frontend/src/fonts/noto-sans/LICENSE) |

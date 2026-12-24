@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { id, snapshotSchema, type Export, type Invoice, type Original, type Revision, type Snapshot } from '../../models/invoice';
 import { downloadBlob, errorText, exportsApi, invoices, originals, revisions } from '../../services/api';
+import { fontOnDevice, rememberFont } from '../../services/fontWire';
 import { useBranding } from './branding';
 import { SectionLoading } from './ContentLoading';
 import { DeleteDialog, Dialog, formatDate, Notice } from './Controls';
@@ -36,12 +37,12 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
         setLoadFailure('Document history could not be loaded. Close this window and try again.');
         return;
       }
-      const sorted = [...history.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const sorted = history.value.map(item=>({...item,snapshot:fontOnDevice(item.snapshot,owner,'revision',item.id)})).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       setItems(sorted); setSelected(sorted[0]);
       setExports(pdfs.value.filter(file => file.status === 'complete')); setSources(attached.value.filter(file => file.status === 'complete'));
     });
     return () => { active = false; };
-  }, [record.id, setFailure]);
+  }, [record.id, owner, setFailure]);
   const branding = useBranding(owner, showPreview ? selected?.snapshot : undefined);
   const preview = usePreview(showPreview ? selected?.snapshot : undefined, branding.images, branding.ready);
   const parsedCurrent = snapshotSchema.safeParse(current);
@@ -63,11 +64,13 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
             disabled={busy || !items || !parsedCurrent.success}
             title={parsedCurrent.success ? 'Save a permanent read-only snapshot in History' : 'Fix document validation errors before saving a revision'}
             onClick={() => void run(async () => {
-              const created = await revisions.create(record.id, {
+              const revision = await revisions.create(record.id, {
                 id: id(),
                 name: 'Revision ' + new Date().toLocaleString(),
                 snapshot: parsedCurrent.data!,
               });
+              rememberFont(owner,'revision',revision.id,parsedCurrent.data!.design.font);
+              const created = {...revision,snapshot:fontOnDevice(revision.snapshot,owner,'revision',revision.id)};
               setItems(list => list ? (list.some(item => item.id === created.id) ? list : [created, ...list]) : [created]);
               setSelected(created);
               setConfirmRestore(false);
@@ -96,13 +99,16 @@ export function HistoryDialog({ owner, record, current, close, restored }: {
             <button disabled={busy} onClick={() => void run(async () => {
               const snapshot = { ...selected.snapshot, metadata: { ...selected.snapshot.metadata, number: '', invoiceNumber: '', status: 'draft' as const } };
               const copy = await invoices.create({ schemaVersion: 1, archived: false, name: record.name.slice(0, 143) + ' branch', snapshot }, id());
+              rememberFont(owner,'invoice',copy.id,snapshot.design.font);
               navigate('/invoices/' + copy.id);
             })}>Branch as new draft</button>
           </div>
           {confirmRestore && <div className="notice stack">
             <p>Restore the selected revision over the current draft?</p>
             <button className="primary" disabled={busy} onClick={() => void run(async () => {
-              restored(await revisions.restore(record.id, selected.id, record.version)); close();
+              const restoredRecord = await revisions.restore(record.id, selected.id, record.version);
+              rememberFont(owner,'invoice',record.id,selected.snapshot.design.font);
+              restored({...restoredRecord,snapshot:fontOnDevice(restoredRecord.snapshot,owner,'invoice',record.id)}); close();
             })}>Confirm revision restore</button>
           </div>}
           {showPreview && <PdfViewer blob={preview.shown?.snapshot === selected.snapshot ? preview.shown.blob : undefined}

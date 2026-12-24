@@ -4,6 +4,7 @@ import { PageLoading, RefreshLoading, SectionLoading } from './ContentLoading';
 import { ClientDirectoryDialog } from './ClientDirectoryDialog';
 import { applyClient, clientName, deleteClient, companyKey, nextBillNumber, saveClient, useSavedClients, type SavedClient } from './clientDirectory';
 import { applyDefaultProfile, useDefaultProfile } from './defaultProfile';
+import { rememberFont } from '../../services/fontWire';
 import { useTimedMessage } from './useTimedMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -441,6 +442,7 @@ function NewDialog({ close, currency, owner, clients, documents, initialClient }
         const recipient = client?.recipient ?? recipientSchema.parse(data.company === '__new__' ? { organization: newName } : {});
         draft = applyClient(draft, recipient, data.number, data.copyItems ? client?.latestBill : undefined);
         const created = await invoices.create(draft);
+        rememberFont(owner,'invoice',created.id,draft.snapshot.design.font);
         if (data.company === '__new__' && !client) {
           try { saveClient(owner, recipient); } catch { /* The new bill itself preserves the client and will seed the directory. */ }
         }

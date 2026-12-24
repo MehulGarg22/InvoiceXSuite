@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { assetFields, type Draft, type Preset, type Snapshot } from '../../models/invoice';
 import { presets } from '../../services/api';
+import { fontOnDevice, rememberFont } from '../../services/fontWire';
 
 // A stable name makes the default discoverable on other devices without extending the API contract.
 export const defaultProfileName = 'InvoiceLedger — My Default Profile';
@@ -14,7 +15,7 @@ async function loadProfiles(owner: string): Promise<{profile?:Preset;profiles:Pr
   if (!owner || typeof presets?.list !== 'function') return {profiles:[]};
   let preferred: string | null = null;
   try { preferred = localStorage.getItem(storageKey(owner)); } catch { /* The API still provides cross-device discovery. */ }
-  const profiles=await presets.list();
+  const profiles=(await presets.list()).map(profile=>fontOnDevice(profile,owner,'preset',profile.id));
   return {profile:selectDefaultProfile(profiles,preferred),profiles};
 }
 export async function loadDefaultProfile(owner:string) {
@@ -31,11 +32,13 @@ export function applyDefaultProfile(draft: Draft, profile?: Preset): Draft {
 }
 export async function saveDefaultProfile(owner: string, snapshot: Snapshot) {
   if (!owner || typeof presets?.create !== 'function') throw new Error('Saving a default profile is unavailable. Please sign in and try again.');
-  const profile = await presets.create({ name: defaultProfileName, issuer: snapshot.issuer, template: snapshot.template,
+  const created = await presets.create({ name: defaultProfileName, issuer: snapshot.issuer, template: snapshot.template,
     design: snapshot.design, columns: snapshot.columns, columnLabels:snapshot.columnLabels, fields: snapshot.fields,
     logoAssetId: snapshot.logoAssetId, signatureAssetId: snapshot.signatureAssetId, stampAssetId: snapshot.stampAssetId,
     logoSize: snapshot.logoSize, signatureSize: snapshot.signatureSize, stampSize: snapshot.stampSize,
   });
+  rememberFont(owner,'preset',created.id,snapshot.design.font);
+  const profile = fontOnDevice(created,owner,'preset',created.id);
   try { localStorage.setItem(storageKey(owner), profile.id); } catch { /* The named API preset remains discoverable on every device. */ }
   window.dispatchEvent(new CustomEvent(changedEvent, { detail: { owner, profile } }));
   return profile;

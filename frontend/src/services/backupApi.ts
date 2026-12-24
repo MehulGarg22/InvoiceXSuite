@@ -3,14 +3,13 @@ import {all,record,pathId} from './apiClient';
 import {invoiceSchema,revisionSchema,exportSchema,originalSchema,assetSchema,presetSchema,settingsSchema,backupSchema,originalRequestSchema,exportRequestSchema,type Backup} from '../models/invoice';
 import {uploadSchema,sendFileForVerification} from './files';
 
-import {cloudLayoutEnabled,wireLayout} from './layoutWire';
+import {wireDesign} from './layoutWire';
 
 function wireBackup(backup: Backup): Backup {
-  if (cloudLayoutEnabled) return backup;
   return {...backup,
-    invoices:backup.invoices.map(invoice=>({...invoice,snapshot:wireLayout(invoice.snapshot)})),
-    revisions:backup.revisions.map(revision=>({...revision,snapshot:wireLayout(revision.snapshot)})),
-    presets:backup.presets.map(wireLayout),
+    invoices:backup.invoices.map(invoice=>({...invoice,snapshot:wireDesign(invoice.snapshot)})),
+    revisions:backup.revisions.map(revision=>({...revision,snapshot:wireDesign(revision.snapshot)})),
+    presets:backup.presets.map(wireDesign),
   };
 }
 

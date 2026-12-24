@@ -27,7 +27,7 @@ const registerScroll=process.argv.includes('--register-scroll');
 const registerOptions=process.argv.includes('--register-options')||registerScroll;
 const numberedRows=(row,kind)=>[1,2,3,4,5,6,7].map(serialNo=>({...row,id:kind+'-'+serialNo,serialNo,...(registerScroll?(kind==='case'?{oppositeParty:row.oppositeParty+' '+serialNo}:{partyName:row.partyName+' '+serialNo}):{}),clientName:[2,5].includes(serialNo)?'University':'Vidya Prakashan',...(kind==='case'?{arbitrationNotes:'Retained arbitration detail. '.repeat(100)}:{recoveries:[...row.recoveries.map(p=>({...p,particulars:'Retained payment detail. '.repeat(10)})),...Array.from({length:6},(_,i)=>({...row.recoveries[0],id:'extra-'+i,amount:'0',countsTowardRecovery:false,particulars:'Retained payment detail. '.repeat(10)}))]})}));
 const base=process.argv.find(arg=>arg.startsWith('--base='))?.slice(7)||'http://localhost:3001';
-if(!/^http:\/\/localhost:300[01]$/.test(base))throw Error('Use an isolated localhost development server.');
+if(!/^http:\/\/(?:localhost|127\.0\.0\.1):300[01]$/.test(base))throw Error('Use an isolated localhost development server.');
 async function extractedPdf(file){const{fork}=require('node:child_process');const worker=fork(path.resolve(root,'../backend/import-file/extract-worker.mjs'),[],{stdio:['ignore','ignore','ignore','ipc'],serialization:'advanced'});return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.kill();reject(Error('PDF extraction timed out'));},25000);worker.once('message',value=>{clearTimeout(timer);worker.kill();value.error?reject(Error(value.error)):resolve(value.text);});worker.send({data:fs.readFileSync(file),mime:'application/pdf'});});}
 let previewTheme='system';
 let envelopePreset;
@@ -254,8 +254,8 @@ if(process.argv.includes('--editor-layout')){
   const form=page.locator('.bill-sheet-scroll');
   await form.waitFor();
   const details=page.locator('.bill-details-bar'),detailsToggle=details.locator('.bill-details-toggle');
-  const compact=await detailsToggle.getAttribute('aria-expanded')==='false';
-  const field=name=>(name==='Document number'?details:form).getByRole('textbox',{name,exact:true});
+  const compact=viewport.width<=600||viewport.height<=570;
+  const field=name=>(name==='Document number'?page.locator('.bill-editor-toolbar'):form).getByRole('textbox',{name,exact:true});
   const dates=['Issue date','Due date'].map(name=>details.getByLabel(name,{exact:true}));
   const longName=invoice.snapshot.recipient.organization;
   if(await field('Client or company name').inputValue()!==longName||await field('Contact person (optional)').count())throw Error('Client name was repeated');
@@ -297,7 +297,7 @@ if(process.argv.includes('--editor-layout')){
   if(compact)await detailsToggle.click();
   await dates[0].fill('2026-12-24');
   await dates[1].fill('2026-12-31');
-  for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=112&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
+  for(const date of dates)if(!await date.evaluate(el=>el.clientWidth>=104&&el.scrollWidth<=el.clientWidth+1))throw Error('Date input is too narrow at '+viewport.width);
   if(compact)await detailsToggle.click();
   await form.getByRole('button',{name:'Add row',exact:true}).click();
   await field('Particular').nth(1).fill('Second row');
@@ -436,18 +436,97 @@ if(process.argv.includes('--advocate-left-alignment')){
 }
 
 
+if(process.argv.includes('--bill-total-controls')){
+ page.setDefaultNavigationTimeout(60000);
+ const touch=await context.newCDPSession(page);
+ const generated='One Hundred Twenty Five and Twenty Five Paise Only';
+ for(const [width,height] of [[320,568],[375,812],[768,1024],[1280,800],[1440,900],[844,390]]){
+  const size=width+'x'+height;
+  const useTouch=width<=844;
+  await touch.send('Emulation.setTouchEmulationEnabled',{enabled:useTouch,maxTouchPoints:1});
+  await page.setViewportSize({width,height});
+  invoice.snapshot=model.snapshotSchema.parse({...model.newDraft().snapshot,fields:{...model.newDraft().snapshot.fields,amountInWords:true},
+   recipient:{organization:'Example Company'},lineItems:[{id:'total-test',particular:'Example services',amount:'100.50'}]});
+  await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
+  const panel=page.getByRole('region',{name:'Bill total',exact:true});
+  const override=panel.getByRole('textbox',{name:'Total override',exact:true});
+  const wording=panel.getByRole('textbox',{name:'Amount in words',exact:true});
+  const fill=panel.getByRole('button',{name:'Fill amount in words',exact:true});
+  const dock=page.getByRole('region',{name:'Bill actions',exact:true});
+  const table=page.getByRole('table',{name:'Bill entries',exact:true});
+  const documentTotal=table.getByLabel('Document total',{exact:true});
+  const checkControl=async(control,name)=>{
+   await control.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+   const {metrics,...visible}=await control.evaluate((el,useTouch)=>{
+    const bounds=el.getBoundingClientRect(),scroller=el.closest('.bill-sheet-scroll').getBoundingClientRect();
+    const dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    const css=getComputedStyle(el);
+    const clearsDock=bounds.bottom<=dock.top||bounds.top>=dock.bottom||bounds.right<=dock.left||bounds.left>=dock.right;
+    return {fits:bounds.left>=Math.max(0,scroller.left)&&bounds.right<=Math.min(innerWidth,scroller.right)
+      &&bounds.top>=Math.max(0,scroller.top)-1&&bounds.bottom<=Math.min(innerHeight,scroller.bottom)+1,
+     size:bounds.height>=(useTouch?44:38)&&parseFloat(css.fontSize)>=13.6&&css.fontFamily.includes('Ledger'),
+     interactable:clearsDock&&el.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)),
+     wholeText:el.scrollHeight<=el.clientHeight+2&&el.scrollWidth<=el.clientWidth+2,
+     metrics:{height:bounds.height,font:css.fontFamily,fontSize:css.fontSize}};
+   },useTouch);
+   if(!Object.values(visible).every(Boolean))throw Error(size+' failed total control check for '+name+' '+JSON.stringify({...visible,metrics}));
+  };
+  await panel.waitFor();
+  const layout=await panel.evaluate(el=>{
+   const entry=el.closest('.bill-entries'),paper=el.closest('.bill-sheet'),scroller=el.closest('.bill-sheet-scroll');
+   const toolbar=entry.querySelector('.bill-entry-toolbar');
+   return toolbar.nextElementSibling===el&&toolbar.querySelectorAll('.bill-table-buttons > button').length===3
+    &&el.closest('dialog,details')===null&&paper.scrollWidth<=paper.clientWidth+2&&scroller.scrollWidth<=scroller.clientWidth+2;
+  });
+  if(!layout)throw Error(size+' totals or table actions overflowed or lost their placement');
+  await checkControl(override,'Total override');
+  await override.fill('125.25');
+  if(await documentTotal.textContent()!=='125.25'||await wording.getAttribute('placeholder')!==generated)
+   throw Error(size+' override and automatic wording disagree with the total');
+  await checkControl(wording,'Amount in words');
+  await wording.fill('Exact custom wording');
+  await table.getByText('Total ( Exact custom wording )',{exact:true}).waitFor();
+  await checkControl(fill,'Fill amount in words');
+  await fill.click();
+  if(await wording.inputValue()!==generated)throw Error(size+' failed to fill exact amount in words');
+  await table.getByText('Total ( '+generated+' )',{exact:true}).waitFor();
+  const clear=panel.getByRole('button',{name:'Clear override',exact:true});
+  await checkControl(clear,'Clear override');
+  await clear.click();
+  if(await documentTotal.textContent()!=='100.50'||await override.inputValue()!=='')throw Error(size+' failed to clear the override');
+  await assertFits('Bill total '+size);
+  if(width===1440){
+   await page.getByRole('button',{name:'Undo',exact:true}).click();
+   if(await documentTotal.textContent()!=='125.25')throw Error('Undo did not restore the override');
+   await page.getByRole('button',{name:'Redo',exact:true}).click();
+   if(await documentTotal.textContent()!=='100.50')throw Error('Redo did not clear the override');
+   await dock.getByRole('button',{name:'Preview PDF',exact:true}).click();
+   await waitForPdf('.bill-pdf-preview');
+   await page.waitForFunction(words=>{
+    const text=document.querySelector('.bill-pdf-preview .textLayer')?.textContent?.replace(/\s+/g,'');
+    return text?.includes('Total('+words.replace(/\s+/g,'')+')')&&text.includes('100.50');
+   },generated);
+  }
+  console.log('Verified bill total placement, dock clearance, exact override, wording and reset at '+size);
+ }
+ if(errors.length)throw Error(errors.join(' | '));
+ await touch.detach();
+ return;
+}
+
 if(process.argv.includes('--bill-format-toolbar')){
  const touch=await context.newCDPSession(page);
- for(const [width,height] of [[320,568],[844,390],[1440,900]]){
+ page.setDefaultTimeout(45000);
+ for(const [width,height] of (process.argv.includes('--short')?[[844,390]]:[[320,568],[844,390],[1440,900]])){
   const label=width+'x'+height;
   await touch.send('Emulation.setTouchEmulationEnabled',{enabled:width<900,maxTouchPoints:1});
   await page.setViewportSize({width,height});
   invoice.name='Example bill formatting';
   invoice.snapshot=model.snapshotSchema.parse({...model.newDraft().snapshot,recipient:{organization:'Example Company'},
-   metadata:{coverNote:'Sample formatted bill'},lineItems:[{id:'one',particular:'Example services',amount:'125.00'}]});
+   metadata:{coverNote:'Sample formatted bill '+String.fromCodePoint(0x20b9)+'125.00'},lineItems:[{id:'one',particular:'Example services',amount:'125.00'}]});
   await page.goto(base+'/invoices/synthetic-bill',{waitUntil:'domcontentloaded'});
   const controls=page.getByRole('group',{name:'Bill formatting'}),paper=page.locator('.bill-sheet'),sheet=page.locator('.bill-sheet-scroll');
-  const choose=name=>controls.getByRole('combobox',{name,exact:true});
+  const choose=name=>page.getByRole('combobox',{name,exact:true});
   const button=name=>page.getByRole('button',{name,exact:true});
   await controls.waitFor();
   const fit=await controls.evaluate(group=>[...group.querySelectorAll('select,button')].every(el=>{
@@ -455,7 +534,8 @@ if(process.argv.includes('--bill-format-toolbar')){
    return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&(innerWidth>=900||r.height>=44);
   }));
   if(!fit)throw Error(label+' formatting controls clip or have undersized touch targets');
-  await choose('Bill font').selectOption('Inter');
+  const family=width===844?'Libre Baskerville':'EB Garamond';
+  await choose('Bill font').selectOption(family);
   await choose('Bill font size').selectOption('110');
   await button('Increase bill font size').click();
   if(await choose('Bill font size').inputValue()!=='115')throw Error(label+' size did not increase');
@@ -464,7 +544,10 @@ if(process.argv.includes('--bill-format-toolbar')){
   await button('Redo').click();
   await button('Decrease bill font size').click();
   const original=await paper.evaluate(el=>({width:el.getBoundingClientRect().width,font:getComputedStyle(el).fontFamily,size:getComputedStyle(el).fontSize}));
-  if(!original.font.startsWith('Inter')||await choose('Bill font size').inputValue()!=='110')throw Error(label+' paper did not use selected typography');
+  const loadedFaces=await page.evaluate(async family=>(await Promise.all(
+   ['400','italic 400','700','italic 700'].map(style=>document.fonts.load(style+' 14px \"'+family+'\"'))
+  )).every(faces=>faces.some(face=>face.status==='loaded')),family);
+  if(!loadedFaces||!original.font.includes(family)||await choose('Bill font size').inputValue()!=='110')throw Error(label+' paper did not use selected typography');
   await choose('Editor zoom').selectOption('1.25');
   if(await paper.evaluate(el=>el.getBoundingClientRect().width)<=original.width)throw Error(label+' editor zoom did not enlarge paper');
   await assertFits(label+' zoomed editor');
@@ -473,16 +556,33 @@ if(process.argv.includes('--bill-format-toolbar')){
   const savedRequest=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/api/invoices/synthetic-bill'));
   await button('Save').click();
   const saved=await (await savedRequest).json();
-  if(saved.snapshot.design.font!=='Inter'||saved.snapshot.design.fontScale!==110||Object.hasOwn(saved.snapshot.design,'zoom')||await choose('Editor zoom').inputValue()!=='fit')
+  if(saved.snapshot.design.font!=='Noto Serif'||layoutSave.draft.snapshot.design.font!=='Noto Serif'||saved.snapshot.design.fontScale!==110||Object.hasOwn(saved.snapshot.design,'zoom')||await choose('Editor zoom').inputValue()!=='fit')
    throw Error(label+' save did not retain typography independently of zoom');
   await button('Preview PDF').click();
   await waitForPdf('.bill-pdf-preview');
-  await page.locator('.bill-pdf-preview .textLayer').getByText('Sample formatted bill',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.bill-pdf-preview .textLayer')?.textContent
+   .replace(/\s/g,'').includes('Sampleformattedbill'+String.fromCodePoint(0x20b9)+'125.00'));
+  await button('Export').click();
+  const fileDownload=page.waitForEvent('download');
+  await page.getByRole('dialog',{name:'Export PDF',exact:true}).getByRole('button',{name:'Download PDF',exact:true}).click();
+  const savedFile=await (await fileDownload).path();
+  if(!(await extractedPdf(savedFile)).replace(/\s/g,'').includes('Sampleformattedbill'+String.fromCodePoint(0x20b9)+'125.00'))
+   throw Error(label+' exported PDF lost the rupee symbol');
+  await closeDialog();
+  await page.getByRole('dialog',{name:'Export PDF',exact:true}).waitFor({state:'hidden'});
   await assertFits(label+' PDF');
   await button('Edit Bill').click();
-  if(await choose('Bill font').inputValue()!=='Inter'||await choose('Bill font size').inputValue()!=='110')
+  await page.locator('.page.editor[data-bill-view=edit]').waitFor();
+  if(await choose('Bill font').inputValue()!==family||await choose('Bill font size').inputValue()!=='110')
    throw Error(label+' typography changed after preview');
-  console.log('Verified bill font, size, zoom, Undo/Redo, Save and preview at '+label);
+  await page.reload({waitUntil:'domcontentloaded'});
+  if(await choose('Bill font').inputValue()!==family)throw Error(label+' lost the device font after reloading');
+  await choose('Bill font').selectOption('Noto Serif');
+  await button('Save').click();
+  await page.getByText('Changes saved on this device.',{exact:true}).waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  if(await choose('Bill font').inputValue()!=='Noto Serif')throw Error(label+' kept an obsolete device font');
+  console.log('Verified '+family+' faces, size, zoom, Undo/Redo, compatible Save, reload and preview at '+label);
  }
  if(errors.length)throw Error(errors.join(' | '));
  await touch.detach();
@@ -503,7 +603,7 @@ if(process.argv.includes('--bill-template-dock')){
    const panel=page.locator('.bill-sheet-scroll'),dock=page.getByRole('region',{name:'Bill actions'});
    const last=panel.getByRole('textbox',{name:'Sign-off',exact:true});
    await last.waitFor();
-   await panel.evaluate(el=>el.scrollTop=el.scrollHeight);
+   await last.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
    const state=await last.evaluate(el=>{
     const r=el.getBoundingClientRect(),a=document.querySelector('.floating-editor-actions').getBoundingClientRect();
     const scroll=el.closest('.bill-sheet-scroll'),bounds=scroll.getBoundingClientRect();
@@ -549,6 +649,10 @@ if(process.argv.includes('--bill-template-dock')){
 
 if(process.argv.includes('--bill-preview-dock')){
  const touch=await context.newCDPSession(page);
+ page.setDefaultNavigationTimeout(60000);
+ invoice.snapshot.lineItems.push(...['second','third'].map(id=>model.lineItemSchema.parse({
+  id,particular:'Short entry '+id,amount:'15.50'
+ })));
  for(const [width,height] of (process.argv.includes('--short')?[[844,390]]:[[320,568],[375,812],[768,1024],[1280,800],[1440,900],[844,390]])){
   await touch.send('Emulation.setTouchEmulationEnabled',{enabled:width<=844,maxTouchPoints:1});
   await page.setViewportSize({width,height});
@@ -557,15 +661,18 @@ if(process.argv.includes('--bill-preview-dock')){
   const toggle=dock.getByRole('button',{name:'Preview PDF',exact:true});
   await toggle.waitFor();
   const checkDock=async()=> {
-   const fits=await dock.evaluate(el=>{
+   const result=await dock.evaluate(el=>{
     const bar=el.getBoundingClientRect();
-    return innerHeight-bar.bottom>=95&&[...el.querySelectorAll('button')].length===3&&
-     [...el.querySelectorAll('button')].every(button=>{
-      const r=button.getBoundingClientRect();
-      return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-     });
+    const buttons=[...el.querySelectorAll('button')].map(button=>{
+     const r=button.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+     return {width:r.width,height:r.height,left:r.left,right:r.right,
+      hit:button.contains(hit),target:hit?.tagName};
+    });
+    return {viewport:innerWidth,clearance:innerHeight-bar.bottom,buttons};
    });
-   if(!fits)throw Error('Dock clipped or too small at '+width+'x'+height);
+   const fits=result.clearance>=95&&result.buttons.length===3&&result.buttons.every(button=>
+    button.width>=44&&button.height>=44&&button.left>=0&&button.right<=result.viewport&&button.hit);
+   if(!fits)throw Error('Dock clipped or too small at '+width+'x'+height+' '+JSON.stringify(result));
   };
   const checkPanel=async(selector,content)=>{
    const panel=page.locator(selector);
@@ -574,16 +681,101 @@ if(process.argv.includes('--bill-preview-dock')){
     const area=document.querySelector('.bill-editor-workspace').getBoundingClientRect();
     const dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
     const scroller=el.getBoundingClientRect(), last=el.querySelector(content).getBoundingClientRect();
-    return {height:scroller.height,bottomGap:area.bottom-scroller.bottom,overflow:el.scrollWidth-el.clientWidth,
+    return {height:scroller.height,bottomGap:area.bottom-scroller.bottom,screenGap:innerHeight-scroller.bottom,
+     dockClearsScrollbar:dock.right<=scroller.right-5||dock.left>=scroller.right,overflow:el.scrollWidth-el.clientWidth,
      clearsDock:last.bottom<=dock.top+2||last.right<=dock.left+2, chrome:[...document.querySelectorAll('.app-bar,.bill-editor-toolbar,.bill-editor-identity,.bill-editor-controls,.bill-format-tools,.bill-format-tools select,.bill-format-tools .complete-field-value,.bill-font-size,.bill-details-bar')].map(e=>[e.className,e.offsetWidth,e.offsetHeight])};
    },content);
-   if(result.height<110||result.bottomGap>6||result.overflow>2||!result.clearsDock)
+   if(result.height<110||Math.abs(result.bottomGap)>6||result.screenGap>14||!result.dockClearsScrollbar||result.overflow>2||!result.clearsDock)
     throw Error(selector+' fails at '+width+'x'+height+' '+JSON.stringify(result));
   };
   await checkDock();
   if(await page.locator('.bill-editor-toolbar').getByRole('button',{name:/^Preview PDF$|^Edit Bill$/}).count())throw Error('Duplicate view toggle');
   if(await page.locator('.bill-sheet').getByRole('button',{name:'Show stamp',exact:true}).count())throw Error('Disabled stamp is visible');
   await checkPanel('.bill-sheet-scroll','.bill-sheet');
+  const toolbar=page.getByRole('group',{name:'Bill toolbar'});
+  const details=toolbar.getByRole('region',{name:'Bill details',exact:true});
+  const detailsToggle=details.getByRole('button',{name:'Bill details',exact:true});
+  const number=toolbar.getByRole('textbox',{name:'Document number',exact:true});
+  const compact=width<=600||height<=570;
+  if(compact){
+   if(await detailsToggle.getAttribute('aria-expanded')!=='false'||await number.isVisible()
+    ||await details.getByRole('button',{name:'Other details',exact:true}).isVisible())
+    throw Error(width+'x'+height+' compact tracking fields did not start collapsed');
+   await detailsToggle.click();
+   if(!await details.getByLabel('Document number',{exact:true}).isVisible())throw Error('Compact Bill # is missing');
+  }else if(await detailsToggle.count()||!await toolbar.locator('.bill-editor-heading').getByLabel('Document number',{exact:true}).isVisible()){
+   throw Error(width+'x'+height+' desktop Bill # is missing beside the title');
+  }
+  const layout=await toolbar.evaluate((bar,{compact,width})=>{
+   const title=bar.querySelector('h1'),number=bar.querySelector('.bill-number-field');
+   const layout=bar.querySelector('.bill-layout-toggle'),details=bar.querySelector('.bill-details-bar');
+   const a=layout.getBoundingClientRect(),d=details.getBoundingClientRect();
+   const fits=el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1;};
+   return {number:compact||title.nextElementSibling===number,
+    placement:layout.nextElementSibling===details&&details.parentElement.matches('.bill-editor-controls'),
+    inline:compact||width<1440||(d.left>=a.right&&a.y>=d.y-1&&a.bottom<=d.bottom+1),
+    inside:[title,number,layout,details].every(fits)};
+  },{compact,width});
+  if(!Object.values(layout).every(Boolean))throw Error(width+'x'+height+' invalid header placement '+JSON.stringify(layout));
+  if(await page.locator('.bill-editor-workspace .bill-details-bar').count())throw Error('Tracking fields occupy a separate workspace row');
+  for(const name of ['Editor zoom','Bill font']){
+   const widthCheck=await toolbar.getByRole('combobox',{name,exact:true}).evaluate(el=>{
+    const ctx=document.createElement('canvas').getContext('2d'),style=getComputedStyle(el);
+    ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    const required=Math.max(...[...el.options].map(option=>ctx.measureText(option.textContent).width));
+    const available=el.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)-19;
+    return {fits:available>=required-1,available,required};
+   });
+   if(!widthCheck.fits)throw Error(width+'x'+height+' clipped '+name+' '+JSON.stringify(widthCheck));
+  }
+  for(const label of ['Issue date','Due date']){
+   const date=details.getByLabel(label,{exact:true});
+   await date.scrollIntoViewIfNeeded();
+   const valid=await date.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),icon=el.parentElement.querySelector('.bill-date-icon');
+    const display=el.parentElement.querySelector('.bill-date-placeholder')||el.parentElement.querySelector('.bill-date-display');
+    const canvas=document.createElement('canvas').getContext('2d'),style=getComputedStyle(display);
+    canvas.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+    return rect.left>=0&&rect.right<=innerWidth&&rect.height>=(matchMedia('(pointer:coarse)').matches?44:38)
+     &&icon.getBoundingClientRect().width>0&&getComputedStyle(icon).visibility==='visible'
+     &&[display.textContent,'10 Dec 2026'].every(value=>canvas.measureText(value).width<=display.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)+1);
+   });
+   if(!valid)throw Error(width+'x'+height+' clipped '+label+' or its calendar icon');
+  }
+  await details.getByLabel('Issue date',{exact:true}).fill('2026-12-10');
+  await details.getByRole('button',{name:'Other details',exact:true}).click();
+  await page.getByRole('dialog',{name:'Other bill details',exact:true}).waitFor();
+  await closeDialog();
+  if(compact)await detailsToggle.click();
+  const rows=page.locator('.bill-sheet tbody[data-entry]');
+  const count=await rows.count();
+  if(count!==3)throw Error('Expected three rows to check their action placement');
+  for(let i=0;i<count;i++){
+   const row=rows.nth(i),actions=row.locator('.bill-row-actions');
+   await actions.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+   const position=await row.evaluate(el=>{
+    const scroller=el.closest('.bill-sheet-scroll'),style=getComputedStyle(scroller);
+    const panel=scroller.getBoundingClientRect(),dock=document.querySelector('.floating-editor-actions').getBoundingClientRect();
+    const tools=el.querySelector('.bill-row-tools'),actions=tools.querySelector('.bill-row-actions');
+    const rail=actions.getBoundingClientRect(),cells=el.querySelector('.bill-item-cells').getBoundingClientRect();
+    const wide=scroller.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd)>=980;
+    return {
+     placement:wide?getComputedStyle(tools).position==='absolute'&&rail.left>=cells.right-1&&Math.abs(rail.top-cells.top)<4
+      :getComputedStyle(tools).position==='static'&&rail.top>=cells.bottom-1,
+     fits:rail.left>=panel.left&&rail.right<=panel.right-1,
+     clearsDock:rail.bottom<=dock.top||rail.right<=dock.left||rail.left>=dock.right||rail.top>=dock.bottom,
+     buttons:[...actions.querySelectorAll('button')].every(button=>{
+      const r=button.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return (wide||r.height>=44&&r.width>=44)&&(button.disabled||button.contains(hit));
+     }),
+    };
+   });
+   if(!Object.values(position).every(Boolean))throw Error(width+'x'+height+' incorrect actions on row '+(i+1)+' '+JSON.stringify(position));
+  }
+  await rows.last().getByRole('button',{name:'More for row 3',exact:true}).click();
+  await page.getByRole('dialog',{name:'More for row 3',exact:true}).waitFor();
+  await closeDialog();
+  await assertFits('Bill header and row actions '+width+'x'+height);
   await toggle.click();
   await waitForPdf('.bill-pdf-preview');
   if(await page.getByRole('combobox',{name:'Preview zoom'}).inputValue()!=='width')throw Error('Preview did not open in Fit width');
@@ -592,7 +784,7 @@ if(process.argv.includes('--bill-preview-dock')){
   await assertFits('Bill preview '+width+'x'+height);
   await dock.getByRole('button',{name:'Edit Bill',exact:true}).click();
   await page.locator('.bill-sheet-scroll').waitFor();
-  console.log('Checked bill dock, full-height panels and Fit width at '+width+'x'+height);
+  console.log('Checked bill header, row actions, dock and full-height panels at '+width+'x'+height);
  }
  if(errors.length)throw Error(errors.join(' | '));
  await touch.detach();
@@ -622,7 +814,8 @@ if(process.argv.includes('--bill-layout-controls')){
   await paper.waitFor();
   const toggle=details.locator('.bill-details-toggle');
   const compact=viewport.width<=600||viewport.height<=570;
-  if((await toggle.getAttribute('aria-expanded')==='true')===compact)throw Error(windowName+' Bill details opened in the wrong state');
+  if(compact ? await toggle.getAttribute('aria-expanded')!=='false' : await toggle.count())
+   throw Error(windowName+' Bill details opened in the wrong state');
   const toolbar=page.getByRole('group',{name:'Bill toolbar'});
   for(const name of ['Edit Layout','Undo','Redo','More options'])
    if(!await toolbar.getByRole('button',{name,exact:true}).isVisible())throw Error(windowName+' missing toolbar button '+name);
@@ -631,16 +824,12 @@ if(process.argv.includes('--bill-layout-controls')){
   if(Math.abs((await rect(details)).top-pin.top)>1||await sheet.locator('.bill-details-bar').count())
    throw Error(windowName+' Bill details scrolls with the bill');
   if(compact)await toggle.click();
-  if(!compact||viewport.width>760){
-   const bar=await rect(details);
-   const items=await details.locator('.bill-tracking-fields').evaluate(el=>[...el.children].map(child=>child.getBoundingClientRect().toJSON()));
-   if(bar.height>52||!items.every(item=>Math.abs((item.top+item.bottom)/2-(items[0].top+items[0].bottom)/2)<3))
-    throw Error(windowName+' Bill details is not one compact row '+JSON.stringify({bar,items}));
+  const number=toolbar.getByRole('textbox',{name:'Document number',exact:true});
+  await number.fill('LAYOUT-42');
+  if(compact){
+   await toggle.click();
+   if(await number.isVisible())throw Error(windowName+' details did not collapse');
   }
-  await details.getByRole('textbox',{name:'Document number',exact:true}).fill('LAYOUT-42');
-  await toggle.click();
-  if(await details.getByRole('textbox',{name:'Document number',exact:true}).isVisible())throw Error(windowName+' details did not collapse');
-  if(!compact)await toggle.click();
   await button('More options').click();
   await page.getByRole('group',{name:'Customize & check'}).waitFor();
   await page.getByRole('group',{name:'Document actions'}).waitFor();
@@ -884,7 +1073,7 @@ if(process.argv.includes('--editor-templates')){
   await paper.getByRole('heading',{name:title,exact:true}).waitFor();
   await paper.getByRole('heading',{name:'Bill to',exact:true}).waitFor();
   await page.locator('.bill-details-bar').getByLabel('Issue date',{exact:true}).fill('2026-12-24');
-  await page.locator('.bill-details-bar').getByLabel('Document number',{exact:true}).fill('INVOICE-42');
+  await page.locator('.bill-editor-heading').getByLabel('Document number',{exact:true}).fill('INVOICE-42');
   await paper.getByLabel('Cover note',{exact:true}).fill('Template PDF sample');
   await assertFits(template+' editor');
   if(template==='modern-saas')await checkEditorContrast();

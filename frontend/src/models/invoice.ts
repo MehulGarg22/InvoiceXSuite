@@ -143,7 +143,7 @@ export type TemplateLayout = z.infer<typeof templateLayoutSchema>;
 export const designSchema = z.strictObject({
   blockLayouts: blockLayoutsSchema.optional(),
   pageSize: z.enum(['A4', 'LETTER']).default('A4'),
-  font: z.enum(['Inter', 'Lato', 'Source Sans 3', 'Noto Sans', 'Noto Serif', 'Roboto']).default('Noto Serif'),
+  font: z.enum(['Inter', 'Lato', 'Source Sans 3', 'Noto Sans', 'Noto Serif', 'Roboto', 'EB Garamond', 'Libre Baskerville']).default('Noto Serif'),
   accent: z.string().regex(/^#[a-fA-F0-9]{6}$/).default('#18344c'),
   ink: z.string().regex(/^#[a-fA-F0-9]{6}$/).default('#191919'),
   margins: z.strictObject({ top: margin(33), right: margin(36), bottom: margin(31), left: margin(36) }).prefault({}),

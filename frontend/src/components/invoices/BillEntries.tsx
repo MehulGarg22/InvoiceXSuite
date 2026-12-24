@@ -2,9 +2,9 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, Ellipsis, GripVertical, Plus, Table2, TextQuote, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { decimalAmount, lineAmount } from '../../models/amounts';
-import { asScaled, id, lineItemSchema, type LineItem, type Snapshot } from '../../models/invoice';
+import { asScaled, id, lineItemSchema, snapshotSchema, type LineItem, type Snapshot } from '../../models/invoice';
 import { advocate, billTotal, columnOptions, columnsFor, updateColumnHeading, type Column } from './documentLayout';
 import { DeleteDialog, Dialog } from './Controls';
 import { InlineText } from './InlineText';
@@ -49,6 +49,10 @@ export function BillEntries({ value: s, change }: Props) {
   const moreIndex = rows.findIndex(row => row.id === moreEntry);
   const moreRow = rows[moreIndex];
   const table = useRef<HTMLTableElement>(null);
+  const totalOverrideInput = useRef<HTMLTextAreaElement>(null);
+  const totalsHeadingId = useId();
+  const overrideStatusId = useId();
+  const wordingHintId = useId();
   const focusNext = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusNext.current) return;
@@ -69,6 +73,10 @@ export function BillEntries({ value: s, change }: Props) {
   const customColumns = s.customColumns ?? [];
   const keepLast = (key: string) => visible.has(key) && visible.size < 2;
   const {summary,total,words,calculatedWords} = billTotal(s);
+  const hasOverride = s.total !== null;
+  const invalidOverride = hasOverride && !snapshotSchema.in.shape.total.safeParse(s.total).success;
+  const wording = s.metadata.amountInWords || s.amountInWords;
+  const setWording = (value: string) => change({...s,amountInWords:value,metadata:{...s.metadata,amountInWords:value}});
   const separateTotal = columns.length > 1 && columns[columns.length - 1].key === 'amount';
   const totalText = total === null ? '' : decimalAmount(total);
   const totalNumber = <output aria-label="Document total">{totalText}</output>;
@@ -212,21 +220,37 @@ export function BillEntries({ value: s, change }: Props) {
           table.current?.closest('.bill-entries')?.querySelector<HTMLButtonElement>('.bill-add-column')?.focus();
         }}>Cancel</button>
       </form>}
-      <div className="bill-total-controls">
-        <div className="bill-labeled-field"><span className="bill-micro-label">Total override</span>
-          <InlineText label="Total override" value={s.total ?? ''} inputMode="decimal" maxLength={80} placeholder="Optional"
-            change={value => change({...s,total:value || null})} />
-        </div>
-        {s.fields.amountInWords && <>
-          <div className="bill-labeled-field"><span className="bill-micro-label">Amount in words</span>
-            <InlineText label="Amount in words" value={s.metadata.amountInWords || s.amountInWords} placeholder="Automatic"
-              change={value => change({...s,amountInWords:value,metadata:{...s.metadata,amountInWords:value}})} />
-          </div>
-          <button type="button" className="bill-chip" disabled={!calculatedWords} onClick={() => change({...s,amountInWords:calculatedWords,metadata:{...s.metadata,amountInWords:calculatedWords}})}>
-            <TextQuote size={15} />Fill amount in words</button>
-        </>}
-      </div>
     </div>
+    <section className="bill-total-controls" aria-labelledby={totalsHeadingId}>
+      <h3 id={totalsHeadingId}>Bill total</h3>
+      <div className="bill-total-fields" data-wording={s.fields.amountInWords}>
+        <div className="bill-total-field">
+          <span aria-hidden="true" className="bill-total-label">Total override <span>(optional)</span></span>
+          <InlineText ref={totalOverrideInput} label="Total override" value={s.total ?? ''} inputMode="decimal" maxLength={80}
+            placeholder="Use calculated total" aria-invalid={invalidOverride || undefined}
+            aria-describedby={hasOverride ? overrideStatusId : undefined} change={value => change({...s,total:value || null})} />
+          {hasOverride && <div className="bill-total-override">
+            <span id={overrideStatusId} role="status" data-invalid={invalidOverride}>
+              {invalidOverride ? 'Enter a valid amount' : 'Override active'}
+            </span>
+            <button type="button" className="bill-chip bill-total-clear" onClick={() => {
+              change({...s,total:null});
+              totalOverrideInput.current?.focus({preventScroll:true});
+            }}>Clear override</button>
+          </div>}
+        </div>
+        {s.fields.amountInWords && <div className="bill-total-field">
+          <span aria-hidden="true" className="bill-total-label">Amount in words</span>
+          <InlineText label="Amount in words" value={wording} placeholder={calculatedWords || 'Enter wording'}
+            aria-describedby={wordingHintId} change={setWording} />
+          <span id={wordingHintId} className="bill-total-hint">Leave blank to use automatic wording.</span>
+          <button type="button" className="bill-chip bill-total-fill" disabled={!calculatedWords || invalidOverride}
+            onClick={() => setWording(calculatedWords)}>
+            <TextQuote size={16} aria-hidden="true" />Fill amount in words
+          </button>
+        </div>}
+      </div>
+    </section>
       {!advocate(s) && s.lineItems.length > 0 && !summary.missing && (!!summary.tax || !!summary.discount || s.template === 'detailed-ledger')
         && <p className="bill-subtotal">{s.metadata.currency} / Subtotal {decimalAmount(summary.subtotal)} &middot; Discount {decimalAmount(summary.discount)} &middot; Tax {decimalAmount(summary.tax)}</p>}
   </section>;

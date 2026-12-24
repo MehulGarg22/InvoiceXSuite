@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import { asScaled, snapshotSchema, type Snapshot } from '../../models/invoice';
-import { decimalAmount, totals } from '../../models/amounts';
+import { snapshotSchema, type Snapshot } from '../../models/invoice';
+import { decimalAmount } from '../../models/amounts';
+import { billTotal } from './documentLayout';
 
 function luminance(color: string) {
   const values = color.slice(1).match(/.{2}/g)?.map(channel => parseInt(channel, 16) / 255) ?? [];
@@ -20,9 +21,9 @@ export function Checks({ snapshot: s, blankPages }: { snapshot: Snapshot; blankP
       warnings.push('Item ' + (i + 1) + ' has a negative numeric value.');
     }
   }
-  const sum = totals(lineItems);
+  const {summary:sum,total} = billTotal(s);
   if (sum.missing) warnings.push(sum.missing + ' bill entries need a valid amount or both quantity and unit price.');
-  const stated = s.total === null ? null : asScaled(s.total, 2);
+  const stated = s.total === null ? null : total;
   if (stated !== null && !sum.missing && stated !== sum.total) warnings.push('The total override differs from the calculated total.');
   if (s.fields.amountInWords && !(metadata.amountInWords || s.amountInWords) && (sum.missing || !lineItems.length) && stated === null) {
     warnings.push('Amount in words is visible. Add a valid total or enter the wording.');
@@ -39,6 +40,8 @@ export function Checks({ snapshot: s, blankPages }: { snapshot: Snapshot; blankP
       <div><dt>Discount</dt><dd>{decimalAmount(sum.discount)}</dd></div>
       <div><dt>Tax</dt><dd>{decimalAmount(sum.tax)}</dd></div>
       <div><dt>Calculated total</dt><dd>{decimalAmount(sum.total)}</dd></div>
+      {stated !== null && snapshotSchema.in.shape.total.safeParse(s.total).success
+        && <div><dt>Bill total</dt><dd>{decimalAmount(stated)}</dd></div>}
     </dl>
     {warnings.length ? <ul className="check-list">{[...new Set(warnings)].map(message =>
       <li key={message}><CircleAlert size={17} aria-hidden="true" />{message}</li>)}</ul>

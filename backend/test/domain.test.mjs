@@ -193,6 +193,23 @@ test('optional column labels preserve old documents and travel through saves, re
  assert.equal(readFileSync(new URL('../src/contracts.ts',import.meta.url),'utf8'),readFileSync(new URL('../../frontend/src/models/invoice.ts',import.meta.url),'utf8'));
 });
 
+test('bundled typefaces survive versioned bill saves and unrecognized faces are rejected',async()=>{
+ const {ctx}=fixture();
+ const legacy=draft();
+ ctx.body={id:'typeset-bill',...legacy};
+ let saved=await records.invoicesPost(ctx);
+ assert.equal(saved.snapshot.design.font,'Noto Serif');
+ ctx.path={invoice_id:'typeset-bill'};
+ for(const font of ['EB Garamond','Libre Baskerville']){
+  const snapshot={...legacy.snapshot,design:{...legacy.snapshot.design,font}};
+  ctx.body={version:saved.version,draft:{...legacy,snapshot}};
+  saved=await records.invoicesUpdate(ctx);
+  assert.equal((await records.invoicesGet(ctx)).snapshot.design.font,font);
+ }
+ const invalid={...legacy.snapshot,design:{...legacy.snapshot.design,font:'Unknown private font'}};
+ assert.equal(draftSchema.safeParse({...legacy,snapshot:invalid}).success,false);
+});
+
 test('multipart header casing and Unicode filenames remain compatible, and unknown backup collections return 404',async()=>{
  const f=fixture(),ctx=f.ctx;ctx.path={collection:'__proto__'};await assert.rejects(backups.backupCollection(ctx),{status:404});
  const content=Buffer.from('--example\r\nContent-Disposition: form-data; name="document"; filename="हिसाब.txt"\r\nContent-Type: text/plain\r\n\r\nFrom: Example Advocate\r\n--example--\r\n');

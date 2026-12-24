@@ -1,11 +1,14 @@
 import { blockLayoutsSchema, type Design } from '../models/invoice';
+import { wireFont } from './fontWire';
 
 export const cloudLayoutEnabled = process.env.REACT_APP_LAYOUT_CONTROLS_ENABLED === 'true';
 
-export function wireLayout<T extends { design: Design }>(record: T): T {
-  if (cloudLayoutEnabled || !record.design.blockLayouts) return record;
-  const design = {...record.design};
-  delete design.blockLayouts;
+export function wireDesign<T extends { design: Design }>(record: T): T {
+  const font = wireFont(record.design.font);
+  const stripLayout = !cloudLayoutEnabled && !!record.design.blockLayouts;
+  if (!stripLayout && font === record.design.font) return record;
+  const design = {...record.design,font};
+  if (stripLayout) delete design.blockLayouts;
   return {...record,design};
 }
 

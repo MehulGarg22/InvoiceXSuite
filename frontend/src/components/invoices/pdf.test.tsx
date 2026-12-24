@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import { newDraft, templateIds } from '../../models/invoice';
+import { newDraft, snapshotSchema, templateIds } from '../../models/invoice';
 import { InvoicePdf } from './pdf';
 
 jest.mock('./fonts', () => ({}));
@@ -105,4 +105,25 @@ test.each(templateIds)('uses edited layout order in the %s PDF', template => {
   const content=container.textContent ?? '';
   expect(content).toMatch(/Test position headingTest position cover/);
   expect(content.indexOf('Test position closing')).toBeLessThan(content.indexOf('Test position note'));
+});
+
+test('prints the effective override and wording without the editor controls', () => {
+  const snapshot = snapshotSchema.parse({
+    lineItems:[{id:'one',particular:'Services',amount:'100000.05'}],
+    fields:{amountInWords:true},
+    total:'0.00',
+    amountInWords:'Legacy receipt wording',
+    metadata:{amountInWords:'Approved receipt wording'},
+  });
+  const {container,rerender} = render(<InvoicePdf snapshot={snapshot} images={{}} />);
+  expect(container.textContent).toContain('Total ( Approved receipt wording )0.00');
+  for (const text of ['Total override','Clear override','Fill amount in words','Legacy receipt wording'])
+    expect(container.textContent).not.toContain(text);
+
+  rerender(<InvoicePdf snapshot={{...snapshot,total:null,amountInWords:'',metadata:{...snapshot.metadata,amountInWords:''}}} images={{}} />);
+  expect(container.textContent).toContain('Total ( One Lakh and Five Paise Only )100000.05');
+
+  rerender(<InvoicePdf snapshot={{...snapshot,fields:{...snapshot.fields,amountInWords:false}}} images={{}} />);
+  expect(container.textContent).toContain('Total0.00');
+  expect(container.textContent).not.toContain('Approved receipt wording');
 });

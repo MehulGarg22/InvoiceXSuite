@@ -1,9 +1,9 @@
 import {api,all,record,invoicePath} from './apiClient';
 import {invoiceSchema,draftSchema,id,type Draft} from '../models/invoice';
 
-import {wireLayout} from './layoutWire';
+import {wireDesign} from './layoutWire';
 
-const wireDraft = (value: Draft) => { const draft = draftSchema.parse(value); return {...draft,snapshot:wireLayout(draft.snapshot)}; };
+const wireDraft = (value: Draft) => { const draft = draftSchema.parse(value); return {...draft,snapshot:wireDesign(draft.snapshot)}; };
 
 export const invoices = {
   list: () => all(invoiceSchema, '/invoices'),

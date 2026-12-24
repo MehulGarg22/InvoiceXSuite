@@ -131,7 +131,7 @@ Each bill row has visible movement and removal controls. More opens secondary am
 
 ### Bill canvas and PDF alignment (24 December 2026)
 
-The Advocate layout puts tracking inputs in Bill details above the paper. The other templates follow the printed letterhead and billing details. The table uses PDF column widths and an in-table total. Row controls sit outside the document grid, with a visible strip on narrow screens. The toolbar shows the page count from the generated PDF. Preview keeps the PDF above the Save and Export dock, or beside it on short landscape screens.
+Tracking inputs live in the editor header above the paper. The other templates follow the printed letterhead and billing details. The table uses PDF column widths and an in-table total. Row controls sit outside the document grid, with a visible strip on narrow screens. The toolbar shows the page count from the generated PDF. Preview keeps the PDF above the Save and Export dock, or beside it on short landscape screens.
 
 The canvas and PDF share cover-date formatting, totals and automatic stamp text. The PDF labels populated Terms and Bank Details, and the editor identifies each footer field while typing.
 
@@ -147,13 +147,13 @@ On narrow portrait screens, the bill editor and PDF preview sit above a dedicate
 
 ### Pinned bill details and layout controls (24 December 2026)
 
-Bill details sits above the editable paper. Expand it on small or short screens. More options contains Style & Template, Page options, Logo & Stamp, and Check Bill. Edit Layout shows each block’s position controls. Move with the handle or use Left, Center, Right, Up or Down. Done returns to the normal editor. Use Undo or Redo for a recent change. Reset layout restores the active template’s block arrangement and the bill’s image placements.
+Open Bill details in the toolbar on small or short screens. More options contains Style & Template, Page options, Logo & Stamp, and Check Bill. Edit Layout shows each block’s position controls. Move with the handle or use Left, Center, Right, Up or Down. Done returns to the normal editor. Use Undo or Redo for a recent change. Reset layout restores the active template’s block arrangement and the bill’s image placements.
 
 Preview and Export use the same block order and alignment as the canvas. Existing logo, signature and stamp placement fields remain on the cloud contract. While `REACT_APP_LAYOUT_CONTROLS_ENABLED=false`, extended arrangements are saved in this browser for the signed-in owner and bill. They join the normal save and autosave flow after the flag is enabled. Deployment of the extended backend contract is pending explicit AWS approval. Keep the flag false until the deployed contract is verified and the frontend that reads the extended fields is published.
 
 ### Compact bill toolbar and client controls (24 December 2026)
 
-The bill editor groups the title, status, PDF page count, editing modes, Undo and Redo in one bar. More options contains both customization tools and document actions. Bill details stays above the paper, opens by default on desktop, and starts collapsed on phones and short landscape screens.
+The bill editor groups the title, status, PDF page count, editing modes, Undo and Redo in one bar. More options contains both customization tools and document actions. Bill # sits beside the desktop title. Dates and Reference share the formatting row, and Bill details opens those fields on phones and short landscape screens.
 
 Choose saved client is available on an empty recipient block. Once a recipient is populated, Edit client opens the saved-client picker, contact fields, and contact-person actions. Save client appears for new or changed details. Applying or saving a client shows a floating notification.
 
@@ -169,9 +169,16 @@ The bill editor uses a compact toolbar with grouped editing controls and a slimm
 
 On existing and new Advocate Expense Bills, the cover note, closing line, and signer text align with the table and the To label. The cover note and closing line each have a one-line gap above them. This applies in the editor, PDF preview, and export. The text and the recipient-address inset are retained.
 
-### Bill editor formatting toolbar (24 December 2026)
+### Bill total controls (24 December 2026)
 
-Edit Bill has controls for the bill font, body text size, and editor zoom. Font and size change the bill design and are included when saving and exporting the PDF. Editor zoom controls only the on-screen paper. Fit width is the default on narrow screens.
+Bill total sits below Add row, Add column and Manage columns, above Optional sections. An active total override is marked and can be cleared in one click. When Amount in words is enabled, leaving it blank uses automatic wording. Fill amount in words copies the current wording into the editable field. Check Bill shows the override alongside the calculated total when an override is active.
+
+### Two-row bill editor header (24 December 2026)
+
+Bill # sits next to the document title. Issue date, Due date when enabled, Reference, and Other details share the formatting row beside Edit Layout. The controls wrap as space narrows. On phones and short screens, Bill details opens the tracking fields. Fit width is the default and editor zoom changes only the on-screen paper. Entry actions sit beside each row in wide workspaces and below each row on narrower screens. The editor and PDF scrollbars extend to the bottom of the workspace, with scroll clearance above the floating dock.
+
+EB Garamond and Libre Baskerville are bundled locally as Latin WOFF faces under OFL 1.1. Both work in the editor, PDF preview and export. The rupee sign uses a bundled Noto Sans glyph when the selected PDF font does not contain it. Keep `REACT_APP_EXTENDED_FONTS_ENABLED=false` in the ignored `frontend/.env` until an approved backend release accepts the new names. Until then, local choices are scoped to the signed-in account and browser, and API records use Noto Serif. After the flag is enabled, opening and saving a bill on the same device syncs its local typeface if the cloud record still uses the fallback. Local preset and revision overrides remain available on that device.
+
 
 ### Envelope Labels
 
